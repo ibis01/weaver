@@ -13,9 +13,9 @@
     "test:watch": "vitest"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.9.2",
+    "@cloudflare/vitest-plugin": "^1.10.0",
     "vitest": "^4.1.12",
-    "wrangler": "^4.135.0"
+    "wrangler": "^4.169.0"
   },
   "overrides": {
     "sharp": "0.35.5"
