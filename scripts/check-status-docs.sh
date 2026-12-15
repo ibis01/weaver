@@ -37,7 +37,7 @@ git merge-base --is-ancestor "$RECORDED" HEAD \
   || fail "repositoryCommit $RECORDED is not an ancestor of HEAD - ledger records a non-main commit"
 
 # System paths whose changes require a ledger bump in the same commit.
-SYSTEM_PATHS=(cf-worker/ js/ dist/ scripts/ .github/workflows/ index.html wrangler.jsonc _headers .assetsignore docker-compose.prod.yml package-lock.json concat.js)
+SYSTEM_PATHS=(proxy-server.js server/ cf-worker/ js/ dist/ scripts/ .github/workflows/ index.html wrangler.jsonc _headers .assetsignore docker-compose.prod.yml package-lock.json concat.js)
 
 last_code="$(git log -1 --format=%H "$RECORDED..HEAD" -- "${SYSTEM_PATHS[@]}" || true)"
 last_ledger="$(git log -1 --format=%H "$RECORDED..HEAD" -- "$LEDGER" || true)"
@@ -49,7 +49,7 @@ if [ -n "$last_code" ]; then
     echo "  Fix: update docs/status-ledger.yml (verifiedAt + relevant fields) in the same commit/PR."
     exit 1
   fi
-  if [ "$last_code" != "$last_ledger" ]; then
+  if ! git merge-base --is-ancestor "$last_code" "$last_ledger"; then
     echo "::error::system paths changed after the ledger's last bump without a new bump"
     echo "  last system-path commit: $(git log -1 --format='%h %s' "$last_code")"
     echo "  last ledger bump commit: $(git log -1 --format='%h %s' "$last_ledger")"
