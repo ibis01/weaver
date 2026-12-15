@@ -42,6 +42,21 @@
       "database_id": "d3a7b2ee-0a47-4b6e-b6ac-a6eec1845399"
     }
   ],
+  "previews": {
+    "kv_namespaces": [
+      {
+        "binding": "MEME_ALERTS",
+        "id": "7cb5fff417144422a705899d509f1b9d"
+      }
+    ],
+    "d1_databases": [
+      {
+        "binding": "weaver_snapshots",
+        "database_name": "weaver-preview-snapshots",
+        "database_id": "2561c424-f37d-4a28-8bdc-d653e7507e1a"
+      }
+    ]
+  },
   "triggers": {
     "crons": ["*/15 * * * *"]
   },

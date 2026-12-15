@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-11-25T11:00:00Z'
+verifiedAt: "2026-12-15T13:47:46Z"
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -43,6 +43,17 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+  cloudflarePreviewRemediation:
+    claimClass: verified
+    previewKV: provisioned
+    previewD1: provisioned
+    previewSchema: verified
+    productionBindings: unchanged
+    staticAssetExclusions: updated
+    localDryRun: passed
+    remotePreviewCI: pending
+    productionDeployment: not-performed
+    note: "Preview isolation configured. Reliability and trial gates remain unchanged."
   lastSuccessfulProductionProbe:
     at: '2026-11-25T08:00:37Z'
     source: manual deploy-watch verification round (health 200 ok:true, methodologyVersion=discovery-v3)

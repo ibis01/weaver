@@ -32,3 +32,16 @@ package-lock.json
 wrangler.jsonc
 .wrangler-dryrun
 node_modules/
+
+# Exclude repository metadata and sensitive local files
+.git/
+.wrangler/
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+.gitleaks.toml
+.gitleaksignore
+*.bundle
+playwright-report/
+test-results/
