@@ -67,7 +67,7 @@ describe("WP-01B numeric integrity — strict parsing", () => {
 
   it("S9: a valid negative price change is an observation, not an error", () => {
     expect(N.parseSignedNumber(-30.5)).to.equal(-30.5);
-    expect(N.parseSignedNumber("−100%".replace("−", "-").replace("%", ""))).to.equal(-100);
+    expect(N.parseSignedNumber("-100")).to.equal(-100);
     expect(N.parseSignedNumber("-12abc")).to.equal(null);
   });
 
