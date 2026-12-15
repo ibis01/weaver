@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: "2026-12-15T18:25:00Z"
+verifiedAt: "2026-12-16T00:00:00Z"
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -264,6 +264,62 @@ evidence:
       records and were not modified. Supersedes the WP-01C note above
       regarding future-dated raw events: they are now REJECTED (with a
       trace), not admitted as unknown-time records.
+  wp01sSecurityHardening:
+    at: "2026-12-16T00:00:00Z"
+    source: >-
+      WP-01S S0+S1 on branch security/wp01s-hardening, baseline 10ed3d9
+      (self-hosted proxy hardening only; cf-worker/** untouched, js/
+      untouched, no dependency changes). S1: the /proxy outbound path in
+      proxy-server.js previously validated inline (http allowed, any
+      port allowed, embedded URL credentials accepted and forwarded by
+      axios as Basic auth, IPv6 private classification missed long-form
+      loopback 0:0:0:0:0:0:0:1 / compressed 0::1 / IPv4-mapped long form
+      0:0:0:0:0:ffff:127.0.0.1 and TEST-NET/doc ranges). Remediation:
+      new centralized policy module server/outbound-policy.js (closed
+      14-provider registry identical to the pre-WP-01S destination set;
+      HTTPS-only; parsed-URL component checks — no substring matching;
+      embedded-credential and port rejection; full IPv4/IPv6 private/
+      reserved classification incl. IPv4-mapped, 6to4 and NAT64 embedded
+      IPv4; one-shot DNS resolution with every record required public;
+      DNS-pinned agent so the HTTP client cannot re-resolve to an
+      unauthorized address; 10s axios timeout + 15s hard AbortSignal
+      deadline + 1MiB response cap; typed fail-closed decisions mapped
+      to 400/403/504). Route evaluates the initial URL AND every
+      redirect Location through the same single entry point. 37 new
+      security regression tests (policy unit layer with injected DNS —
+      rejection proven before any socket — plus real-server :3033
+      layer asserting typed 403 REQUEST_BLOCKED for all blocked classes
+      and non-403 for allowlisted providers). S0 inventory: GitHub
+      CodeQL/Dependabot alert access unavailable (anonymous API
+      rate-limited, no token) — recorded as blocked evidence, alert
+      details NOT invented; 4 moderate advisories confirmed locally via
+      npm audit (glob x2, minimatch x2 — dev chain via mocha; runtime
+      deps 0 high/critical); gitleaks full-history refreshed: 200
+      findings, all generic-api-key on public wallet/contract addresses
+      in data/ artifacts (false positives; no allowlist changes made);
+      status-ledger.yml malformed YAML (plain scalar containing ': ' at
+      former line 340) repaired by quoting. WP-01 methodology comparison
+      (scripts/wp01c_scoring_comparison.js, baseline 10ed3d9 vs branch):
+      all fixtures identical except nondeterministic receipt timestamps.
+      Local receipts: 875 unit / 30 integration / 53 security (16
+      existing + 37 new) / 36 e2e / 43 worker tests green; bundle
+      byte-identical (js/ untouched); npm audit unchanged; staged
+      gitleaks 8.24.3 clean on the 3-file changeset; docs-status-check
+      pass. NOT deployed; NOT merged; NOT production-ready — S2-S7
+      require independent acceptance.
+    claimClass: built
+    note: >-
+      Remaining limitations: self-hosted proxy only — the Cloudflare
+      Worker /proxy implementation (cf-worker/) is a separate outbound
+      surface covered by the worker-changes-hold blocker and was NOT
+      modified; telemetry webhook (ALERT_WEBHOOK_URL) is operator-
+      configured https-only and takes no user input (documented, not
+      changed); registry subdomain matching (endsWith '.provider') is
+      preserved as the existing contract — a provider subdomain
+      compromise remains within registry trust; response-size cap
+      enforced by axios maxContentLength after buffering. Gitleaks
+      false-positive classification is operator-verifiable, not
+      independently confirmed by a secret-scanning authority.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
     source: probe.yml snapshot content + bundle + headers checks (probe workflow change, NOT a cf-worker change)
@@ -337,7 +393,7 @@ openBlockers:
     detail: 2026-11-25 00:00Z and 08:00Z cron cycles produced zero-token snapshots with _meta.errors (token-boosts/token-profiles unavailable); recorded non-silently; under soak observation
   - id: worker-changes-hold
     owner: maintainer
-    detail: ALL cf-worker/** changes are on HOLD until soak-end deploy window (one atomic deploy: validate -> deploy -> 4 smoke tests) per trial discipline
+    detail: "ALL cf-worker/** changes are on HOLD until soak-end deploy window (one atomic deploy: validate -> deploy -> 4 smoke tests) per trial discipline"
   - id: token-rotation
     owner: operator
     detail: previously exposed credentials must remain revoked; no credential material is stored in this repository

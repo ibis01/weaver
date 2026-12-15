@@ -10,13 +10,18 @@
 const express = require("express");
 const axios = require("axios");
 const cors = require("cors");
-const dns = require("dns").promises;
-const net = require("net");
-const http = require("http");
-const https = require("https");
 const { createState } = require("./server/redis-state");
 const { Telemetry } = require("./server/telemetry");
 const { loadConfig } = require("./server/config");
+const {
+  REASONS,
+  OutboundPolicyError,
+  PROVIDER_REGISTRY,
+  MAX_REDIRECTS,
+  isPrivateAddress,
+  evaluateOutboundDestination,
+  buildUpstreamRequest,
+} = require("./server/outbound-policy");
 
 const app = express();
 const config = loadConfig();
@@ -44,22 +49,17 @@ if (!isProduction && !allowedOrigins.length)
 // integer hop count still works as Express expects.
 app.set("trust proxy", config.trustProxyHops || false);
 
-const ALLOWED_DOMAINS = [
-  "api.coingecko.com",
-  "api.binance.com",
-  "api.alternative.me",
-  "eth.blockscout.com",
-  "api.mainnet-beta.solana.com",
-  "api.bscscan.com",
-  "api.polygonscan.com",
-  "api.arbiscan.io",
-  "api.snowtrace.io",
-  "mempool.space",
-  "api.gopluslabs.io",
-  "api.dexscreener.com",
-  "api.solscan.io",
-  "api.etherscan.io",
-];
+// ── Outbound destination policy (WP-01S / S1) ──────────────────
+//
+// Every outbound request decision is made by the centralized policy
+// module (server/outbound-policy.js): closed provider registry
+// (PROVIDER_REGISTRY — the exact pre-WP-01S destination set), HTTPS
+// only, parsed-URL component checks, embedded-credential and port
+// rejection, private/reserved address classification (IPv4 and all
+// IPv6 textual representations), one-shot DNS resolution with every
+// returned record required public, and connection pinning so the HTTP
+// client cannot re-resolve to an unauthorized address. proxy-server.js
+// contains no destination policy of its own.
 
 // Populated in start(). Never read before then.
 let redisState = null;
@@ -73,88 +73,6 @@ const telemetry = new Telemetry({
 // In normal operation the MemoryState backend handles these.
 const memoryRateLimit = new Map();
 const memoryCircuits = new Map();
-
-function ipv4ToNumber(ip) {
-  return ip.split(".").reduce((n, octet) => n * 256 + Number(octet), 0);
-}
-
-function isPrivateAddress(address) {
-  const value = String(address)
-    .toLowerCase()
-    .replace(/^\[|\]$/g, "");
-  if (net.isIPv4(value)) {
-    const n = ipv4ToNumber(value);
-    return [
-      ["0.0.0.0", "0.255.255.255"],
-      ["10.0.0.0", "10.255.255.255"],
-      ["100.64.0.0", "100.127.255.255"],
-      ["127.0.0.0", "127.255.255.255"],
-      ["169.254.0.0", "169.254.255.255"],
-      ["172.16.0.0", "172.31.255.255"],
-      ["192.0.0.0", "192.0.0.255"],
-      ["192.168.0.0", "192.168.255.255"],
-      ["198.18.0.0", "198.19.255.255"],
-      ["224.0.0.0", "255.255.255.255"],
-    ].some(([a, b]) => n >= ipv4ToNumber(a) && n <= ipv4ToNumber(b));
-  }
-  if (net.isIPv6(value))
-    return (
-      value === "::1" ||
-      value === "::" ||
-      /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(value) ||
-      value.startsWith("::ffff:")
-    );
-  return true;
-}
-
-async function resolvePublicAddresses(hostname) {
-  if (net.isIP(hostname)) {
-    if (isPrivateAddress(hostname)) throw new Error("Private IP not allowed");
-    return [{ address: hostname, family: net.isIPv6(hostname) ? 6 : 4 }];
-  }
-  const records = await dns.lookup(hostname, { all: true, verbatim: true });
-  if (
-    !records.length ||
-    records.some((record) => isPrivateAddress(record.address))
-  )
-    throw new Error("Private or unresolved address not allowed");
-  return records;
-}
-
-async function validateUrl(urlString) {
-  if (!urlString || typeof urlString !== "string")
-    throw new Error("Missing URL");
-  let url;
-  try {
-    url = new URL(urlString);
-  } catch {
-    throw new Error("Invalid URL format");
-  }
-  if (!["http:", "https:"].includes(url.protocol))
-    throw new Error("Only HTTP/HTTPS allowed");
-  const hostname = url.hostname.toLowerCase();
-  if (
-    !ALLOWED_DOMAINS.some(
-      (domain) => hostname === domain || hostname.endsWith(`.${domain}`),
-    )
-  )
-    throw new Error(`Domain "${hostname}" is not permitted`);
-  return { url, addresses: await resolvePublicAddresses(hostname) };
-}
-
-function makePinnedAgent(url, addresses) {
-  const Agent = url.protocol === "https:" ? https.Agent : http.Agent;
-  const selected = addresses[0];
-  return new Agent({
-    keepAlive: false,
-    lookup: (_host, options, callback) => {
-      // Node 22 may request all addresses for autoSelectFamily. Honor that
-      // callback contract while still returning only the DNS-pinned address.
-      if (options?.all) return callback(null, [selected]);
-      return callback(null, selected.address, selected.family);
-    },
-  });
-}
 
 async function checkRateLimit(identity) {
   // redisState is guaranteed non-null after start(). MemoryState also
@@ -244,36 +162,18 @@ app.use((_req, res, next) => {
 app.get("/proxy", async (req, res) => {
   try {
     await checkRateLimit(req.ip || req.connection.remoteAddress || "unknown");
-    let current = await validateUrl(req.query.url);
+    // The initial destination AND every redirect Location must pass
+    // through the same centralized policy evaluation. Both calls are
+    // fail-closed: any policy violation or uncertainty rejects before
+    // any connection is attempted.
+    let current = await evaluateOutboundDestination(req.query.url);
     let redirects = 0;
 
     while (true) {
       await beforeUpstream(current.url.hostname);
       let response;
       try {
-        response = await axios({
-          method: "GET",
-          url: current.url.href,
-          headers: {
-            "User-Agent": "Weaver/1.0",
-            Accept: "application/json, application/xml, text/*;q=0.9",
-          },
-          timeout: 10000,
-          maxRedirects: 0,
-          validateStatus: (status) =>
-            status < 400 || [301, 302, 307, 308].includes(status),
-          responseType: "text",
-          maxContentLength: 1048576,
-          maxBodyLength: 1048576,
-          httpAgent:
-            current.url.protocol === "http:"
-              ? makePinnedAgent(current.url, current.addresses)
-              : undefined,
-          httpsAgent:
-            current.url.protocol === "https:"
-              ? makePinnedAgent(current.url, current.addresses)
-              : undefined,
-        });
+        response = await axios(buildUpstreamRequest(current));
 
         if (response.status >= 500 || response.status === 429)
           await upstreamFailure(current.url.hostname, response.status);
@@ -291,10 +191,10 @@ app.get("/proxy", async (req, res) => {
         return res.status(response.status).send(response.data);
       }
 
-      if (++redirects > 5 || !response.headers.location)
+      if (++redirects > MAX_REDIRECTS || !response.headers.location)
         throw new Error("Too many redirects");
 
-      current = await validateUrl(
+      current = await evaluateOutboundDestination(
         new URL(response.headers.location, current.url).href,
       );
     }
@@ -304,7 +204,29 @@ app.get("/proxy", async (req, res) => {
     let code = "PROXY_REQUEST_FAILED";
     let retryable = false;
 
-    if (error.message.includes("Rate limit"))
+    if (error instanceof OutboundPolicyError) {
+      // Typed policy decision — mapped by reason, not by message text.
+      // Every violation was determined BEFORE any network access.
+      switch (error.reason) {
+        case REASONS.MISSING_URL:
+        case REASONS.INVALID_URL:
+          [status, message, code] = [400, "Bad request", "INVALID_REQUEST"];
+          break;
+        case REASONS.DNS_RESOLUTION_FAILED:
+          [status, message, code, retryable] = [
+            504,
+            "Upstream provider unavailable",
+            "UPSTREAM_UNAVAILABLE",
+            true,
+          ];
+          break;
+        default:
+          // PROTOCOL_NOT_PERMITTED, EMBEDDED_CREDENTIALS,
+          // PORT_NOT_PERMITTED, DOMAIN_NOT_PERMITTED,
+          // PRIVATE_ADDRESS, UNRESOLVED — all access denials.
+          [status, message, code] = [403, "Access denied", "REQUEST_BLOCKED"];
+      }
+    } else if (error.message.includes("Rate limit"))
       [status, message, code, retryable] = [
         429,
         "Too many requests",
@@ -420,11 +342,18 @@ if (require.main === module)
     process.exit(1);
   });
 
+// Compatibility exports: isPrivateAddress remains available (now the
+// hardened policy-module classification). validateUrl is preserved as
+// a thin throwing wrapper over the centralized policy for any legacy
+// consumers; new code must use evaluateOutboundDestination directly.
+async function validateUrl(urlString) {
+  return evaluateOutboundDestination(urlString);
+}
+
 module.exports = {
   app,
   start,
   isPrivateAddress,
-  resolvePublicAddresses,
   validateUrl,
   getRedisState: () => redisState,
 };
