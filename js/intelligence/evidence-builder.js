@@ -93,10 +93,23 @@ W.evidence = W.evidence || {};
         : null;
 
     // 2. Data freshness — decays with age. Null when the freshness
-    //    model isn't available. We do not guess 0.8.
+    //    model isn't available, OR when the signal carries no
+    //    observation time (unknown stays unknown — WP-01C: freshness
+    //    is evaluated at an explicit clock when the caller supplies
+    //    one, so cache-safe and historical reads never renew age).
+    //    WP-01E: options.mode "historical" makes the freshness
+    //    evaluation strictly point-in-time — any instant after the
+    //    supplied evaluation clock earns no freshness credit, even one
+    //    millisecond. Replay consumers MUST pass mode explicitly;
+    //    the default remains live semantics.
     const dataFreshness =
       typeof computeFreshness === "function"
-        ? computeFreshness(signal.timestamp, signal.type)
+        ? computeFreshness(
+            signal.timestamp,
+            signal.type,
+            options.evaluatedAt,
+            options.mode ? { mode: options.mode } : undefined,
+          )
         : null;
 
     // 3. Corroboration — number of independent sources confirming.
@@ -183,6 +196,12 @@ W.evidence = W.evidence || {};
       signalId: signal.id,
       source: signal.source,
       observedAt,
+      // WP-01C provenance quadruple: observation time, receipt time,
+      // and whether an observation time was known at all, preserved
+      // separately so consumers can distinguish "fresh" from "observed
+      // now" from "observation time unknown".
+      receivedAt: safeIso(signal.receivedAt),
+      observedAtKnown: signal.timestamp !== null && signal.timestamp !== undefined,
       freshness: dataFreshness,
       methodologyVersion,
       relationship,

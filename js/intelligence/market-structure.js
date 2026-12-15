@@ -35,6 +35,32 @@
 //   a persistent observation store, which is the trajectory module's
 //   concern (a separate task). Consumers that want deltas must
 //   persist observations themselves.
+//
+// WP-01C ADMISSION INTEGRATION (2026-12-15):
+//   observe() now admits every metric through the canonical evidence
+//   admission contract (W.evidenceAdmission) and attaches the full
+//   admitted observation records on `observation.metrics`, with the
+//   canonical asset/pool identity on `observation.assetId` /
+//   `observation.poolId`. Each admitted metric preserves identity,
+//   value, unit, source, source reference, observation timestamp,
+//   receipt timestamp, quality state and methodology version.
+//
+//   Temporal policy: the observation time is the SAMPLE time supplied
+//   by the caller (options.now — the moment the provider state was
+//   actually sampled, e.g. the shield fetch/cache-entry time). It is
+//   validated against the clock-skew tolerance; when no valid sample
+//   time exists, observedAt is null and the observation MUST NOT be
+//   persisted into a time series (the store enforces this). Receipt
+//   time is recorded separately in receivedAt and never substitutes
+//   for an unknown observation time.
+//
+//   WP-01E (2026-12-16): the previous fallback stamped Date.now() as
+//   the sample time when the caller supplied neither an assessment
+//   observation time nor options.now — receipt time masquerading as
+//   observation time. The fallback is removed: with no honest sample
+//   candidate, observedAt stays null (unknown stays unknown).
+//   options.mode flows through to the admission contract ("historical"
+//   = strict point-in-time envelope).
 // ===============================================================
 
 window.W = window.W || {};
@@ -78,8 +104,58 @@ W.marketStructure = (() => {
     return typeof maybeBoolean === "boolean" ? maybeBoolean : null;
   }
 
-  function observe(assessment, pair) {
+  // Admit one metric through the canonical evidence admission
+  // contract. Returns the admitted observation record, or null when
+  // the admission module is unavailable (legacy environments).
+  function admitMetric(input, options) {
+    const EA = W.evidenceAdmission;
+    if (!EA || typeof EA.admitObservation !== "function") return null;
+    const result = EA.admitObservation(input, options);
+    return result && result.ok ? result.observation : null;
+  }
+
+  function canonicalIdentity(pair, options) {
+    const A = W.assetIdentity;
+    if (!A) return { assetId: null, poolId: null };
+    let assetId = null;
+    if (options && options.assetId) {
+      assetId = options.assetId;
+    } else if (pair && pair.identity && pair.identity.assetId) {
+      assetId = pair.identity.assetId;
+    } else if (
+      pair &&
+      pair.baseToken &&
+      pair.baseToken.address &&
+      pair.chainId
+    ) {
+      const identity = A.createAssetIdentity({
+        chainId: pair.chainId,
+        address: pair.baseToken.address,
+        symbol: pair.baseToken.symbol,
+      });
+      assetId = identity ? identity.assetId : null;
+    }
+    let poolId = null;
+    const poolAddress =
+      pair && (pair.pairAddress || (pair.pair && pair.pair.pairAddress));
+    if (
+      poolAddress &&
+      typeof poolAddress === "string" &&
+      poolAddress !== "unknown" &&
+      pair.chainId
+    ) {
+      const pool = A.createPoolIdentity({
+        chainId: pair.chainId,
+        poolAddress,
+      });
+      poolId = pool ? pool.poolId : null;
+    }
+    return { assetId, poolId };
+  }
+
+  function observe(assessment, pair, options) {
     if (!assessment || typeof assessment !== "object") return null;
+    const opts = options || {};
 
     const holders =
       assessment.holders && typeof assessment.holders === "object"
@@ -100,6 +176,123 @@ W.marketStructure = (() => {
         : null;
 
     const flags = assessment.flags || {};
+
+    // ── WP-01C temporal envelope ─────────────────────────────
+    // Sample time = when the provider state was actually sampled
+    // (caller-supplied: the shield fetch / cache-entry time). Validated
+    // against the clock-skew tolerance; future drift within tolerance
+    // is preserved, anything invalid or beyond tolerance leaves
+    // observedAt null (and the observation un-persistable). Receipt
+    // time is separate and never substitutes for an unknown sample
+    // time.
+    const T = W.temporalIntegrity;
+    const evalNow =
+      Number.isFinite(opts.now) ? opts.now : Date.now();
+    let observedAt = null;
+    const _validateTime = (t) => {
+      if (!T || typeof T.validateObservationTime !== "function") {
+        // Graceful degradation when the temporal module is absent:
+        // accept a finite positive sample time, never fabricate one.
+        return Number.isFinite(t) && t > 0
+          ? { ok: true, time: t }
+          : { ok: false };
+      }
+      return T.validateObservationTime(t, { now: evalNow });
+    };
+    // Sample-time precedence: an explicit provider observation time on
+    // the assessment wins; otherwise the caller-supplied sample time
+    // (shield fetch / cache-entry time). WP-01E: there is NO wall-clock
+    // fallback — when neither candidate exists the sample time is
+    // UNKNOWN and observedAt stays null (receipt time is never
+    // substituted for an unknown observation time). All candidates
+    // pass the same clock-skew gate; an invalid or impossible time
+    // leaves observedAt null so the observation cannot enter a time
+    // series.
+    const sampleCandidate = Number.isFinite(assessment.observedAt)
+      ? assessment.observedAt
+      : Number.isFinite(opts.now)
+        ? opts.now
+        : null;
+    const _v = sampleCandidate === null ? { ok: false } : _validateTime(sampleCandidate);
+    if (_v.ok) observedAt = _v.time;
+    const receivedAt = evalNow;
+
+    // ── WP-01C canonical identity ────────────────────────────
+    const { assetId, poolId } = canonicalIdentity(pair, opts);
+
+    // ── WP-01C per-metric canonical admission ────────────────
+    // Every metric is admitted through the evidence admission
+    // contract, preserving identity, value, unit, source, source
+    // reference, observation/receipt timestamps, quality state and
+    // methodology version. The liquidity provenance flows from the
+    // caller: pairs built from the Worker discovery snapshot carry
+    // liquidity.provenance "worker-normalized" when the Worker may
+    // have substituted zero for a missing provider value (WP-02
+    // tracks the upstream repair).
+    const valueProvenance =
+      (opts.valueProvenance) ||
+      (pair && pair.liquidity && pair.liquidity.provenance) ||
+      "provider-reported";
+    // WP-01E: the evaluation mode flows into admission ("historical"
+    // = strict point-in-time envelope; live = documented tolerance).
+    const admissionOpts =
+      opts.mode === "historical"
+        ? { evaluatedAt: receivedAt, mode: "historical" }
+        : { now: receivedAt, evaluatedAt: receivedAt };
+    const sourceName = holders?.source || "unavailable";
+    const metrics = {
+      concentrationTop10Pct: admitMetric(
+        {
+          assetId,
+          poolId,
+          metric: "market_structure.concentration.top10Pct",
+          value: top10Pct,
+          valueKind: "nonNegative",
+          unit: "percent",
+          source: sourceName,
+          sourceReference: "goplus:holders",
+          observedAt,
+          receivedAt,
+          methodologyVersion: METHODOLOGY_VERSION,
+          valueProvenance,
+        },
+        admissionOpts,
+      ),
+      liquidityUsd: admitMetric(
+        {
+          assetId,
+          poolId,
+          metric: "market_structure.liquidity.usd",
+          value: pairLiquidity,
+          valueKind: "nonNegative",
+          unit: "usd",
+          source: "dexscreener",
+          sourceReference: pair && pair.url ? pair.url : null,
+          observedAt,
+          receivedAt,
+          methodologyVersion: METHODOLOGY_VERSION,
+          valueProvenance,
+        },
+        admissionOpts,
+      ),
+      holderCount: admitMetric(
+        {
+          assetId,
+          poolId,
+          metric: "market_structure.holders.count",
+          value: holders ? holders.count : null,
+          valueKind: "nonNegativeInteger",
+          unit: "count",
+          source: sourceName,
+          sourceReference: "goplus:holders",
+          observedAt,
+          receivedAt,
+          methodologyVersion: METHODOLOGY_VERSION,
+          valueProvenance,
+        },
+        admissionOpts,
+      ),
+    };
 
     return {
       concentration: {
@@ -133,7 +326,17 @@ W.marketStructure = (() => {
       holderCount: holders ? holders.count : null,
       source: holders?.source || "unavailable",
       methodologyVersion: METHODOLOGY_VERSION,
-      observedAt: Date.now(),
+      // WP-01C: honest sample time — null when unknown, never the
+      // wall clock as a substitute. Time-series persistence is gated
+      // on this field by the observation store.
+      observedAt,
+      receivedAt,
+      assetId,
+      poolId,
+      metrics,
+      admissionContract: W.evidenceAdmission
+        ? W.evidenceAdmission.VERSION
+        : null,
     };
   }
 

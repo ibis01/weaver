@@ -38,13 +38,33 @@ W.shield = (() => {
   const SHIELD_SCORE_VERSION_SOLANA = "shield-solana-v1";
   const evidenceRegistry = new Map();
 
-  function evidenceKeys(identity = {}) {
-    return [identity.coingeckoId, identity.symbol, identity.address]
-      .filter((value) => typeof value === "string" && value.trim())
-      .map((value) => value.trim().toLowerCase());
+  // WP-01C canonical evidence identity: the security-evidence registry
+  // is keyed by the canonical chain-qualified asset id (asset-identity
+  // module) ONLY. The baseline indexed records by coingeckoId, symbol
+  // AND address and served any of the three — so two different
+  // contracts sharing a ticker (or the same contract on two chains)
+  // could be served each other's security evidence. Symbol/coingecko
+  // strings are display metadata, never association keys. Records whose
+  // identity cannot be resolved are preserved under an explicit
+  // "unresolved:" namespace and are never served for association.
+  function canonicalEvidenceKey(identity = {}) {
+    const A = W.assetIdentity;
+    if (!A || typeof A.createAssetIdentity !== "function") return null;
+    if (!identity || typeof identity.address !== "string" || !identity.address.trim()) {
+      return null;
+    }
+    const chain = identity.chain || identity.chainKey || null;
+    if (typeof chain !== "string" || !chain.trim()) return null;
+    const id = A.createAssetIdentity({
+      chainId: chain,
+      address: identity.address,
+      symbol:
+        typeof identity.symbol === "string" ? identity.symbol : null,
+    });
+    return id ? id.assetId : null;
   }
 
-  function rememberEvidence(identity, assessment) {
+  function rememberEvidence(identity, assessment, options) {
     if (
       !assessment ||
       assessment.error ||
@@ -52,23 +72,55 @@ W.shield = (() => {
       assessment.unsupported
     )
       return null;
+    const id = identity || {};
     const record = {
       ...assessment,
-      address: identity.address || null,
-      chain: identity.chain || identity.chainKey || null,
+      address: id.address || null,
+      chain: id.chain || id.chainKey || null,
       source: "goplus",
-      observedAt: identity.observedAt || Date.now(),
     };
-    evidenceKeys(identity).forEach((key) => evidenceRegistry.set(key, record));
+    // WP-01C temporal policy: preserve the caller-supplied sample time
+    // (the moment the assessment was actually obtained). A missing
+    // observation time stays null — receipt time is never substituted
+    // for it, and cache retrieval never refreshes it.
+    const observedAtRaw = id.observedAt;
+    record.observedAt =
+      typeof observedAtRaw === "number" &&
+      Number.isInteger(observedAtRaw) &&
+      observedAtRaw > 0
+        ? observedAtRaw
+        : null;
+    record.observedAtKnown = record.observedAt !== null;
+    record.receivedAt =
+      options && Number.isFinite(options.now) ? options.now : Date.now();
+    const canonicalKey = canonicalEvidenceKey(id);
+    if (!canonicalKey) {
+      // Unresolvable identity: preserve the record, never serve it for
+      // association against a different contract.
+      const fallbackTag = String(
+        id.symbol || id.address || "unknown",
+      ).toLowerCase();
+      evidenceRegistry.set(
+        "unresolved:" + fallbackTag,
+        Object.freeze(record),
+      );
+      return record;
+    }
+    record.assetId = canonicalKey;
+    evidenceRegistry.set(canonicalKey, Object.freeze(record));
     return record;
   }
 
   function getEvidence(identity) {
-    for (const key of evidenceKeys(identity)) {
-      const record = evidenceRegistry.get(key);
-      if (record) return { ...record };
+    const canonicalKey = canonicalEvidenceKey(identity || {});
+    if (!canonicalKey) {
+      // Without a resolvable chain+contract identity there is no safe
+      // association: return null ("unavailable"), never a
+      // symbol-matched record that may belong to a different contract.
+      return null;
     }
-    return null;
+    const record = evidenceRegistry.get(canonicalKey);
+    return record ? { ...record } : null;
   }
 
   // ── Authoritative high-risk predicate ─────────────────

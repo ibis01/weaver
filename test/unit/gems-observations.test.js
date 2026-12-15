@@ -258,13 +258,24 @@ describe("Gem Agent — observation recording", () => {
       }
     });
 
-    it("successive calls record distinct timestamps", async () => {
+    it("records a new sample per provider fetch and is idempotent for the same sample", async () => {
       primeShield("ethereum", ADDR_EVM, evmAssessment());
       rec(gem("ethereum", ADDR_EVM, "X"));
       await new Promise((r) => setTimeout(r, 5));
+      // WP-01C: re-recording the SAME cached sample is idempotent — a
+      // cache hit must not refresh evidence age or fabricate a new
+      // observation timestamp.
       rec(gem("ethereum", ADDR_EVM, "X"));
 
-      const history = global.W.observations.history("ethereum", ADDR_EVM);
+      let history = global.W.observations.history("ethereum", ADDR_EVM);
+      expect(history).to.have.length(1);
+
+      // A NEW provider sample (fresh shield fetch → new cache-entry
+      // sample time) produces a second, later observation.
+      primeShield("ethereum", ADDR_EVM, evmAssessment());
+      rec(gem("ethereum", ADDR_EVM, "X"));
+
+      history = global.W.observations.history("ethereum", ADDR_EVM);
       expect(history).to.have.length(2);
       expect(history[0].observedAt).to.be.below(history[1].observedAt);
     });
@@ -363,6 +374,11 @@ describe("Gem Agent — observation recording", () => {
 
       const root = buildScanDom();
       await scanAndSettle(root);
+      // WP-01C: a second scan within the shield-cache TTL re-records
+      // the SAME provider sample and is idempotent — cached data must
+      // not be re-stamped as a fresh observation. Expire the cache to
+      // simulate a real second provider fetch, then scan again.
+      global.W.gems._internal.resetShieldCache();
       await scanAndSettle(root);
 
       const history = global.W.observations.history("ethereum", ADDR_EVM);

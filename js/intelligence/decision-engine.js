@@ -111,6 +111,7 @@ W.decisionEngine = (() => {
     let watchlistStatus = "NOT_WATCHING";
     let thesisStatus = "NONE";
     let recentDecisions = 0;
+    let quarantinedDecisions = 0;
     let behavioralRisk = "NONE";
     let thesisHealth = 0;
     let decisionConfidence = null;
@@ -172,21 +173,58 @@ W.decisionEngine = (() => {
     }
 
     if (Array.isArray(journal) && symbol) {
+      // WP-01C (C.1): journal decisions are historical evidence and are
+      // associated by canonical chain-qualified identity ONLY. The
+      // baseline matched them by ticker equality alone, so unrelated
+      // same-ticker contracts contaminated recentDecisions and
+      // decisionConfidence. Ticker-only (legacy) decisions and
+      // decisions whose canonical identity differs from the context
+      // identity are quarantined — counted, never associated.
       const weekAgo = Date.now() - 7 * 86400000;
-      const recent = journal.filter((d) => {
-        const s = d?.assetId?.symbol || d?.asset;
-        const ts = Number(d?.timestamp);
-        return (
-          typeof s === "string" &&
-          s.toUpperCase() === symbol &&
-          Number.isFinite(ts) &&
-          ts > weekAgo
-        );
-      });
+      const A = W.assetIdentity;
+      const contextIdentity =
+        A &&
+        assetId &&
+        assetId.chainId &&
+        assetId.contractAddress
+          ? A.createAssetIdentity({
+              chainId: assetId.chainId,
+              address: assetId.contractAddress,
+              symbol,
+            })
+          : null;
+      const recent = [];
+      quarantinedDecisions = 0;
+      for (const d of journal) {
+        // Journal records carry ISO-string timestamps; numeric
+        // timestamps are accepted for replay fixtures. (The baseline
+        // used Number(d.timestamp), which is NaN for ISO strings and
+        // silently excluded every journal decision from recency.)
+        const rawTs = d && d.timestamp;
+        const numTs = Number(rawTs);
+        const ts = Number.isFinite(numTs) && numTs > 0
+          ? numTs
+          : Date.parse(rawTs);
+        if (!Number.isFinite(ts) || ts <= weekAgo) continue;
+        const dIdentity =
+          A &&
+          d &&
+          d.assetIdentity &&
+          typeof d.assetIdentity.assetId === "string"
+            ? A.parseAssetIdentity(d.assetIdentity.assetId)
+            : null;
+        if (contextIdentity && dIdentity && A.sameAsset(contextIdentity, dIdentity)) {
+          recent.push(d);
+        } else {
+          // Unresolvable or mismatched identity — quarantined, never
+          // associated by ticker equality alone.
+          quarantinedDecisions++;
+        }
+      }
       recentDecisions = recent.length;
 
       const stated = recent
-        .map((d) => Number(d?.confidence))
+        .map((d) => Number(d && d.confidence))
         .filter((c) => Number.isFinite(c) && c >= 0 && c <= 1);
       if (stated.length > 0) {
         decisionConfidence =
@@ -205,6 +243,10 @@ W.decisionEngine = (() => {
       watchlistStatus,
       thesisStatus,
       recentDecisions,
+      // WP-01C: decisions NOT associated because their canonical
+      // identity was missing or mismatched (quarantined — never
+      // associated by ticker equality alone).
+      quarantinedDecisions,
       behavioralRisk,
       thesisHealth,
       decisionConfidence,
@@ -435,17 +477,25 @@ W.decisionEngine = (() => {
       interpretationConfidence: meta.interpretationConfidence,
     });
 
+    // WP-01E fail-closed repair: the previous fallback coerced missing
+    // dataCompleteness / interpretationConfidence to 0 here. Zeros are
+    // NOT unknowns — the canonical confidence function multiplied them
+    // into a small non-null value and the <0.05 floor lifted it to
+    // 0.05, manufacturing an ELIGIBLE decision (non-null confidence,
+    // finite impact/score) from evidence whose factors were unknown.
+    // Unknown factors are now passed through verbatim: createEvidence
+    // validates factors as finite numbers, so an unknown-factor signal
+    // yields NO evidence from this degraded path and is excluded from
+    // decisions — the same outcome the primary builder produces
+    // honestly (confidence null → INSUFFICIENT_EVIDENCE). No fabricated
+    // numbers, no manufactured eligibility.
     return W.intelligence.create.evidence({
       signalId: signal.id,
       sourceReliability,
       dataFreshness,
       corroborationCount: meta.corroborationCount || 1,
-      dataCompleteness: Number.isFinite(meta.dataCompleteness)
-        ? meta.dataCompleteness
-        : 0,
-      interpretationConfidence: Number.isFinite(meta.interpretationConfidence)
-        ? meta.interpretationConfidence
-        : 0,
+      dataCompleteness: meta.dataCompleteness,
+      interpretationConfidence: meta.interpretationConfidence,
       confidence,
       incomplete: confidence === null,
       reasoning: Array.isArray(signal.rawData?.reasoning)

@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: "2026-12-15T13:59:11Z"
+verifiedAt: "2026-12-15T18:25:00Z"
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -43,6 +43,28 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  wp01SecurityRemediation:
+    claimClass: partial
+    pullRequest: 74
+    blockingCodeQLAlerts: 10
+    sourceLocationsRepaired: 3
+    applicationTestsPassed: 925
+    pendingUnitTests: 2
+    targetedRegressionTestsPassed: 38
+    bundleRebuilt: true
+    stagedGitleaksFindings: 0
+    repositoryWideGitleaksFindings: 190
+    repositoryWideFindingsStatus: unclassified
+    workerModified: false
+    remoteCodeQLValidation: pending
+    productionDeployment: not-performed
+    note: >
+      Provider URL classification, dashboard image URL
+      validation and lesson preview extraction hardened.
+      Local regression suites passed. Remote security
+      acceptance and broader security backlog remain open.
+      No production readiness or trial gate promoted.
   ciRunnerRemediation:
     claimClass: partial
     failedRun: 49556558387
@@ -94,6 +116,154 @@ evidence:
   lastRestoreDrill:
     at: null
     note: not yet recorded; procedure exists at docs/restore-drill-runbook.md
+  wp01EvidenceIntegrity:
+    at: '2026-12-15T08:45:19Z'
+    source: >-
+      WP-01 isolated implementation on branch wp01-evidence-integrity
+      (browser-side only; cf-worker/** untouched per worker-changes-hold):
+      new pure modules js/intelligence/{numeric,asset-identity,temporal,evidence-admission}.js
+      (CAIP-2/CAIP-19-compatible identity, strict numeric parsing, temporal
+      envelope, observation admission contract); gems.js worker-snapshot
+      ingestion no longer fabricates token age or zero-fills missing fields;
+      asset.js no longer defaults unknown chains to ethereum; portfolio
+      identityKey no longer collides across chains; types.js computeFreshness
+      rejects future-dated timestamps beyond skew tolerance and accepts an
+      explicit evaluation clock. 47 deterministic fixtures (S1-S25) added;
+      local receipts: 784 unit / 30 integration / 16 security / 43 worker
+      tests green; bundle rebuilt (92 files, 752959B). NOT deployed; NOT
+      merged; worker integration of the identity module is blocked by the
+      deploy hold and is documented in the WP-01 evidence report.
+    claimClass: built
+    note: >-
+      Baseline defect reproductions (numeric coercion, fabricated 12h token
+      age, ticker-only identity collision, future-timestamp freshness) are
+      recorded in the WP-01 evidence report; removal does not touch the
+      frozen meme-opportunity-v1 methodology, threshold or cohorts.
+  wp01cProductionEvidencePaths:
+    at: '2026-12-15T16:59:41Z'
+    source: >-
+      WP-01C production-path integration on branch wp01-evidence-integrity
+      (browser-side only; cf-worker/** untouched): calibration and
+      historical-evidence association switched to canonical chain-qualified
+      identity via asset-identity (sameAsset) — legacy ticker-only records
+      are quarantined and counted, never associated (acceptance: unrelated
+      assets sharing a ticker cannot contaminate calibration); evidence
+      admission wired into production boundaries — market-structure.observe
+      admits every metric through evidence-admission (identity, pool id,
+      unit, source, source reference, observation/receipt times, quality,
+      methodology version on observation.metrics) and observations.record
+      gates persistence on it; shield security-evidence registry keyed by
+      canonical assetId only (symbol/coingecko no longer association keys);
+      journal decisions optionally capture chain+contract identity at the
+      entry form; decision-engine journal association identity-first with
+      quarantinedDecisions accounting; token-analysis signal association
+      canonical-first with quarantined/symbol-only transparency. Temporal:
+      observations.record rejects (never clamps) future timestamps beyond
+      the clock-skew tolerance, stores receipt time separately, history
+      takes an explicit evaluation clock; market-structure sample time is
+      the cache-entry time (cache retrieval never refreshes evidence age);
+      dataHealth records unknown observation time as state unknown instead
+      of fabricating now; computeFreshness returns null (unknown) for
+      missing timestamps; evidence-builder preserves receivedAt +
+      observedAtKnown and passes an explicit evaluatedAt. Ambiguous
+      upstream zeros (Worker discovery liquidity Number(x)||0) contained
+      as quality 'unverified' with valueProvenance provenance — upstream
+      repair documented for WP-02, NOT claimed fixed here. Deterministic
+      scoring comparison (same fixtures, baseline 68d62af vs repaired):
+      unknown-time evidence confidence 0.575 -> null (incomplete); fresh
+      signal evaluated at explicit historical clock 0.05 -> 0.46
+      (evaluatedAt pass-through); calibration association 24 contaminated
+      -> 12 clean + 12 quarantined; legacy ticker-only records no longer
+      calibration-eligible; no scoring weights or thresholds changed;
+      Window 4 untouched. Local receipts: 805 unit (incl. 19 new WP-01C
+      production-path fixtures) / 30 integration / 16 security / 43 worker
+      / 36 e2e tests green; bundle rebuilt (92 files, freshness verified);
+      root + cf-worker npm audit 0 high/critical; gitleaks clean on the
+      PR range. NOT deployed; NOT merged.
+    claimClass: built
+    note: >-
+      Future-dated raw events: the baseline collector silently dropped
+      them (normalize returned null); the repaired collector admits them
+      with unknown observation time and null confidence, so they can no
+      longer be silently lost — they surface as incomplete evidence.
+  wp01eAdmissionBoundaryHardening:
+    at: '2026-12-15T18:25:00Z'
+    source: >-
+      WP-01E evidence admission boundary hardening on branch
+      wp01-evidence-integrity, baseline f0689ba (browser-side only;
+      cf-worker/** untouched). Three acceptance findings repaired on the
+      real production paths. A01 timestamps: events.normalize now
+      DISTINGUISHES missing (unknown preserved) / malformed (rejected) /
+      beyond-tolerance future (rejected) / expired (excluded from active
+      intelligence) / valid (preserved exactly) — invalid timestamps are
+      never converted into missing ones; rejections are recorded in a
+      bounded trace (W.events.rejectionTrace/rejectionCounters) so
+      dedup, confidence, dashboard and eligibility surfaces can be
+      audited against what was excluded. A02 point-in-time: temporal.js
+      gains explicit evaluation modes (live retains the documented
+      5-minute skew tolerance; historical enforces observedAt <=
+      evaluatedAt AND receivedAt <= evaluatedAt with ZERO tolerance, no
+      clamping, no Math.min(now, evaluatedAt) receipt fabrication — the
+      removed fabrications in createTemporalEnvelope and stampReceipt);
+      replay envelopes without receipt provenance carry receivedAt null,
+      receiptKnown:false and pointInTimeVerified:false so unverified
+      history cannot masquerade as point-in-time verified; historical
+      mode fails closed without an explicit evaluation clock;
+      consumers integrated explicitly: evidence-admission.admitObservation
+      (options.mode), evidence-builder.build, observations.history
+      (strict future-record exclusion), market-structure.observe (mode
+      pass-through), calibration.forAsset/evaluateAll (future-dated and
+      malformed decision records excluded from Brier samples). A03
+      identity: evidence-admission replaces the dual identity path with
+      ONE canonical resolution (resolveAdmissionIdentity) — identity
+      objects no longer bypass parseAssetIdentity; malformed object
+      identities, conflicting string-vs-object identities,
+      contradictory flat chain/contract metadata and cross-chain
+      token/pool pairs are REJECTED (identity errors are fatal, closing
+      the WP-01D fail-open where they were recorded but the admission
+      still returned ok); records with no identity information keep the
+      WP-01C unresolved quarantine. Boundary checks repaired: omitted
+      valueProvenance is recorded as 'unspecified' (never promoted to
+      'provider-reported'; ambiguous zeros with unspecified provenance
+      are unverified); observationId digests content identity only
+      (receivedAt/quality removed — re-received cached observations keep
+      the SAME id); the decision-engine degraded evidence fallback no
+      longer coerces unknown completeness factors to 0 (which the
+      confidence floor converted into manufactured 0.05 eligibility —
+      now fail-closed); market-structure no longer stamps Date.now() as
+      sample time when no honest sample candidate exists. Deterministic
+      scoring comparison (same fixtures, baseline f0689ba vs repaired):
+      malformed event admitted-as-unknown -> rejected (traceable);
+      future event admitted-as-unknown -> rejected; 1ms-future
+      historical observation admitted -> rejected (observedAt:future);
+      fabricated historical receipt -> receivedAt null +
+      pointInTimeVerified:false; garbage identity object admitted
+      verbatim -> rejected; conflicting string/object silently resolved
+      by object-wins -> rejected; cross-chain token+pool admitted ->
+      rejected; omitted provenance provider-reported -> unspecified
+      (ambiguous zero observed -> unverified); observation id changes on
+      receipt re-stamp -> stable; calibration point-in-time sample 14
+      (future-dated decisions included) -> 11; UNCHANGED: fresh-signal
+      confidence 0.46, unknown-time confidence null/incomplete,
+      calibration association 12 clean + 12 quarantined, worker-normalized
+      zero containment. No scoring weights or thresholds changed; Window 4
+      untouched (frozen-not-started). Local receipts: 875 unit (incl. 31
+      new WP-01E admission-boundary fixtures; 2 existing expectations
+      updated with documented justification — future-event admission and
+      wall-clock sample-time fallback encoded the repaired defects) /
+      30 integration / 16 security / 36 e2e tests green; worker tests
+      untouched (cf-worker not modified); bundle rebuilt (92 files,
+      749.5KB minified); staged gitleaks 8.24.3 clean; git diff --check
+      clean. NOT deployed; NOT merged.
+    claimClass: built
+    note: >-
+      Remaining limitations: live-mode skew tolerance retained by design
+      (documented policy); events rejection trace is in-memory and
+      session-bounded (no persistence); adjacent presentation surfaces
+      (unified-verdict, evidence drawer) consume the same canonical
+      records and were not modified. Supersedes the WP-01C note above
+      regarding future-dated raw events: they are now REJECTED (with a
+      trace), not admitted as unknown-time records.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
     source: probe.yml snapshot content + bundle + headers checks (probe workflow change, NOT a cf-worker change)

@@ -94,7 +94,12 @@ window.W = window.W || {};
   }
 
   function markSnapshot(name, source, observedAt) {
-    snapshotTimes[name] = observedAt || Date.now();
+    // WP-01C: an unknown observation time stays null — the receipt
+    // wall clock is never substituted for it. dataHealth records the
+    // resource with state "unknown" so the UI can display the
+    // uncertainty instead of a fabricated fresh stamp.
+    snapshotTimes[name] =
+      Number.isFinite(observedAt) && observedAt > 0 ? observedAt : null;
     W.dataHealth?.mark(
       name === "fng"
         ? "fear-greed"
@@ -112,7 +117,9 @@ window.W = window.W || {};
   function markFallback(resource, snapshotName) {
     W.dataHealth?.mark(resource, {
       source: "snapshot",
-      observedAt: snapshotTimes[snapshotName] || Date.now() - 31 * 60 * 1000,
+      // WP-01C: when no snapshot time is known, report unknown rather
+      // than fabricating a deliberately stale timestamp.
+      observedAt: snapshotTimes[snapshotName] ?? null,
       staleAfter: 30 * 60 * 1000,
     });
   }

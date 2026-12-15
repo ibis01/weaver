@@ -40,8 +40,12 @@ window.W = window.W || {};
     if (coin.id === "avalanche-2") return "avalanche";
     if (coin.id === "arbitrum") return "arbitrum";
     if (coin.id === "optimism") return "optimism";
-    // Default to ethereum for ERC-20s
-    return "ethereum";
+    // WP-01A (2026-12-15): no default chain. Assigning an unknown
+    // coingecko id to "ethereum" silently misattributes cross-chain
+    // assets (baseline-reproduced: resolveAssetId of an unknown coin
+    // returned chainId "ethereum"). Unknown stays "unknown"; the
+    // canonical key falls back to the coingecko id, which is honest.
+    return "unknown";
   }
 
   // ── Canonical resolution ──────────────────────────────────────

@@ -20,6 +20,11 @@ describe("Asset Identity", () => {
     expect(W.asset.inferChainId({ id: "bitcoin" })).to.equal("bitcoin");
     expect(W.asset.inferChainId({ id: "ethereum" })).to.equal("ethereum");
     expect(W.asset.inferChainId({ id: "solana" })).to.equal("solana");
-    expect(W.asset.inferChainId({ id: "unknown-id" })).to.equal("ethereum");
+    // WP-01A (2026-12-15): unknown chains stay unknown. The previous
+    // expectation ("ethereum") asserted the cross-chain
+    // misattribution defect — an unknown coingecko id was silently
+    // relabelled as an ethereum asset. See the baseline
+    // reproduction in the WP-01 evidence report.
+    expect(W.asset.inferChainId({ id: "unknown-id" })).to.equal("unknown");
   });
 });

@@ -145,6 +145,14 @@ W.journal = W.journal || {};
 
   // Rebuild each decision into a null-prototype object with every
   // field coerced and capped. Attacker-controlled keys are stripped.
+  //
+  // WP-01C (2026-12-15): decisions may optionally carry a canonical
+  // chain-qualified asset identity (chainId + contract address). The
+  // ticker in `asset` remains display metadata ONLY — it never
+  // participates in association (calibration matches by canonical
+  // identity; legacy ticker-only records are quarantined, not
+  // associated). A malformed identity is stored as null (quarantine),
+  // never repaired by guessing the chain.
   function sanitizeDecision(d) {
     const out = newMap();
     out.id = safeStr(d.id, MAX_ID_LEN);
@@ -160,6 +168,41 @@ W.journal = W.journal || {};
         : Math.max(0, Math.min(1, safeNum(d.confidence, null)));
     out.horizon = safeStr(d.horizon, MAX_HORIZON_LEN) || "Short-term";
     out.timestamp = safeStr(d.timestamp, 32);
+    // ── Optional canonical identity (WP-01C) ──
+    const A = W.assetIdentity;
+    const chainId = d.chainId ? safeStr(d.chainId, 32) : null;
+    const contractAddress = d.contractAddress
+      ? safeStr(d.contractAddress, 128)
+      : null;
+    if (
+      A &&
+      typeof A.createAssetIdentity === "function" &&
+      chainId &&
+      contractAddress
+    ) {
+      const identity = A.createAssetIdentity({
+        chainId,
+        address: contractAddress,
+        symbol: out.asset,
+      });
+      // Unresolvable (bad address, unknown chain) → null: the record
+      // stays legacy and is quarantined by identity consumers. Nothing
+      // is inferred.
+      out.chainId = identity ? identity.chainId : null;
+      out.contractAddress = identity ? identity.assetReference : null;
+      out.assetIdentity = identity
+        ? {
+            chainId: identity.chainId,
+            assetId: identity.assetId,
+            address: identity.assetReference,
+            symbol: out.asset,
+          }
+        : null;
+    } else {
+      out.chainId = null;
+      out.contractAddress = null;
+      out.assetIdentity = null;
+    }
     return out;
   }
 
@@ -265,6 +308,30 @@ W.journal = W.journal || {};
     decision.horizon =
       safeStr(data.horizon, MAX_HORIZON_LEN).trim() || "Short-term";
     decision.timestamp = new Date().toISOString();
+    // WP-01C: optional canonical identity from the entry form. Malformed
+    // input resolves to null (legacy/quarantined), never to a guess.
+    decision.chainId = data.chainId ? safeStr(data.chainId, 32) : null;
+    decision.contractAddress = data.contractAddress
+      ? safeStr(data.contractAddress, 128)
+      : null;
+    const _identitySrc = {
+      id: decision.id,
+      asset: decision.asset,
+      action: decision.action,
+      amount: decision.amount,
+      price: decision.price,
+      thesisId: decision.thesisId,
+      reasoning: decision.reasoning,
+      confidence: decision.confidence,
+      horizon: decision.horizon,
+      timestamp: decision.timestamp,
+      chainId: decision.chainId,
+      contractAddress: decision.contractAddress,
+    };
+    const _san = sanitizeDecision(_identitySrc);
+    decision.chainId = _san.chainId;
+    decision.contractAddress = _san.contractAddress;
+    decision.assetIdentity = _san.assetIdentity;
 
     decisions.unshift(decision);
     if (!save()) {

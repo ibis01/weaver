@@ -44,7 +44,13 @@ describe("Market Structure — observations", () => {
     });
 
     it("produces a well-shaped observation for a complete EVM assessment", () => {
-      const o = W.marketStructure.observe(evmAssessment(), pair);
+      // WP-01E: the sample time is an explicit caller input. (The
+      // previous expectation accepted the wall-clock fallback that
+      // stamped receipt time as observation time — removed per the
+      // A01 acceptance finding: an unknown sample time stays null.)
+      const o = W.marketStructure.observe(evmAssessment(), pair, {
+        now: 1_700_000_000_000,
+      });
       expect(o.concentration.top10Pct).to.equal(51.2);
       expect(o.concentration.status).to.equal("moderate");
       expect(o.liquidity.usd).to.equal(61000);
@@ -52,7 +58,16 @@ describe("Market Structure — observations", () => {
       expect(o.holderCount).to.equal(241);
       expect(o.source).to.equal("goplus-evm");
       expect(o.methodologyVersion).to.equal("market-structure-v1");
-      expect(o.observedAt).to.be.a("number");
+      expect(o.observedAt).to.equal(1_700_000_000_000);
+    });
+
+    it("leaves observedAt null when no sample time exists (receipt is never substituted)", () => {
+      // WP-01E: no wall-clock fallback. Neither the assessment nor the
+      // caller carries a sample time → observedAt stays null and the
+      // record cannot enter a time series.
+      const o = W.marketStructure.observe(evmAssessment(), pair);
+      expect(o.observedAt).to.equal(null);
+      expect(o.receivedAt).to.be.a("number");
     });
 
     it("classifies concentration as 'concentrated' when top10 >= 60%", () => {
