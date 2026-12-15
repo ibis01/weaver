@@ -884,10 +884,25 @@ function computeAggregateConfidence(evidenceItems) {
   });
 }
 
-function computeFreshness(timestamp, signalType) {
+function computeFreshness(timestamp, signalType, evaluatedAt) {
   if (!Number.isFinite(timestamp) || timestamp <= 0) return 0;
-  const ageMs = Date.now() - timestamp;
-  if (ageMs <= 0) return 1;
+  // WP-01C (2026-12-15): freshness may be evaluated at an explicit
+  // clock (historical replay / cache-safe reads). When omitted, the
+  // wall clock is used exactly as before — existing callers are
+  // unaffected.
+  const now = Number.isFinite(evaluatedAt) ? evaluatedAt : Date.now();
+  const ageMs = now - timestamp;
+  if (ageMs <= 0) {
+    // Future-dated observations: within the documented clock-skew
+    // tolerance they are treated as current; beyond it they are an
+    // impossible observation and earn NO freshness credit. (The
+    // baseline returned 1.0 for any future timestamp — a future
+    // observation scored fresher than a fresh one.)
+    const skew =
+      (W.temporalIntegrity && W.temporalIntegrity.CLOCK_SKEW_TOLERANCE_MS) ||
+      5 * 60 * 1000;
+    return -ageMs <= skew ? 1 : 0;
+  }
   const window = FRESHNESS_WINDOWS[signalType] || 3600;
   return Math.min(1, Math.max(0, 1 - ageMs / (window * 1000)));
 }

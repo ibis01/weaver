@@ -17,9 +17,31 @@ W.portfolio = W.portfolio || {};
     return holdings;
   }
 
-  // ── Canonical key: prefer coingeckoId, fall back to symbol ────
+  // ── Canonical key (WP-01A, 2026-12-15) ─────────────────────────
+  // Precedence: chain-scoped canonical identity → coingecko id →
+  // legacy symbol fallback. A symbol never establishes asset
+  // identity: two holdings sharing a ticker on different chains
+  // previously collided on `sym:<SYMBOL>` (baseline-reproduced).
+  // Records without chain/contract information keep their legacy
+  // keys — quarantined from canonical merging, never destructively
+  // migrated. Unresolved identities never merge with resolved ones.
   function identityKey(holding) {
     if (!holding) return null;
+    const A = W.assetIdentity;
+    if (A && typeof A.createAssetIdentity === "function") {
+      const chainId =
+        (holding.assetId && holding.assetId.chainId) || holding.chainId;
+      const contract =
+        (holding.assetId && holding.assetId.contractAddress) ||
+        holding.contractAddress;
+      if (chainId && contract) {
+        const identity = A.createAssetIdentity({
+          chainId,
+          address: contract,
+        });
+        if (identity) return `wv:${identity.assetId}`;
+      }
+    }
     if (holding.assetId && holding.assetId.coingeckoId) {
       return `cg:${holding.assetId.coingeckoId}`;
     }

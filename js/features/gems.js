@@ -1897,6 +1897,72 @@ W.gems = (() => {
     return "https://weaver-proxy.ibis01-weaver.workers.dev";
   }
 
+  // ── Worker snapshot ingestion (WP-01B/WP-01C, 2026-12-15) ──────
+  // Pure mapper: one discovery-v3 snapshot token → scan pair shape.
+  // HONESTY CONTRACT: a field the snapshot does not carry is passed
+  // through as null, never as a fabricated default. The frozen
+  // meme-opportunity-v1 scorer treats null inputs as unknown
+  // (INSUFFICIENT_DATA paths); the removed zero-fills and the
+  // fabricated "pair created 12h ago" default previously CHANGED
+  // scores (baseline demonstration on fdb85c82: zero-filled
+  // ingestion scored 62 where honest nulls score 75).
+  // WP-01A: no chain substitution — a token without a chainId has
+  // no identity and is skipped rather than defaulted to ethereum.
+  function mapWorkerSnapshotToken(t) {
+    if (!t || typeof t !== "object") return null;
+    if (typeof t.address !== "string" || !t.address) return null;
+    if (typeof t.chainId !== "string" || !t.chainId) return null;
+    const N = W.numericIntegrity || null;
+    const A = W.assetIdentity || null;
+    const chainId = t.chainId;
+    const pc = t.priceChange || {};
+
+    // Canonical identity at the ingestion boundary (additive field;
+    // existing consumers keep reading the raw pair shape).
+    const identity = A
+      ? A.createAssetIdentity({
+          chainId,
+          address: t.address,
+          symbol: t.symbol || null,
+        })
+      : null;
+
+    const pair = {
+      chainId,
+      pairAddress:
+        typeof t.pairAddress === "string" && t.pairAddress
+          ? t.pairAddress
+          : "unknown",
+      url: `https://dexscreener.com/${chainId}/${t.address}`,
+      priceUsd: N ? N.parsePositiveNumber(t.priceUsd) : t.priceUsd,
+      liquidity: {
+        usd: N ? N.parseNonNegativeNumber(t.liquidity) : t.liquidity,
+      },
+      baseToken: {
+        address: t.address,
+        symbol: t.symbol,
+        name: t.symbol,
+      },
+      // Missing/invalid creation time stays null — the fabricated
+      // "pair created 12h ago" default is removed (WP-01B).
+      pairCreatedAt: N ? N.parseTimestampMs(t.pairCreatedAt) : t.pairCreatedAt,
+      // Missing volume/price observations stay null — no zero-fill.
+      volume: { h24: N ? N.parseNonNegativeNumber(t.volume24h) : t.volume24h },
+      priceChange: {
+        h1: N ? N.parseSignedNumber(pc.h1) : pc.h1,
+        h6: N ? N.parseSignedNumber(pc.h6) : pc.h6,
+        h24: N ? N.parseSignedNumber(pc.h24) : pc.h24,
+      },
+      discoverySources:
+        Array.isArray(t.sources) && t.sources.length
+          ? t.sources
+          : ["worker-snapshot"],
+    };
+    if (identity) pair.identity = identity;
+
+    return pair;
+  }
+
   async function persistMemeAlert(gem) {
     const workerBase = resolveWorkerBase();
     if (!workerBase) return;
@@ -2003,56 +2069,23 @@ W.gems = (() => {
                     : ""),
               );
 
-              discoveredPairs = snapData.tokens.map((t) => {
-                const chainId = t.chainId || "ethereum";
-                // discovery-v3 snapshots carry REAL market fields
-                // (volume24h, priceChange, pairCreatedAt, pairAddress).
-                // Older v2 snapshots lack them — fall back to the
-                // previous zeroed placeholders so scores stay honest.
-                const pc = t.priceChange || {};
-                const finiteOr = (v, fallback) =>
-                  Number.isFinite(Number(v)) ? Number(v) : fallback;
+              discoveredPairs = snapData.tokens
+                .map((t) => {
+                  const pair = mapWorkerSnapshotToken(t);
+                  if (!pair) return null;
 
-                const pair = {
-                  chainId: chainId,
-                  pairAddress: typeof t.pairAddress === "string" && t.pairAddress
-                    ? t.pairAddress
-                    : "unknown",
-                  url: `https://dexscreener.com/${chainId}/${t.address}`,
-                  priceUsd: t.priceUsd,
-                  liquidity: { usd: t.liquidity },
-                  baseToken: {
-                    address: t.address,
-                    symbol: t.symbol,
-                    name: t.symbol,
-                  },
-                  pairCreatedAt: finiteOr(
-                    t.pairCreatedAt,
-                    Date.now() - 12 * 3600000,
-                  ),
-                  volume: { h24: finiteOr(t.volume24h, 0) },
-                  priceChange: {
-                    h1: finiteOr(pc.h1, 0),
-                    h6: finiteOr(pc.h6, 0),
-                    h24: finiteOr(pc.h24, 0),
-                  },
-                  discoverySources:
-                    Array.isArray(t.sources) && t.sources.length
-                      ? t.sources
-                      : ["worker-snapshot"],
-                };
-
-                if (t.security) {
-                  const key = shieldCacheKey(t.address, chainId);
-                  if (key) {
-                    const assessment = W.shield.assessEvmRisk(t.security);
-                    assessment.ok = true;
-                    setCachedShield(key, assessment);
+                  if (t.security) {
+                    const key = shieldCacheKey(t.address, t.chainId);
+                    if (key) {
+                      const assessment = W.shield.assessEvmRisk(t.security);
+                      assessment.ok = true;
+                      setCachedShield(key, assessment);
+                    }
                   }
-                }
-                addresses.push(t.address);
-                return pair;
-              });
+                  addresses.push(t.address);
+                  return pair;
+                })
+                .filter(Boolean);
               loadedFromWorker = true;
             }
           }
@@ -2872,6 +2905,9 @@ W.gems = (() => {
         deployerBackoffUntil = 0;
       },
     },
+    // ── WP-01 ingestion mapper (pure; exercised by regression
+    //    fixtures for numeric/temporal/identity honesty) ──
+    mapWorkerSnapshotToken,
   };
 })();
 

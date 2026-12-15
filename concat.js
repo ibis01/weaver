@@ -74,6 +74,15 @@ const files = [
 
   // ── Intelligence Contracts & Engine ─────────────────────────
   "js/intelligence/types.js",
+  // WP-01 evidence-integrity modules (2026-12-15): strict numeric
+  // parsing, temporal envelope, canonical CAIP-compatible identity,
+  // and the observation admission contract. Standalone and pure;
+  // loaded after types.js and before the features that consume
+  // them (gems, portfolio).
+  "js/intelligence/numeric.js",
+  "js/intelligence/asset-identity.js",
+  "js/intelligence/temporal.js",
+  "js/intelligence/evidence-admission.js",
   "js/intelligence/decision-engine.js",
   "js/intelligence/events.js",
   "js/intelligence/technical-analysis.js",

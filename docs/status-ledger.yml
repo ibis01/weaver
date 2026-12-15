@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-11-25T11:00:00Z'
+verifiedAt: '2026-12-15T08:45:19Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -62,6 +62,29 @@ evidence:
   lastRestoreDrill:
     at: null
     note: not yet recorded; procedure exists at docs/restore-drill-runbook.md
+  wp01EvidenceIntegrity:
+    at: '2026-12-15T08:45:19Z'
+    source: >-
+      WP-01 isolated implementation on branch wp01-evidence-integrity
+      (browser-side only; cf-worker/** untouched per worker-changes-hold):
+      new pure modules js/intelligence/{numeric,asset-identity,temporal,evidence-admission}.js
+      (CAIP-2/CAIP-19-compatible identity, strict numeric parsing, temporal
+      envelope, observation admission contract); gems.js worker-snapshot
+      ingestion no longer fabricates token age or zero-fills missing fields;
+      asset.js no longer defaults unknown chains to ethereum; portfolio
+      identityKey no longer collides across chains; types.js computeFreshness
+      rejects future-dated timestamps beyond skew tolerance and accepts an
+      explicit evaluation clock. 47 deterministic fixtures (S1-S25) added;
+      local receipts: 784 unit / 30 integration / 16 security / 43 worker
+      tests green; bundle rebuilt (92 files, 752959B). NOT deployed; NOT
+      merged; worker integration of the identity module is blocked by the
+      deploy hold and is documented in the WP-01 evidence report.
+    claimClass: built
+    note: >-
+      Baseline defect reproductions (numeric coercion, fabricated 12h token
+      age, ticker-only identity collision, future-timestamp freshness) are
+      recorded in the WP-01 evidence report; removal does not touch the
+      frozen meme-opportunity-v1 methodology, threshold or cohorts.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
     source: probe.yml snapshot content + bundle + headers checks (probe workflow change, NOT a cf-worker change)

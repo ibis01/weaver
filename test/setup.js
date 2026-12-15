@@ -88,6 +88,12 @@ require("../js/lib/crypto/secure.js");
 require("../js/lib/crypto/secure-session.js");
 require("../js/utils/logger.js");
 require("../js/intelligence/types.js");
+// WP-01 evidence-integrity modules — exercised directly by the
+// regression fixtures and by the gems/portfolio repairs.
+require("../js/intelligence/numeric.js");
+require("../js/intelligence/asset-identity.js");
+require("../js/intelligence/temporal.js");
+require("../js/intelligence/evidence-admission.js");
 require("../js/intelligence/evidence-builder.js");
 require("../js/intelligence/thesis-health.js");
 require("../js/intelligence/decision-engine.js");
