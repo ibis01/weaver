@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: "2026-12-15T13:47:46Z"
+verifiedAt: "2026-12-15T13:55:04Z"
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -70,6 +70,20 @@ evidence:
     at: '2026-11-24T21:27:11Z'
     source: test-and-build npm audit --audit-level=high gate green at ad3d223 (root + cf-worker)
     runtimeResult: 0 known high/critical runtime advisories
+  workerDependencyRemediation:
+    claimClass: verified
+    pullRequest: 75
+    dependency: ws
+    previousVersion: '8.21.0'
+    patchedVersion: '8.23.2'
+    localAudit: '0 vulnerabilities'
+    workerTests: '43/43 passed'
+    remoteTestAndBuild: passed
+    deploymentStatus: not-deployed
+    note: >-
+      Dependency-only security remediation. No runtime source,
+      discovery methodology, trial configuration or production
+      reliability acceptance changes.
   lastRestoreDrill:
     at: null
     note: not yet recorded; procedure exists at docs/restore-drill-runbook.md
