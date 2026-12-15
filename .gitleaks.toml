@@ -3,9 +3,8 @@ title = "Weaver Gitleaks configuration"
 [extend]
 useDefault = true
 
-[[allowlists]]
-description = "Verified public Ethereum token contract addresses"
-condition = "OR"
+[allowlist]
+description = "Known public Ethereum token contract addresses"
 regexTarget = "secret"
 regexes = [
   '''(?i)^0xdac17f958d2ee523a2206206994597c13d831ec7$''',
