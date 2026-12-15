@@ -53,6 +53,14 @@
 //   persisted into a time series (the store enforces this). Receipt
 //   time is recorded separately in receivedAt and never substitutes
 //   for an unknown observation time.
+//
+//   WP-01E (2026-12-16): the previous fallback stamped Date.now() as
+//   the sample time when the caller supplied neither an assessment
+//   observation time nor options.now — receipt time masquerading as
+//   observation time. The fallback is removed: with no honest sample
+//   candidate, observedAt stays null (unknown stays unknown).
+//   options.mode flows through to the admission contract ("historical"
+//   = strict point-in-time envelope).
 // ===============================================================
 
 window.W = window.W || {};
@@ -193,18 +201,19 @@ W.marketStructure = (() => {
     };
     // Sample-time precedence: an explicit provider observation time on
     // the assessment wins; otherwise the caller-supplied sample time
-    // (shield fetch / cache-entry time); otherwise the live-scan
-    // receipt time (the provider state was sampled at this invocation
-    // — an honest "sampled at" semantics, still skew-validated). All
-    // three candidates pass the same clock-skew gate; an invalid or
-    // impossible time leaves observedAt null so the observation cannot
-    // enter a time series.
+    // (shield fetch / cache-entry time). WP-01E: there is NO wall-clock
+    // fallback — when neither candidate exists the sample time is
+    // UNKNOWN and observedAt stays null (receipt time is never
+    // substituted for an unknown observation time). All candidates
+    // pass the same clock-skew gate; an invalid or impossible time
+    // leaves observedAt null so the observation cannot enter a time
+    // series.
     const sampleCandidate = Number.isFinite(assessment.observedAt)
       ? assessment.observedAt
       : Number.isFinite(opts.now)
         ? opts.now
-        : evalNow;
-    const _v = _validateTime(sampleCandidate);
+        : null;
+    const _v = sampleCandidate === null ? { ok: false } : _validateTime(sampleCandidate);
     if (_v.ok) observedAt = _v.time;
     const receivedAt = evalNow;
 
@@ -224,7 +233,12 @@ W.marketStructure = (() => {
       (opts.valueProvenance) ||
       (pair && pair.liquidity && pair.liquidity.provenance) ||
       "provider-reported";
-    const admissionOpts = { now: receivedAt, evaluatedAt: receivedAt };
+    // WP-01E: the evaluation mode flows into admission ("historical"
+    // = strict point-in-time envelope; live = documented tolerance).
+    const admissionOpts =
+      opts.mode === "historical"
+        ? { evaluatedAt: receivedAt, mode: "historical" }
+        : { now: receivedAt, evaluatedAt: receivedAt };
     const sourceName = holders?.source || "unavailable";
     const metrics = {
       concentrationTop10Pct: admitMetric(

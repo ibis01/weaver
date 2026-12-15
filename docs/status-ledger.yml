@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: "2026-12-15T17:37:01Z"
+verifiedAt: "2026-12-15T18:25:00Z"
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -186,6 +186,84 @@ evidence:
       them (normalize returned null); the repaired collector admits them
       with unknown observation time and null confidence, so they can no
       longer be silently lost — they surface as incomplete evidence.
+  wp01eAdmissionBoundaryHardening:
+    at: '2026-12-15T18:25:00Z'
+    source: >-
+      WP-01E evidence admission boundary hardening on branch
+      wp01-evidence-integrity, baseline f0689ba (browser-side only;
+      cf-worker/** untouched). Three acceptance findings repaired on the
+      real production paths. A01 timestamps: events.normalize now
+      DISTINGUISHES missing (unknown preserved) / malformed (rejected) /
+      beyond-tolerance future (rejected) / expired (excluded from active
+      intelligence) / valid (preserved exactly) — invalid timestamps are
+      never converted into missing ones; rejections are recorded in a
+      bounded trace (W.events.rejectionTrace/rejectionCounters) so
+      dedup, confidence, dashboard and eligibility surfaces can be
+      audited against what was excluded. A02 point-in-time: temporal.js
+      gains explicit evaluation modes (live retains the documented
+      5-minute skew tolerance; historical enforces observedAt <=
+      evaluatedAt AND receivedAt <= evaluatedAt with ZERO tolerance, no
+      clamping, no Math.min(now, evaluatedAt) receipt fabrication — the
+      removed fabrications in createTemporalEnvelope and stampReceipt);
+      replay envelopes without receipt provenance carry receivedAt null,
+      receiptKnown:false and pointInTimeVerified:false so unverified
+      history cannot masquerade as point-in-time verified; historical
+      mode fails closed without an explicit evaluation clock;
+      consumers integrated explicitly: evidence-admission.admitObservation
+      (options.mode), evidence-builder.build, observations.history
+      (strict future-record exclusion), market-structure.observe (mode
+      pass-through), calibration.forAsset/evaluateAll (future-dated and
+      malformed decision records excluded from Brier samples). A03
+      identity: evidence-admission replaces the dual identity path with
+      ONE canonical resolution (resolveAdmissionIdentity) — identity
+      objects no longer bypass parseAssetIdentity; malformed object
+      identities, conflicting string-vs-object identities,
+      contradictory flat chain/contract metadata and cross-chain
+      token/pool pairs are REJECTED (identity errors are fatal, closing
+      the WP-01D fail-open where they were recorded but the admission
+      still returned ok); records with no identity information keep the
+      WP-01C unresolved quarantine. Boundary checks repaired: omitted
+      valueProvenance is recorded as 'unspecified' (never promoted to
+      'provider-reported'; ambiguous zeros with unspecified provenance
+      are unverified); observationId digests content identity only
+      (receivedAt/quality removed — re-received cached observations keep
+      the SAME id); the decision-engine degraded evidence fallback no
+      longer coerces unknown completeness factors to 0 (which the
+      confidence floor converted into manufactured 0.05 eligibility —
+      now fail-closed); market-structure no longer stamps Date.now() as
+      sample time when no honest sample candidate exists. Deterministic
+      scoring comparison (same fixtures, baseline f0689ba vs repaired):
+      malformed event admitted-as-unknown -> rejected (traceable);
+      future event admitted-as-unknown -> rejected; 1ms-future
+      historical observation admitted -> rejected (observedAt:future);
+      fabricated historical receipt -> receivedAt null +
+      pointInTimeVerified:false; garbage identity object admitted
+      verbatim -> rejected; conflicting string/object silently resolved
+      by object-wins -> rejected; cross-chain token+pool admitted ->
+      rejected; omitted provenance provider-reported -> unspecified
+      (ambiguous zero observed -> unverified); observation id changes on
+      receipt re-stamp -> stable; calibration point-in-time sample 14
+      (future-dated decisions included) -> 11; UNCHANGED: fresh-signal
+      confidence 0.46, unknown-time confidence null/incomplete,
+      calibration association 12 clean + 12 quarantined, worker-normalized
+      zero containment. No scoring weights or thresholds changed; Window 4
+      untouched (frozen-not-started). Local receipts: 875 unit (incl. 31
+      new WP-01E admission-boundary fixtures; 2 existing expectations
+      updated with documented justification — future-event admission and
+      wall-clock sample-time fallback encoded the repaired defects) /
+      30 integration / 16 security / 36 e2e tests green; worker tests
+      untouched (cf-worker not modified); bundle rebuilt (92 files,
+      749.5KB minified); staged gitleaks 8.24.3 clean; git diff --check
+      clean. NOT deployed; NOT merged.
+    claimClass: built
+    note: >-
+      Remaining limitations: live-mode skew tolerance retained by design
+      (documented policy); events rejection trace is in-memory and
+      session-bounded (no persistence); adjacent presentation surfaces
+      (unified-verdict, evidence drawer) consume the same canonical
+      records and were not modified. Supersedes the WP-01C note above
+      regarding future-dated raw events: they are now REJECTED (with a
+      trace), not admitted as unknown-time records.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
     source: probe.yml snapshot content + bundle + headers checks (probe workflow change, NOT a cf-worker change)

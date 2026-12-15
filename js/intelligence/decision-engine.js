@@ -477,17 +477,25 @@ W.decisionEngine = (() => {
       interpretationConfidence: meta.interpretationConfidence,
     });
 
+    // WP-01E fail-closed repair: the previous fallback coerced missing
+    // dataCompleteness / interpretationConfidence to 0 here. Zeros are
+    // NOT unknowns — the canonical confidence function multiplied them
+    // into a small non-null value and the <0.05 floor lifted it to
+    // 0.05, manufacturing an ELIGIBLE decision (non-null confidence,
+    // finite impact/score) from evidence whose factors were unknown.
+    // Unknown factors are now passed through verbatim: createEvidence
+    // validates factors as finite numbers, so an unknown-factor signal
+    // yields NO evidence from this degraded path and is excluded from
+    // decisions — the same outcome the primary builder produces
+    // honestly (confidence null → INSUFFICIENT_EVIDENCE). No fabricated
+    // numbers, no manufactured eligibility.
     return W.intelligence.create.evidence({
       signalId: signal.id,
       sourceReliability,
       dataFreshness,
       corroborationCount: meta.corroborationCount || 1,
-      dataCompleteness: Number.isFinite(meta.dataCompleteness)
-        ? meta.dataCompleteness
-        : 0,
-      interpretationConfidence: Number.isFinite(meta.interpretationConfidence)
-        ? meta.interpretationConfidence
-        : 0,
+      dataCompleteness: meta.dataCompleteness,
+      interpretationConfidence: meta.interpretationConfidence,
       confidence,
       incomplete: confidence === null,
       reasoning: Array.isArray(signal.rawData?.reasoning)

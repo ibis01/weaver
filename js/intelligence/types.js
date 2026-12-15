@@ -896,7 +896,7 @@ function computeAggregateConfidence(evidenceItems) {
   });
 }
 
-function computeFreshness(timestamp, signalType, evaluatedAt) {
+function computeFreshness(timestamp, signalType, evaluatedAt, options) {
   // WP-01C (2026-12-15): a missing/invalid observation time is UNKNOWN,
   // not expired. The baseline returned 0 here, which conflated "no
   // observation time" with "completely stale" — both fell out of the
@@ -911,11 +911,22 @@ function computeFreshness(timestamp, signalType, evaluatedAt) {
   const now = Number.isFinite(evaluatedAt) ? evaluatedAt : Date.now();
   const ageMs = now - timestamp;
   if (ageMs <= 0) {
-    // Future-dated observations: within the documented clock-skew
-    // tolerance they are treated as current; beyond it they are an
-    // impossible observation and earn NO freshness credit. (The
-    // baseline returned 1.0 for any future timestamp — a future
-    // observation scored fresher than a fresh one.)
+    // Future-dated observations.
+    // WP-01E (2026-12-16): the five-minute clock-skew tolerance is a
+    // LIVE-clock policy. When the caller evaluates in historical mode
+    // (explicit evaluation clock + mode "historical"), ANY future-
+    // dated instant past that clock earns NO freshness credit — even
+    // one millisecond. The default remains live semantics so
+    // interactive callers are unaffected.
+    if (
+      options &&
+      options.mode ===
+        (W.temporalIntegrity && W.temporalIntegrity.EVALUATION_MODE
+          ? W.temporalIntegrity.EVALUATION_MODE.HISTORICAL
+          : "historical")
+    ) {
+      return 0;
+    }
     const skew =
       (W.temporalIntegrity && W.temporalIntegrity.CLOCK_SKEW_TOLERANCE_MS) ||
       5 * 60 * 1000;

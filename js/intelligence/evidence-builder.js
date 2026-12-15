@@ -97,12 +97,18 @@ W.evidence = W.evidence || {};
     //    observation time (unknown stays unknown — WP-01C: freshness
     //    is evaluated at an explicit clock when the caller supplies
     //    one, so cache-safe and historical reads never renew age).
+    //    WP-01E: options.mode "historical" makes the freshness
+    //    evaluation strictly point-in-time — any instant after the
+    //    supplied evaluation clock earns no freshness credit, even one
+    //    millisecond. Replay consumers MUST pass mode explicitly;
+    //    the default remains live semantics.
     const dataFreshness =
       typeof computeFreshness === "function"
         ? computeFreshness(
             signal.timestamp,
             signal.type,
             options.evaluatedAt,
+            options.mode ? { mode: options.mode } : undefined,
           )
         : null;
 

@@ -21,6 +21,18 @@
 //   Acceptance: unrelated assets sharing the same ticker cannot
 //   contaminate calibration records.
 //
+// WP-01E POINT-IN-TIME CALIBRATION (2026-12-16):
+//   Calibration is HISTORICAL evaluation: past decisions scored
+//   against later outcomes at an explicit evaluation clock. A decision
+//   record whose own timestamp lies after the evaluation clock (even
+//   one millisecond) is future information and is EXCLUDED from the
+//   sample (counted as futureDated) — it must never contaminate a
+//   point-in-time score. A decision whose timestamp cannot be parsed
+//   is excluded as malformed (never treated as zero-age). Passing
+//   options.mode "historical" (or options.now — an explicit clock)
+//   enables the strict gate; the interactive default keeps the wall
+//   clock as the evaluation point.
+//
 // Design notes:
 //   - Bounded score [0, 1] using a Brier-style symmetric loss.
 //   - Minimum 10 evaluated decisions before reporting anything.
@@ -43,13 +55,27 @@ W.calibration = (() => {
   const VERSION = "calibration-v1";
   const MIN_DECISIONS = 10;
 
-  function evaluateAll(decisions, currentPriceLookup) {
+  function evaluateAll(decisions, currentPriceLookup, options) {
     if (!W.decisionReplay || !W.decisionReplay.evaluate) return [];
+    const opts = options || {};
+    const evalClock = Number.isFinite(opts.now) ? opts.now : null;
+    const strictHistory = opts.mode === "historical" || evalClock !== null;
     const out = [];
     for (const d of decisions) {
       if (!d.price || !d.confidence) continue;
       const current = currentPriceLookup ? currentPriceLookup(d) : null;
       if (current == null) continue;
+      // WP-01E: the decision's own timestamp must be parseable and —
+      // under a strict (historical/explicit-clock) evaluation — must
+      // not lie after the evaluation clock. A future-dated decision
+      // cannot have been made yet at the replay point; a malformed
+      // timestamp cannot be placed in time at all. Both are excluded,
+      // never coerced (no zero-age substitution).
+      const decisionTs = new Date(d.timestamp).getTime();
+      if (!Number.isFinite(decisionTs)) continue;
+      if (strictHistory && evalClock !== null && decisionTs > evalClock) {
+        continue;
+      }
       let result;
       try {
         result = W.decisionReplay.evaluate(d, { price: current });
@@ -60,7 +86,7 @@ W.calibration = (() => {
       out.push({
         stated: parseFloat(d.confidence),
         outcome: result.outcome === "successful" ? 1 : 0,
-        timestamp: new Date(d.timestamp).getTime(),
+        timestamp: decisionTs,
       });
     }
     return out;
@@ -177,7 +203,7 @@ W.calibration = (() => {
       };
     }
 
-    const samples = evaluateAll(matching, currentPriceLookup);
+    const samples = evaluateAll(matching, currentPriceLookup, options);
     if (samples.length < MIN_DECISIONS) {
       return {
         score: null,

@@ -297,8 +297,15 @@ describe("WP-01C production evidence paths", () => {
     );
     expect(obs.observedAt).to.equal(null);
 
-    // Events collector: a future provider timestamp is not admitted as
-    // an observation time (it is honest unknown + separate receipt).
+    // Events collector: a future provider timestamp is REJECTED.
+    // WP-01E supersedes the previous expectation here: the WP-01C
+    // behavior admitted a future-dated event as an unknown-time
+    // signal — converting an invalid timestamp into a missing one,
+    // which the WP-01E acceptance findings (A01) explicitly forbid
+    // ("Do not convert invalid timestamps into missing timestamps";
+    // "Timestamp beyond permitted future tolerance: reject or
+    // quarantine"). The event is now rejected outright and the
+    // rejection is observable in the bounded trace.
     const raw = {
       type: "PRICE_MOVE",
       title: "future-dated event",
@@ -309,9 +316,15 @@ describe("WP-01C production evidence paths", () => {
       symbol: "PEPE",
     };
     const signal = global.W.events.normalize(raw, "PRICE_MOVE");
-    expect(signal).to.not.equal(null);
-    expect(signal.timestamp).to.equal(null);
-    expect(signal.receivedAt).to.be.a("number");
+    expect(signal).to.equal(null);
+    const counters = global.W.events.rejectionCounters();
+    expect(counters.futureTimestamp).to.be.at.least(1);
+    const trace = global.W.events.rejectionTrace();
+    const entry = trace.find(
+      (t) => t.reason === "future" && t.symbol === "PEPE",
+    );
+    expect(entry).to.be.an("object");
+    expect(entry.reportedTimestamp).to.equal(new Date(farFuture).toISOString());
   });
 
   // ── 8. Future timestamps within tolerance ──────────────────────

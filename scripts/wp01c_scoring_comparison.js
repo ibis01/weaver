@@ -300,4 +300,330 @@ const out = { root, fixtures: {} };
   };
 }
 
+// ══ WP-01E fixtures (2026-12-16) ══════════════════════════════════
+// The fixtures below exercise the three WP-01E acceptance findings on
+// the SAME deterministic inputs across both trees. The baseline tree
+// predates the WP-01E APIs (mode parameters, rejection trace,
+// resolveAdmissionIdentity), so every fixture is feature-guarded and
+// records the absence explicitly instead of crashing.
+
+// ── Fixture 9: A01 — malformed event timestamp ───────────────────
+// A provider-reported timestamp that cannot be parsed. Baseline:
+// laundered into the unknown-time state (admitted, timestamp null).
+// Repaired: rejected; the rejection is traceable.
+{
+  const raw = {
+    type: "PRICE_MOVE",
+    title: "malformed time",
+    source: "fixture",
+    timestamp: "not-a-date",
+    chainId: "eip155:1",
+    contractAddress: "0x" + "a".repeat(40),
+    symbol: "PEPE",
+    impactValue: 0.9,
+  };
+  let admitted = null;
+  let detail = null;
+  try {
+    const s = W.events.normalize(raw, "PRICE_MOVE", { now: T0 });
+    admitted = s !== null && s !== undefined;
+    if (s) detail = { timestamp: s.timestamp };
+  } catch (e) {
+    admitted = false;
+    detail = { error: e.message };
+  }
+  let trace = null;
+  try {
+    trace = W.events.rejectionCounters();
+  } catch (_) {
+    trace = "unavailable"; // baseline has no rejection trace
+  }
+  out.fixtures.malformedTimestampEvent = { admitted, detail, trace };
+}
+
+// ── Fixture 10: A01 — excessively future-dated event ─────────────
+{
+  const raw = {
+    type: "PRICE_MOVE",
+    title: "future event",
+    source: "fixture",
+    timestamp: new Date(T0 + 2 * 3600 * 1000).toISOString(),
+    chainId: "eip155:1",
+    contractAddress: "0x" + "a".repeat(40),
+    symbol: "PEPE",
+    impactValue: 0.9,
+  };
+  let admitted = null;
+  let timestampState = null;
+  try {
+    const s = W.events.normalize(raw, "PRICE_MOVE", { now: T0 });
+    admitted = s !== null && s !== undefined;
+    timestampState = s ? (s.timestamp === null ? "unknown" : "preserved") : "rejected";
+  } catch (e) {
+    admitted = false;
+    timestampState = "error:" + e.message;
+  }
+  out.fixtures.futureEventClassification = { admitted, timestampState };
+}
+
+// ── Fixture 11: A02 — historical admission, 1ms-future observation ──
+// Baseline has no evaluation modes: it validates against the wall
+// clock with live tolerance and ADMITS the future observation.
+// Repaired historical mode rejects it outright.
+{
+  const input = {
+    assetId: `eip155:1/erc20:0x${"a".repeat(40)}`,
+    metric: "market_structure.liquidity.usd",
+    value: 61000,
+    valueKind: "nonNegative",
+    unit: "usd",
+    source: "wp01e-comparison",
+    methodologyVersion: "market-structure-v1",
+    observedAt: T0 + 1, // one millisecond past the evaluation clock
+    receivedAt: T0 - 1000,
+  };
+  let result = null;
+  try {
+    const admitted = W.evidenceAdmission.admitObservation(input, {
+      now: T0,
+      evaluatedAt: T0,
+      mode: "historical", // ignored by the baseline tree
+    });
+    result = admitted.ok
+      ? { ok: true, observedAt: admitted.observation.observedAt }
+      : { ok: false, errors: admitted.errors };
+  } catch (e) {
+    result = { ok: false, errors: ["error:" + e.message] };
+  }
+  out.fixtures.historicalFutureObservation = result;
+}
+
+// ── Fixture 12: A02 — historical receipt uncertainty preserved ────
+// Replay of an observation whose receipt time was never recorded.
+// Baseline fabricates receivedAt = Math.min(now, evaluatedAt) — a
+// receipt that never existed. Repaired: receivedAt stays null and the
+// record states pointInTimeVerified:false.
+{
+  const input = {
+    assetId: `eip155:1/erc20:0x${"a".repeat(40)}`,
+    metric: "market_structure.liquidity.usd",
+    value: 61000,
+    valueKind: "nonNegative",
+    unit: "usd",
+    source: "wp01e-comparison",
+    methodologyVersion: "market-structure-v1",
+    observedAt: T0 - 60 * 1000,
+    // no receivedAt — never recorded
+  };
+  let result = null;
+  try {
+    const admitted = W.evidenceAdmission.admitObservation(input, {
+      evaluatedAt: T0,
+      mode: "historical", // ignored by the baseline tree
+    });
+    result = admitted.ok
+      ? {
+          receivedAt: admitted.observation.receivedAt,
+          receiptKnown: admitted.observation.receiptKnown ?? null,
+          pointInTimeVerified: admitted.observation.pointInTimeVerified ?? null,
+        }
+      : { ok: false, errors: admitted.errors };
+  } catch (e) {
+    result = { ok: false, errors: ["error:" + e.message] };
+  }
+  out.fixtures.historicalReceiptUncertainty = result;
+}
+
+// ── Fixture 13: A03 — identity-object bypass ─────────────────────
+// A garbage canonical identifier inside an assetIdentity OBJECT.
+// Baseline: the object path bypassed canonical parsing — admitted
+// verbatim with assetId "garbage-identity". Repaired: rejected.
+{
+  let result = null;
+  try {
+    const admitted = W.evidenceAdmission.admitObservation({
+      assetIdentity: { assetId: "garbage-identity" },
+      metric: "m",
+      value: 5,
+      valueKind: "nonNegative",
+      source: "wp01e-comparison",
+      methodologyVersion: "v1",
+      observedAt: T0,
+      receivedAt: T0,
+    }, { now: T0, evaluatedAt: T0 });
+    result = admitted.ok
+      ? { ok: true, assetId: admitted.observation.assetId }
+      : { ok: false, errors: admitted.errors };
+  } catch (e) {
+    result = { ok: false, errors: ["error:" + e.message] };
+  }
+  out.fixtures.identityObjectBypass = result;
+}
+
+// ── Fixture 14: A03 — conflicting string vs object identity ───────
+// assetId string (contract A) AND an object identity (contract B).
+// Baseline: the object silently WINS (the string is dropped) —
+// admitted as contract B. Repaired: rejected as conflicting.
+{
+  const A = `eip155:1/erc20:0x${"a".repeat(40)}`;
+  const B = `eip155:1/erc20:0x${"b".repeat(40)}`;
+  let result = null;
+  try {
+    const admitted = W.evidenceAdmission.admitObservation({
+      assetId: A,
+      assetIdentity: { assetId: B },
+      metric: "m",
+      value: 5,
+      valueKind: "nonNegative",
+      source: "wp01e-comparison",
+      methodologyVersion: "v1",
+      observedAt: T0,
+      receivedAt: T0,
+    }, { now: T0, evaluatedAt: T0 });
+    result = admitted.ok
+      ? { ok: true, assetId: admitted.observation.assetId }
+      : { ok: false, errors: admitted.errors };
+  } catch (e) {
+    result = { ok: false, errors: ["error:" + e.message] };
+  }
+  out.fixtures.conflictingStringObjectIdentity = result;
+}
+
+// ── Fixture 15: A03 — cross-chain token/pool admission ────────────
+// Ethereum token + BSC pool. Baseline: admitted (pool chain never
+// checked against the token chain). Repaired: rejected.
+{
+  let result = null;
+  try {
+    const admitted = W.evidenceAdmission.admitObservation({
+      assetId: `eip155:1/erc20:0x${"a".repeat(40)}`,
+      pool: { chainId: "bsc", poolAddress: `0x${"e".repeat(40)}` },
+      metric: "m",
+      value: 5,
+      valueKind: "nonNegative",
+      source: "wp01e-comparison",
+      methodologyVersion: "v1",
+      observedAt: T0,
+      receivedAt: T0,
+    }, { now: T0, evaluatedAt: T0 });
+    result = admitted.ok
+      ? { ok: true, poolId: admitted.observation.poolId }
+      : { ok: false, errors: admitted.errors };
+  } catch (e) {
+    result = { ok: false, errors: ["error:" + e.message] };
+  }
+  out.fixtures.crossChainPoolAdmission = result;
+}
+
+// ── Fixture 16: boundary check — omitted provenance promotion ─────
+// Baseline: an omitted valueProvenance is promoted to
+// "provider-reported" (a claim nobody made). Repaired: "unspecified",
+// and an ambiguous zero with unspecified provenance is unverified.
+{
+  let unspecified = null;
+  let zeroQuality = null;
+  try {
+    const admitted = W.evidenceAdmission.admitObservation({
+      assetId: `eip155:1/erc20:0x${"a".repeat(40)}`,
+      metric: "m",
+      value: 5,
+      valueKind: "nonNegative",
+      source: "wp01e-comparison",
+      methodologyVersion: "v1",
+      observedAt: T0,
+      receivedAt: T0,
+      // no valueProvenance
+    }, { now: T0, evaluatedAt: T0 });
+    unspecified = admitted.observation.valueProvenance;
+    const zero = W.evidenceAdmission.admitObservation({
+      assetId: `eip155:1/erc20:0x${"a".repeat(40)}`,
+      metric: "m",
+      value: 0,
+      valueKind: "nonNegative",
+      source: "wp01e-comparison",
+      methodologyVersion: "v1",
+      observedAt: T0,
+      receivedAt: T0,
+      // no valueProvenance
+    }, { now: T0, evaluatedAt: T0 });
+    zeroQuality = zero.observation.quality;
+  } catch (e) {
+    unspecified = "error:" + e.message;
+  }
+  out.fixtures.omittedProvenance = { valueProvenance: unspecified, zeroQuality };
+}
+
+// ── Fixture 17: boundary check — observation ID stability ─────────
+// The SAME observation re-received with a later receipt time.
+// Baseline: receivedAt is part of the id digest → different id →
+// dedup/replay see two facts. Repaired: content identity only →
+// same id.
+{
+  const mk = (receivedAt) => {
+    const admitted = W.evidenceAdmission.admitObservation({
+      assetId: `eip155:1/erc20:0x${"a".repeat(40)}`,
+      metric: "m",
+      value: 5,
+      valueKind: "nonNegative",
+      source: "wp01e-comparison",
+      methodologyVersion: "v1",
+      observedAt: T0 - 1000,
+      receivedAt,
+    }, { now: T0, evaluatedAt: T0 });
+    return admitted.observation.observationId;
+  };
+  let idsEqual = null;
+  try {
+    idsEqual = mk(T0 - 1000) === mk(T0);
+  } catch (e) {
+    idsEqual = "error:" + e.message;
+  }
+  out.fixtures.observationIdStability = { idsEqual };
+}
+
+// ── Fixture 18: A02 — calibration point-in-time sample membership ─
+// 11 decisions BEFORE the evaluation clock and 3 dated AFTER it.
+// Baseline: future-dated decisions enter the sample (sampleSize 14).
+// Repaired: calibration is point-in-time — future decisions are
+// excluded (sampleSize 11).
+{
+  const CONTRACT_A = "0x" + "a".repeat(40);
+  const mk = (ts, conf) => ({
+    asset: "PEPE",
+    confidence: conf,
+    price: 0.0001,
+    timestamp: new Date(ts).toISOString(),
+    assetIdentity: {
+      chainId: "eip155:1",
+      assetId: `eip155:1/erc20:${CONTRACT_A}`,
+      address: CONTRACT_A,
+      symbol: "PEPE",
+    },
+  });
+  const rows = [];
+  for (let i = 0; i < 11; i++) rows.push(mk(T0 - 24 * 3600 * 1000, 0.8));
+  for (let i = 0; i < 3; i++) rows.push(mk(T0 + 60 * 1000, 0.99));
+  W.store.clearAll();
+  W.store.set("j", rows);
+  W.journal = { all: () => W.store.get("j", []) };
+  W.decisionReplay = {
+    evaluate: () => ({ outcome: "successful" }),
+  };
+  let r = null;
+  try {
+    r = W.calibration.forAsset(
+      { chainId: "eip155:1", address: CONTRACT_A, symbol: "PEPE" },
+      () => 2,
+      { now: T0 },
+    );
+  } catch (e) {
+    r = { reason: "error:" + e.message };
+  }
+  out.fixtures.calibrationPointInTime = {
+    sampleSize: r.sampleSize ?? null,
+    score: r.score ?? null,
+    reason: r.reason ?? null,
+  };
+}
+
 process.stdout.write("===JSON===\n" + JSON.stringify(out, null, 1));

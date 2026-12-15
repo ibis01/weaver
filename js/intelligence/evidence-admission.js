@@ -2,6 +2,8 @@
 //        Evidence Admission Contract — canonical observations
 // ===============================================================
 // WP-01D (engineering programme, 2026-12-15).
+// WP-01E (2026-12-16): one canonical identity boundary; identity
+//   resolution fails closed; provenance is never presumed.
 //
 // PURPOSE
 //   One admission path for every metric observation that enters an
@@ -40,6 +42,59 @@
 //   consumed as verified security or market evidence. Upstream repair
 //   (stop zero-filling at the Worker) is tracked for WP-02.
 //
+// WP-01E IDENTITY BOUNDARY (replaces the WP-01D dual path):
+//   The previous contract canonicalized `input.assetId` (string) via
+//   parseAssetIdentity but took `input.assetIdentity.assetId` (object)
+//   VERBATIM — an unparseable, conflicting or even garbage identity
+//   string inside an object sailed into the observation unchecked.
+//   Worse, identity-resolution errors were pushed onto the error list
+//   but the admission STILL RETURNED ok:true — a fail-open boundary.
+//   WP-01E replaces this with ONE canonical resolution path:
+//     - identity strings AND identity objects are re-parsed through
+//       the asset-identity authority (parseAssetIdentity /
+//       createAssetIdentity);
+//     - a flat chainId+contractAddress is canonicalized and must AGREE
+//       with any identity supplied alongside it — contradictions are
+//       rejected;
+//     - object-vs-string conflicts are rejected;
+//     - malformed canonical identifiers are rejected (ok:false);
+//     - token and pool identities are validated separately and a
+//       cross-chain token/pool pair is rejected;
+//     - records with NO usable identity information keep the WP-01C
+//       quarantine behaviour (unresolved marker, assetId null — the
+//       legacy path; nothing is inferred, never Ethereum-defaulted);
+//     - an unresolved identity is never verified asset-specific
+//       evidence (assetId stays null; consumers must treat it as
+//       asset-independent only when their metric contract permits).
+//   Market-wide observations MAY omit identity entirely — their
+//   admission carries the explicit unresolved marker instead of a
+//   guessed asset.
+//
+// WP-01E PROVENANCE:
+//   An OMITTED valueProvenance is recorded as "unspecified". The
+//   previous default promoted unattributed values to
+//   "provider-reported" — a provenance claim nobody made. Only an
+//   explicit "provider-reported" qualifies a zero as observed; a zero
+//   with unspecified provenance is unverified (containment above).
+//
+// WP-01E STABLE OBSERVATION IDENTITY:
+//   observationId digests ONLY the observation's content identity
+//   (asset, pool, metric, value, unit, source, observedAt).
+//   receivedAt and quality were removed from the digest: re-receiving
+//   the same cached observation (re-stamped receipt) or re-evaluating
+//   it after freshness expiry must yield the SAME id, or dedup and
+//   historical replay would see a different fact every time.
+//
+// WP-01E EVALUATION MODES:
+//   options.mode "live" (default) or "historical" (strict
+//   point-in-time; see temporal.js). Historical admission REQUIRES an
+//   explicit evaluatedAt and fails closed without one; a missing
+//   receipt stays null (receiptKnown:false) and the observation is
+//   NOT point-in-time verified. Temporal-integrity and
+//   asset-identity modules are REQUIRED dependencies: when either is
+//   missing, admission fails closed instead of admitting unvalidated
+//   records.
+//
 // NON-GOALS
 //   - No scoring weights, no confidence arithmetic (types.js
 //     computeConfidence remains the single confidence authority).
@@ -48,7 +103,7 @@
 //
 // IDENTITY
 //   observationId is a deterministic digest of the canonical
-//   observation fields (FNV-1a over the identity string), so the
+//   observation content (FNV-1a over the identity string), so the
 //   same admitted fact always yields the same id — required for
 //   deduplication and historical replay. It is a bookkeeping
 //   identity, not a security primitive.
@@ -126,7 +181,169 @@
     }
   }
 
-  // Admit one observation. options: { now, evaluatedAt }.
+  // ── WP-01E: ONE canonical identity resolution path ──────────
+  // Accepts identity as a canonical string (input.assetId), an
+  // identity object (input.assetIdentity: { assetId } or
+  // { chainId, address }), and/or flat metadata (input.chainId +
+  // input.contractAddress). Everything is re-parsed through the
+  // asset-identity authority; every source must AGREE. Returns
+  // { ok, assetId, poolId, unresolved, errors }.
+  //   ok:true  → usable identity resolved (assetId set) OR no identity
+  //              information at all (unresolved quarantine marker;
+  //              legacy records stay quarantined, never guessed).
+  //   ok:false → identity information was supplied but is malformed,
+  //              self-contradictory, or cross-chain inconsistent. The
+  //              caller MUST fail the admission — no fail-open.
+  function resolveAdmissionIdentity(input) {
+    const A = W.assetIdentity;
+    if (
+      !A ||
+      typeof A.parseAssetIdentity !== "function" ||
+      typeof A.createAssetIdentity !== "function" ||
+      typeof A.createUnresolvedIdentity !== "function"
+    ) {
+      // Fail closed: without the identity authority nothing can be
+      // validated and no quarantine marker can be built.
+      return { ok: false, assetId: null, poolId: null, unresolved: null, errors: ["assetIdentity:module-missing"] };
+    }
+    const errors = [];
+
+    // ── Pool identity (validated separately from the token) ──
+    let poolId = null;
+    let poolChain = null;
+    if (input.pool && typeof input.pool === "object") {
+      const pool = A.createPoolIdentity(input.pool);
+      if (pool) {
+        poolId = pool.poolId;
+        poolChain = pool.chainId;
+      } else {
+        errors.push("pool:malformed");
+      }
+    }
+    if (typeof input.poolId === "string" && input.poolId.trim()) {
+      const parsedPool = A.parseAssetIdentity(input.poolId);
+      if (parsedPool && parsedPool.kind === "pool") {
+        if (poolId && poolId !== parsedPool.poolId) {
+          errors.push("pool:conflicting");
+        } else {
+          poolId = parsedPool.poolId;
+          poolChain = parsedPool.chainId;
+        }
+      } else {
+        errors.push("poolId:malformed");
+      }
+    }
+
+    // ── Token identity from every supplied source ─────────
+    const candidates = [];
+
+    if (typeof input.assetId === "string" && input.assetId.trim()) {
+      const parsed = A.parseAssetIdentity(input.assetId);
+      if (parsed && parsed.kind !== "pool") {
+        candidates.push({ assetId: parsed.assetId, kind: parsed.kind, chainId: parsed.chainId, via: "assetId:string" });
+      } else {
+        errors.push("assetId:malformed");
+      }
+    }
+
+    const obj =
+      input.assetIdentity && typeof input.assetIdentity === "object"
+        ? input.assetIdentity
+        : null;
+    if (obj) {
+      let objAssetId = null;
+      if (typeof obj.assetId === "string" && obj.assetId.trim()) {
+        // WP-01E: the object path is NO LONGER a bypass. The string
+        // inside the object goes through the SAME canonical parse.
+        const parsed = A.parseAssetIdentity(obj.assetId);
+        if (parsed && parsed.kind !== "pool") objAssetId = parsed;
+        else errors.push("assetIdentity:malformed");
+      }
+      const objMetaAddress = obj.address || obj.contractAddress || null;
+      let objFromMeta = null;
+      if (obj.chainId && objMetaAddress) {
+        const built = A.createAssetIdentity({
+          chainId: obj.chainId,
+          address: objMetaAddress,
+          symbol: typeof obj.symbol === "string" ? obj.symbol : null,
+        });
+        if (built) objFromMeta = built;
+        else errors.push("assetIdentity:malformed");
+      }
+      if (objAssetId && objFromMeta && objAssetId.assetId !== objFromMeta.assetId) {
+        // The object contradicts ITSELF (its assetId string does not
+        // match its own chain/address metadata).
+        errors.push("assetIdentity:conflicting");
+      } else if (objAssetId) {
+        candidates.push({ assetId: objAssetId.assetId, kind: objAssetId.kind, chainId: objAssetId.chainId, via: "assetIdentity:object" });
+      } else if (objFromMeta) {
+        candidates.push({ assetId: objFromMeta.assetId, kind: objFromMeta.kind, chainId: objFromMeta.chainId, via: "assetIdentity:metadata" });
+      }
+    }
+
+    // ── Flat chain/contract metadata must agree with identity ──
+    const flatChain = typeof input.chainId === "string" && input.chainId.trim() ? input.chainId : null;
+    const flatAddress =
+      typeof input.contractAddress === "string" && input.contractAddress.trim()
+        ? input.contractAddress
+        : typeof input.address === "string" && input.address.trim()
+          ? input.address
+          : null;
+    if (flatChain && flatAddress) {
+      const built = A.createAssetIdentity({
+        chainId: flatChain,
+        address: flatAddress,
+        symbol: typeof input.symbol === "string" ? input.symbol : null,
+      });
+      if (built) {
+        if (candidates.length && candidates[0].assetId !== built.assetId) {
+          // Contradictory chain/contract metadata alongside a
+          // resolved identity — never reconciled by guessing.
+          errors.push("assetId:contradictory-metadata");
+        } else {
+          candidates.push({ assetId: built.assetId, kind: built.kind, chainId: built.chainId, via: "flat:metadata" });
+        }
+      } else {
+        errors.push("assetId:malformed");
+      }
+    }
+
+    // ── Cross-source agreement ────────────────────────────
+    let assetId = null;
+    if (candidates.length) {
+      const first = candidates[0];
+      const agreeing = candidates.every((c) => c.assetId === first.assetId);
+      if (!agreeing) {
+        errors.push("assetId:conflicting");
+      } else {
+        assetId = first.assetId;
+        // Cross-chain token/pool consistency: a pool identity belongs
+        // to exactly one chain; a token observation on a different
+        // chain can never be verified against it.
+        if (poolId && poolChain && first.chainId && poolChain !== first.chainId) {
+          errors.push("pool:cross-chain");
+        }
+      }
+    }
+
+    if (errors.length) {
+      return { ok: false, assetId: null, poolId: null, unresolved: null, errors };
+    }
+
+    if (!assetId) {
+      // No usable identity information anywhere → quarantine marker;
+      // nothing is inferred, no chain is defaulted (WP-01C).
+      const unresolved = A.createUnresolvedIdentity(
+        input.unresolvedReason || "missing chain and contract",
+        input.symbol,
+      );
+      return { ok: true, assetId: null, poolId, unresolved, errors: [] };
+    }
+
+    return { ok: true, assetId, poolId, unresolved: null, errors: [] };
+  }
+
+  // Admit one observation. options: { now, evaluatedAt, mode }.
   // Never throws; returns a frozen admission result:
   //   { ok:true, observation } or { ok:false, errors:[...] }.
   function admitObservation(input, options) {
@@ -138,6 +355,26 @@
     const evaluatedAt = Number.isFinite(opts.evaluatedAt)
       ? opts.evaluatedAt
       : now;
+    const T = W.temporalIntegrity;
+    if (!T || typeof T.createTemporalEnvelope !== "function") {
+      // WP-01E fail-closed: without the temporal authority no
+      // timestamp could be validated — admission must not proceed on
+      // an unvalidated temporal envelope.
+      return { ok: false, errors: ["temporal:module-missing"] };
+    }
+    const mode =
+      opts.mode === T.EVALUATION_MODE.HISTORICAL
+        ? T.EVALUATION_MODE.HISTORICAL
+        : T.EVALUATION_MODE.LIVE;
+    if (
+      mode === T.EVALUATION_MODE.HISTORICAL &&
+      !Number.isFinite(opts.evaluatedAt)
+    ) {
+      // Historical admission REQUIRES an explicit evaluation clock:
+      // defaulting to the wall clock would silently turn replay into
+      // a live evaluation.
+      return { ok: false, errors: ["evaluatedAt:required"] };
+    }
     const errors = [];
 
     if (typeof input.metric !== "string" || !input.metric.trim()) {
@@ -154,35 +391,17 @@
     }
     if (errors.length) return { ok: false, errors };
 
-    // ── Canonical identity (token) and optional pool identity ──
-    let assetId = null;
-    let unresolved = null;
-    if (input.assetIdentity && typeof input.assetIdentity === "object") {
-      assetId = input.assetIdentity.assetId || null;
-    } else if (input.assetId && typeof input.assetId === "string") {
-      const parsed = W.assetIdentity
-        ? W.assetIdentity.parseAssetIdentity(input.assetId)
-        : null;
-      if (parsed) assetId = parsed.assetId;
-      else errors.push("assetId:malformed");
-    } else {
-      // No usable identity → quarantine, never guess chain/contract.
-      unresolved = W.assetIdentity
-        ? W.assetIdentity.createUnresolvedIdentity(
-            input.unresolvedReason || "missing chain and contract",
-            input.symbol,
-          )
-        : null;
+    // ── Canonical identity — ONE path, fail-closed (WP-01E) ──
+    const identity = resolveAdmissionIdentity(input);
+    if (!identity.ok) {
+      // Malformed, conflicting or cross-chain identity data is a
+      // hard rejection. The observation is never admitted with a
+      // silently-dropped identity (the WP-01D fail-open).
+      return { ok: false, errors: identity.errors };
     }
-
-    let poolId = null;
-    if (input.pool) {
-      const pool = W.assetIdentity
-        ? W.assetIdentity.createPoolIdentity(input.pool)
-        : null;
-      if (pool) poolId = pool.poolId;
-      else errors.push("pool:malformed");
-    }
+    const assetId = identity.assetId;
+    const poolId = identity.poolId;
+    const unresolved = identity.unresolved;
 
     // ── Strict numeric admission by declared domain ─────────────
     const validator =
@@ -205,35 +424,42 @@
       quality = QUALITY.INVALID;
     } else if (
       parsedValue === 0 &&
-      input.valueProvenance === "worker-normalized"
+      input.valueProvenance !== "provider-reported"
     ) {
-      // WP-01C ambiguous-upstream-zero containment (C.4): a zero that
-      // an upstream normalizer may have substituted for a missing
-      // provider value is not an established observation. The value is
-      // preserved but marked unverified — it must never be consumed as
-      // verified security or market evidence. Genuine zeros reported
-      // directly by a provider (valueProvenance "provider-reported" or
-      // unset) keep quality "observed".
+      // WP-01C ambiguous-upstream-zero containment (C.4), WP-01E
+      // tightened: a zero is only an established observation when its
+      // provenance EXPLICITLY says "provider-reported". A zero whose
+      // provenance is "worker-normalized" (an upstream normalizer may
+      // have substituted zero for a missing provider value) or
+      // "unspecified" (WP-01E: nobody made a provenance claim) is not
+      // an established observation. The value is preserved but marked
+      // unverified — it must never be consumed as verified security or
+      // market evidence. Genuine zeros reported directly by a provider
+      // keep quality "observed".
       quality = QUALITY.UNVERIFIED;
     } else {
       quality = QUALITY.OBSERVED;
     }
 
     // ── Temporal envelope (observedAt never fabricated) ─────────
-    const T = W.temporalIntegrity;
+    // WP-01E: the evaluation mode flows through. Historical mode
+    // enforces strict point-in-time validation (observedAt/receivedAt
+    // <= evaluatedAt, no tolerance, no clamping) and preserves receipt
+    // uncertainty (receivedAt null when unknown) instead of
+    // fabricating `Math.min(now, evaluatedAt)`.
     let envelope = null;
-    if (T) {
-      const built = T.createTemporalEnvelope(
-        {
-          observedAt: input.observedAt,
-          receivedAt: input.receivedAt,
-          expiresAt: input.expiresAt,
-        },
-        { now, evaluatedAt },
-      );
-      if (built.ok) envelope = built.envelope;
-      else return { ok: false, errors: built.errors };
-    }
+    const built = T.createTemporalEnvelope(
+      {
+        observedAt: input.observedAt,
+        receivedAt: input.receivedAt,
+        expiresAt: input.expiresAt,
+      },
+      mode === T.EVALUATION_MODE.HISTORICAL
+        ? { evaluatedAt, mode: T.EVALUATION_MODE.HISTORICAL }
+        : { now, evaluatedAt },
+    );
+    if (built.ok) envelope = built.envelope;
+    else return { ok: false, errors: built.errors };
 
     // Freshness-policy expiration turns an observed value stale.
     if (
@@ -248,6 +474,12 @@
       quality = QUALITY.CONFLICTING;
     }
 
+    // WP-01E: stable content identity. The digest covers ONLY the
+    // observation's content (asset, pool, metric, value, unit, source,
+    // observedAt) — NOT receivedAt and NOT quality. Re-receiving the
+    // same cached observation (re-stamped receipt) or re-evaluating it
+    // after expiry must produce the SAME observationId, otherwise dedup
+    // and historical replay would treat one fact as many.
     const observation = {
       observationId:
         "obs-" +
@@ -260,8 +492,6 @@
             input.unit ?? null,
             input.source,
             envelope ? envelope.observedAt : null,
-            envelope ? envelope.receivedAt : null,
-            quality,
           ]),
         ),
       assetId,
@@ -280,13 +510,25 @@
       expiresAt: envelope ? envelope.expiresAt : null,
       quality,
       methodologyVersion: input.methodologyVersion,
+      // WP-01E: an omitted provenance is recorded as "unspecified".
+      // The previous default promoted unattributed values to
+      // "provider-reported" — a claim nobody made.
       valueProvenance:
         typeof input.valueProvenance === "string"
           ? input.valueProvenance
-          : "provider-reported",
+          : "unspecified",
       admissionContract: VERSION,
     };
     if (unresolved) observation.unresolvedIdentity = unresolved;
+    // WP-01E: point-in-time verification surface. In historical mode
+    // the observation states whether its observation time AND receipt
+    // time are both known and within the evaluation clock. Records
+    // without that provenance must never be represented as verified
+    // point-in-time evidence.
+    if (envelope && envelope.evaluationMode === "historical") {
+      observation.receiptKnown = envelope.receiptKnown === true;
+      observation.pointInTimeVerified = envelope.pointInTimeVerified === true;
+    }
 
     return { ok: true, observation: Object.freeze(observation) };
   }
@@ -319,6 +561,7 @@
     VERSION,
     QUALITY,
     admitObservation,
+    resolveAdmissionIdentity,
     quarantineLegacyRecord,
   });
 
@@ -328,5 +571,5 @@
 })();
 
 if (typeof console !== "undefined") {
-  console.log("[EvidenceAdmission] Module loaded — six quality states, no fabrication.");
+  console.log("[EvidenceAdmission] Module loaded — one canonical identity path, fail-closed, no fabricated provenance.");
 }

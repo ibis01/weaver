@@ -39,6 +39,13 @@
 //   - history() takes an optional explicit evaluation clock so
 //     retention decisions do not silently depend on the wall clock;
 //     retrieving cached data never mutates stored observation times.
+//   - WP-01E: history() takes an explicit evaluation MODE. In
+//     historical mode the read is strictly point-in-time: an
+//     observation whose observedAt — or whose RECEIPT time — lies
+//     even one millisecond after the evaluation clock is excluded.
+//     A record that had not been received yet at the replay point
+//     must not be served to a historical consumer, no matter how
+//     favorable it would look.
 //   - Observations carrying an out-of-domain metric value are rejected
 //     before persistence (invalid data never enters the time series).
 //
@@ -125,6 +132,23 @@ W.observations = (() => {
     // tests); retrieval itself never mutates stored observation times.
     const now =
       options && Number.isFinite(options.now) ? options.now : Date.now();
+    // WP-01E: historical mode is a strictly point-in-time read.
+    // Observations observed OR received after the evaluation clock are
+    // future information and are excluded — even one millisecond.
+    // Nothing is clamped or rewritten; the stored record is preserved.
+    if (options && options.mode === "historical") {
+      const strict = raw.filter((o) => {
+        if (!o || typeof o !== "object") return false;
+        if (!Number.isFinite(o.observedAt) || o.observedAt > now) return false;
+        if (
+          Number.isFinite(o.receivedAt) && o.receivedAt > now
+        ) {
+          return false;
+        }
+        return true;
+      });
+      return prune(strict, now);
+    }
     return prune(raw, now);
   }
 

@@ -159,6 +159,52 @@ W.events = (() => {
     return "small";
   }
 
+  // ── WP-01E rejection trace ───────────────────────────────
+  // Rejected observations are never silently dropped. A bounded,
+  // in-memory trace records WHAT was rejected and WHY so the
+  // downstream surfaces (dedup, confidence, dashboard presentation,
+  // decision eligibility) can be audited against the exclusion.
+  // Rejected events cannot contribute to actionable intelligence —
+  // they never enter the signal stream — but their exclusion is
+  // observable and countable.
+  const REJECTION_TRACE_CAP = 100;
+  const _rejectionTrace = [];
+  const _rejectionCounters = {
+    total: 0,
+    malformedTimestamp: 0,
+    futureTimestamp: 0,
+    expiredTimestamp: 0,
+  };
+  function _recordRejection(reason, type, symbol, rawTimestamp, now) {
+    _rejectionCounters.total++;
+    if (reason === "malformed") _rejectionCounters.malformedTimestamp++;
+    else if (reason === "future") _rejectionCounters.futureTimestamp++;
+    else if (reason === "expired") _rejectionCounters.expiredTimestamp++;
+    if (_rejectionTrace.length >= REJECTION_TRACE_CAP) {
+      _rejectionTrace.shift();
+    }
+    _rejectionTrace.push(
+      Object.freeze({
+        reason, // "malformed" | "future" | "expired"
+        type: String(type || ""),
+        symbol: String(symbol || ""),
+        // The timestamp exactly as the provider reported it — kept
+        // verbatim for audit, never parsed into a plausible value.
+        reportedTimestamp:
+          rawTimestamp === undefined || rawTimestamp === null
+            ? null
+            : String(rawTimestamp),
+        rejectedAt: Number.isFinite(now) ? now : Date.now(),
+      }),
+    );
+  }
+  function rejectionTrace() {
+    return _rejectionTrace.slice();
+  }
+  function rejectionCounters() {
+    return Object.assign({}, _rejectionCounters);
+  }
+
   function _thresholdForTier(tier) {
     if (tier === "major") return THRESHOLD_MAJOR;
     if (tier === "mid") return THRESHOLD_MID;
@@ -184,12 +230,77 @@ W.events = (() => {
   }
 
   // ── Helpers ──────────────────────────────────────────────
-  function _isValidTimestamp(ts) {
+  // WP-01E (2026-12-16): the classification below distinguishes the
+  // four timestamp states the admission boundary requires. The
+  // previous normalizer collapsed (2), (3) and (4) into state (1) —
+  // an explicitly invalid timestamp became timestamp=null ("unknown
+  // observation time") and the signal was still constructed. That
+  // converted malformed and impossible provider data into a plausible
+  // unknown and let it flow into evidence, dedup, confidence and
+  // decisions.
+  //
+  //   (1) MISSING    — provider reported no time. Unknown observation
+  //                    time is preserved (timestamp=null); the signal
+  //                    is constructed and its evidence is incomplete.
+  //   (2) MALFORMED  — a timestamp was reported but cannot be parsed.
+  //                    REJECTED: never converted to null/missing.
+  //   (3) FUTURE     — parsed but beyond the documented clock-skew
+  //                    tolerance ahead of the evaluation clock.
+  //                    REJECTED: an impossible observation.
+  //   (4) EXPIRED    — parsed but older than MAX_SIGNAL_AGE_MS.
+  //                    EXCLUDED from active intelligence (the record
+  //                    is preserved in the rejection trace, not
+  //                    destroyed); it can never become active evidence.
+  //   (5) VALID      — original observation time preserved exactly.
+  //
+  // Every rejection is recorded in a bounded trace (W.events.rejectionTrace)
+  // so downstream surfaces — dedup, confidence, dashboard, decision
+  // eligibility — can be audited against what was dropped and why.
+  function _isValidTimestamp(ts, now) {
     if (!Number.isFinite(ts)) return false;
     if (ts <= 0) return false;
-    if (ts > Date.now() + 60000) return false;
-    if (Date.now() - ts > MAX_SIGNAL_AGE_MS) return false;
+    const clock = Number.isFinite(now) ? now : Date.now();
+    const skew =
+      (W.temporalIntegrity && W.temporalIntegrity.CLOCK_SKEW_TOLERANCE_MS) ||
+      5 * 60 * 1000;
+    if (ts > clock + skew) return false;
+    if (clock - ts > MAX_SIGNAL_AGE_MS) return false;
     return true;
+  }
+
+  function _parseReportedTimestamp(rawTimestamp) {
+    // Numbers and Date objects parse via new Date(). Numeric-only
+    // strings ("1699999940000") are a real provider-reported epoch —
+    // new Date() cannot parse them, but discarding the reported time
+    // would fabricate an "unknown". ISO strings fall through to the
+    // standard parser; anything else yields NaN → malformed.
+    if (
+      typeof rawTimestamp === "string" &&
+      /^-?\d{10,16}$/.test(rawTimestamp.trim())
+    ) {
+      return Number(rawTimestamp.trim());
+    }
+    return new Date(rawTimestamp).getTime();
+  }
+
+  function _classifyTimestamp(rawTimestamp, now) {
+    // Returns { state: "missing" | "malformed" | "future" | "expired" | "valid", time }
+    if (rawTimestamp === undefined || rawTimestamp === null || rawTimestamp === "") {
+      return { state: "missing", time: null };
+    }
+    const parsed = _parseReportedTimestamp(rawTimestamp);
+    if (!Number.isFinite(parsed)) {
+      return { state: "malformed", time: null };
+    }
+    const clock = Number.isFinite(now) ? now : Date.now();
+    const skew =
+      (W.temporalIntegrity && W.temporalIntegrity.CLOCK_SKEW_TOLERANCE_MS) ||
+      5 * 60 * 1000;
+    if (parsed > clock + skew) return { state: "future", time: parsed };
+    if (clock - parsed > MAX_SIGNAL_AGE_MS) {
+      return { state: "expired", time: parsed };
+    }
+    return { state: "valid", time: parsed };
   }
 
   // ── Normalize a raw payload into a canonical Signal ──────
@@ -199,8 +310,17 @@ W.events = (() => {
   // If a collector cannot honestly populate dataCompleteness or
   // interpretationConfidence, it must pass `null`. Silent
   // defaulting is forbidden by §2.7 / §2.9.
-  function normalize(raw, type) {
+  //
+  // WP-01E: `options.now` injects the evaluation clock (live callers
+  // omit it). Timestamp classification is strict — see
+  // _classifyTimestamp: malformed / future / expired timestamps are
+  // REJECTED (with a trace record), never laundered into the
+  // unknown-time state. Only a genuinely absent provider timestamp
+  // yields timestamp=null.
+  function normalize(raw, type, options) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+
+    const now = options && Number.isFinite(options.now) ? options.now : Date.now();
 
     const symbol = String(
       raw.symbol || raw.id || raw.coin_id || "",
@@ -224,14 +344,20 @@ W.events = (() => {
     // reported one. A missing provider timestamp is an unknown — it is
     // never replaced by the receipt time (Date.now()). Receipt time is
     // recorded separately in signal.receivedAt.
-    const rawTimestamp = raw.timestamp
-      ? new Date(raw.timestamp).getTime()
-      : null;
-    const timestamp =
-      rawTimestamp !== null && _isValidTimestamp(rawTimestamp)
-        ? rawTimestamp
-        : null;
-    const receivedAt = Date.now();
+    // WP-01E: an explicitly REPORTED timestamp that is malformed,
+    // impossible (beyond future tolerance) or expired is REJECTED —
+    // invalid timestamps are never converted into missing ones.
+    const _ts = _classifyTimestamp(raw.timestamp, now);
+    if (
+      _ts.state === "malformed" ||
+      _ts.state === "future" ||
+      _ts.state === "expired"
+    ) {
+      _recordRejection(_ts.state, type, symbol, raw.timestamp, now);
+      return null;
+    }
+    const timestamp = _ts.state === "valid" ? _ts.time : null;
+    const receivedAt = now;
 
     const metadata = {
       corroborationCount:
@@ -956,6 +1082,11 @@ W.events = (() => {
   return Object.freeze({
     normalize,
     collectEvents,
+    // WP-01E: audit surface for rejected observations (malformed /
+    // future / expired timestamps). Rejections never enter the signal
+    // stream; the trace makes their exclusion observable.
+    rejectionTrace,
+    rejectionCounters,
     _internal: Object.freeze({
       collectPriceEvents,
       collectSmartMoneyEvents,

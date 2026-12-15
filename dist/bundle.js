@@ -172,6 +172,13 @@ console.log("[Storage] Module loaded.");
 //   - history() takes an optional explicit evaluation clock so
 //     retention decisions do not silently depend on the wall clock;
 //     retrieving cached data never mutates stored observation times.
+//   - WP-01E: history() takes an explicit evaluation MODE. In
+//     historical mode the read is strictly point-in-time: an
+//     observation whose observedAt — or whose RECEIPT time — lies
+//     even one millisecond after the evaluation clock is excluded.
+//     A record that had not been received yet at the replay point
+//     must not be served to a historical consumer, no matter how
+//     favorable it would look.
 //   - Observations carrying an out-of-domain metric value are rejected
 //     before persistence (invalid data never enters the time series).
 //
@@ -258,6 +265,23 @@ W.observations = (() => {
     // tests); retrieval itself never mutates stored observation times.
     const now =
       options && Number.isFinite(options.now) ? options.now : Date.now();
+    // WP-01E: historical mode is a strictly point-in-time read.
+    // Observations observed OR received after the evaluation clock are
+    // future information and are excluded — even one millisecond.
+    // Nothing is clamped or rewritten; the stored record is preserved.
+    if (options && options.mode === "historical") {
+      const strict = raw.filter((o) => {
+        if (!o || typeof o !== "object") return false;
+        if (!Number.isFinite(o.observedAt) || o.observedAt > now) return false;
+        if (
+          Number.isFinite(o.receivedAt) && o.receivedAt > now
+        ) {
+          return false;
+        }
+        return true;
+      });
+      return prune(strict, now);
+    }
     return prune(raw, now);
   }
 
@@ -9025,12 +9049,18 @@ W.evidence = W.evidence || {};
     //    observation time (unknown stays unknown — WP-01C: freshness
     //    is evaluated at an explicit clock when the caller supplies
     //    one, so cache-safe and historical reads never renew age).
+    //    WP-01E: options.mode "historical" makes the freshness
+    //    evaluation strictly point-in-time — any instant after the
+    //    supplied evaluation clock earns no freshness credit, even one
+    //    millisecond. Replay consumers MUST pass mode explicitly;
+    //    the default remains live semantics.
     const dataFreshness =
       typeof computeFreshness === "function"
         ? computeFreshness(
             signal.timestamp,
             signal.type,
             options.evaluatedAt,
+            options.mode ? { mode: options.mode } : undefined,
           )
         : null;
 
@@ -11573,6 +11603,18 @@ console.log(
 //   Acceptance: unrelated assets sharing the same ticker cannot
 //   contaminate calibration records.
 //
+// WP-01E POINT-IN-TIME CALIBRATION (2026-12-16):
+//   Calibration is HISTORICAL evaluation: past decisions scored
+//   against later outcomes at an explicit evaluation clock. A decision
+//   record whose own timestamp lies after the evaluation clock (even
+//   one millisecond) is future information and is EXCLUDED from the
+//   sample (counted as futureDated) — it must never contaminate a
+//   point-in-time score. A decision whose timestamp cannot be parsed
+//   is excluded as malformed (never treated as zero-age). Passing
+//   options.mode "historical" (or options.now — an explicit clock)
+//   enables the strict gate; the interactive default keeps the wall
+//   clock as the evaluation point.
+//
 // Design notes:
 //   - Bounded score [0, 1] using a Brier-style symmetric loss.
 //   - Minimum 10 evaluated decisions before reporting anything.
@@ -11595,13 +11637,27 @@ W.calibration = (() => {
   const VERSION = "calibration-v1";
   const MIN_DECISIONS = 10;
 
-  function evaluateAll(decisions, currentPriceLookup) {
+  function evaluateAll(decisions, currentPriceLookup, options) {
     if (!W.decisionReplay || !W.decisionReplay.evaluate) return [];
+    const opts = options || {};
+    const evalClock = Number.isFinite(opts.now) ? opts.now : null;
+    const strictHistory = opts.mode === "historical" || evalClock !== null;
     const out = [];
     for (const d of decisions) {
       if (!d.price || !d.confidence) continue;
       const current = currentPriceLookup ? currentPriceLookup(d) : null;
       if (current == null) continue;
+      // WP-01E: the decision's own timestamp must be parseable and —
+      // under a strict (historical/explicit-clock) evaluation — must
+      // not lie after the evaluation clock. A future-dated decision
+      // cannot have been made yet at the replay point; a malformed
+      // timestamp cannot be placed in time at all. Both are excluded,
+      // never coerced (no zero-age substitution).
+      const decisionTs = new Date(d.timestamp).getTime();
+      if (!Number.isFinite(decisionTs)) continue;
+      if (strictHistory && evalClock !== null && decisionTs > evalClock) {
+        continue;
+      }
       let result;
       try {
         result = W.decisionReplay.evaluate(d, { price: current });
@@ -11612,7 +11668,7 @@ W.calibration = (() => {
       out.push({
         stated: parseFloat(d.confidence),
         outcome: result.outcome === "successful" ? 1 : 0,
-        timestamp: new Date(d.timestamp).getTime(),
+        timestamp: decisionTs,
       });
     }
     return out;
@@ -11729,7 +11785,7 @@ W.calibration = (() => {
       };
     }
 
-    const samples = evaluateAll(matching, currentPriceLookup);
+    const samples = evaluateAll(matching, currentPriceLookup, options);
     if (samples.length < MIN_DECISIONS) {
       return {
         score: null,
@@ -12703,7 +12759,7 @@ function computeAggregateConfidence(evidenceItems) {
   });
 }
 
-function computeFreshness(timestamp, signalType, evaluatedAt) {
+function computeFreshness(timestamp, signalType, evaluatedAt, options) {
   // WP-01C (2026-12-15): a missing/invalid observation time is UNKNOWN,
   // not expired. The baseline returned 0 here, which conflated "no
   // observation time" with "completely stale" — both fell out of the
@@ -12718,11 +12774,22 @@ function computeFreshness(timestamp, signalType, evaluatedAt) {
   const now = Number.isFinite(evaluatedAt) ? evaluatedAt : Date.now();
   const ageMs = now - timestamp;
   if (ageMs <= 0) {
-    // Future-dated observations: within the documented clock-skew
-    // tolerance they are treated as current; beyond it they are an
-    // impossible observation and earn NO freshness credit. (The
-    // baseline returned 1.0 for any future timestamp — a future
-    // observation scored fresher than a fresh one.)
+    // Future-dated observations.
+    // WP-01E (2026-12-16): the five-minute clock-skew tolerance is a
+    // LIVE-clock policy. When the caller evaluates in historical mode
+    // (explicit evaluation clock + mode "historical"), ANY future-
+    // dated instant past that clock earns NO freshness credit — even
+    // one millisecond. The default remains live semantics so
+    // interactive callers are unaffected.
+    if (
+      options &&
+      options.mode ===
+        (W.temporalIntegrity && W.temporalIntegrity.EVALUATION_MODE
+          ? W.temporalIntegrity.EVALUATION_MODE.HISTORICAL
+          : "historical")
+    ) {
+      return 0;
+    }
     const skew =
       (W.temporalIntegrity && W.temporalIntegrity.CLOCK_SKEW_TOLERANCE_MS) ||
       5 * 60 * 1000;
@@ -13334,6 +13401,7 @@ if (typeof console !== "undefined") {
 //          Temporal Integrity — observation time quadruple
 // ===============================================================
 // WP-01C (engineering programme, 2026-12-15).
+// WP-01E (2026-12-16): explicit evaluation modes.
 //
 // PURPOSE
 //   Every admitted observation must distinguish four instants:
@@ -13344,6 +13412,24 @@ if (typeof console !== "undefined") {
 //                    implicit).
 //     expiresAt    — freshness-policy expiration, if a policy gives
 //                    this metric one.
+//
+// EVALUATION MODES (WP-01E):
+//   live        — interactive evaluation against the wall clock. A
+//                 future-dated instant within CLOCK_SKEW_TOLERANCE_MS
+//                 is treated as current clock drift (documented
+//                 policy, unchanged).
+//   historical  — point-in-time (replay) evaluation at an EXPLICIT
+//                 evaluatedAt clock. Strict: observedAt and receivedAt
+//                 must be <= evaluatedAt. A future observation is
+//                 rejected even one millisecond past the clock — the
+//                 five-minute skew tolerance is a LIVE-clock concept
+//                 and does not apply. Nothing is clamped to the
+//                 evaluation clock. When the receipt time is unknown,
+//                 receivedAt is null (uncertainty preserved) and the
+//                 envelope is NOT point-in-time verified — it must
+//                 never be represented as verified history.
+//   Callers that replay history MUST pass mode "historical".
+//   Default is "live" so existing interactive callers are unaffected.
 //
 // BASELINE DEFECTS THIS REPLACES (reproduced on fdb85c82):
 //   - js/features/gems.js worker-snapshot ingestion stamps receipt
@@ -13356,13 +13442,24 @@ if (typeof console !== "undefined") {
 //     timestamps because freshness is computed against Date.now()
 //     at read time.
 //
+// WP-01E DEFECTS REPLACED (reproduced on f0689ba):
+//   - createTemporalEnvelope fabricated a receipt time for replay
+//     clocks with `receivedAt = Math.min(now, evaluatedAt)` — a
+//     historical record that never existed was invented whenever the
+//     caller omitted receivedAt.
+//   - stampReceipt fabricated evaluatedAt the same way.
+//   - No way to distinguish live from point-in-time evaluation, so
+//     replay consumers silently inherited live skew tolerance.
+//
 // INVARIANTS (programme §4):
 //   6. Receiving cached data does not make it fresh — no function
 //      here mutates observedAt; stampReceipt() changes receivedAt
 //      only and freshness is always a pure function of (observedAt,
 //      window, evaluatedAt).
 //   9. Historical evaluation must never consume future information —
-//      every freshness/expiry judgment takes an explicit evaluatedAt.
+//      every freshness/expiry judgment takes an explicit evaluatedAt
+//      and (in historical mode) enforces observedAt/receivedAt <=
+//      evaluatedAt without tolerance or clamping.
 // ===============================================================
 
 (function () {
@@ -13378,9 +13475,17 @@ if (typeof console !== "undefined") {
   const VERSION = "weaver-temporal-integrity-v1";
 
   // Documented clock-skew tolerance: observations dated up to this
-  // far in the future (relative to the evaluation clock) are treated
-  // as current-time drift, not rejected. Beyond it, they are invalid.
+  // far in the future (relative to the LIVE evaluation clock) are
+  // treated as current-time drift, not rejected. Beyond it, they are
+  // invalid. The tolerance NEVER applies to historical evaluation.
   const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000;
+
+  // Explicit evaluation modes (WP-01E). "live" is the default for
+  // interactive callers; "historical" is strict point-in-time.
+  const EVALUATION_MODE = Object.freeze({
+    LIVE: "live",
+    HISTORICAL: "historical",
+  });
 
   function _finiteMs(value) {
     return (
@@ -13388,10 +13493,52 @@ if (typeof console !== "undefined") {
     );
   }
 
+  function _modeOf(options) {
+    return options && options.mode === EVALUATION_MODE.HISTORICAL
+      ? EVALUATION_MODE.HISTORICAL
+      : EVALUATION_MODE.LIVE;
+  }
+
+  // The clock a historical evaluation is judged against. Historical
+  // mode FAILS CLOSED when no explicit evaluation clock is supplied:
+  // falling back to the wall clock would silently turn a replay into
+  // a live evaluation (exactly what invariant 9 forbids).
+  function _historicalClock(options) {
+    if (!options) return null;
+    if (Number.isFinite(options.evaluatedAt)) return options.evaluatedAt;
+    // `now` doubles as the evaluation clock when a caller passes a
+    // single injected clock value (the established convention in
+    // observations.history / calibration.forAsset).
+    if (Number.isFinite(options.now)) return options.now;
+    return null;
+  }
+
   // Validate one instant against an explicit evaluation clock.
   // Returns { ok, time, futureWithinTolerance } or
   // { ok:false, reason: "invalid" | "future" }.
+  //
+  // mode "live" (default): judged against `now` with the documented
+  //   skew tolerance.
+  // mode "historical": judged against the explicit evaluation clock
+  //   with ZERO tolerance — value must be <= evaluatedAt exactly.
+  //   A missing evaluation clock fails closed (ok:false).
   function validateObservationTime(value, options) {
+    const mode = _modeOf(options);
+    if (mode === EVALUATION_MODE.HISTORICAL) {
+      const at = _historicalClock(options);
+      if (at === null) {
+        return { ok: false, reason: "no-clock", time: null };
+      }
+      if (!_finiteMs(value)) {
+        return { ok: false, reason: "invalid", time: null };
+      }
+      if (value > at) {
+        // STRICT: even one millisecond past the evaluation clock is
+        // future information and must not enter replay.
+        return { ok: false, reason: "future", time: value };
+      }
+      return { ok: true, time: value, futureWithinTolerance: false };
+    }
     const now =
       options && Number.isFinite(options.now) ? options.now : Date.now();
     if (!_finiteMs(value)) {
@@ -13411,15 +13558,91 @@ if (typeof console !== "undefined") {
   // null — receipt time is never substituted for an unknown
   // observation time. Never throws: returns
   // { ok:true, envelope } or { ok:false, errors:[...] }.
+  //
+  // mode "live" (default): missing receivedAt is `now` (honest live
+  //   receipt). Skew tolerance applies to supplied instants.
+  // mode "historical": observedAt and receivedAt must be <= the
+  //   explicit evaluatedAt (strict, no tolerance, no clamping). A
+  //   missing receivedAt stays null — replay must NOT invent a
+  //   receipt time that never existed (the WP-01E removal of
+  //   `Math.min(now, evaluatedAt)`); the envelope records
+  //   receiptKnown:false and pointInTimeVerified:false so the record
+  //   cannot masquerade as verified history.
   function createTemporalEnvelope(input, options) {
     const opts = input || {};
+    const mode = _modeOf(options);
+    const errors = [];
+
+    if (mode === EVALUATION_MODE.HISTORICAL) {
+      const evaluatedAt = _historicalClock(options);
+      if (evaluatedAt === null) {
+        // Fail closed: a replay without an explicit clock would
+        // otherwise silently evaluate against the wall clock.
+        return { ok: false, errors: ["evaluatedAt:required"] };
+      }
+
+      let observedAt = null;
+      if (opts.observedAt !== undefined && opts.observedAt !== null) {
+        const v = validateObservationTime(opts.observedAt, {
+          evaluatedAt,
+          mode: EVALUATION_MODE.HISTORICAL,
+        });
+        if (v.ok) observedAt = v.time;
+        else errors.push("observedAt:" + v.reason);
+      }
+
+      let receivedAt = null;
+      let receiptKnown = false;
+      if (opts.receivedAt !== undefined && opts.receivedAt !== null) {
+        const v = validateObservationTime(opts.receivedAt, {
+          evaluatedAt,
+          mode: EVALUATION_MODE.HISTORICAL,
+        });
+        if (v.ok) {
+          receivedAt = v.time;
+          receiptKnown = true;
+        } else {
+          errors.push("receivedAt:" + v.reason);
+        }
+      }
+      // No receivedAt in replay → receivedAt stays null. It is NEVER
+      // fabricated from `now` or clamped to the evaluation clock.
+
+      let expiresAt = null;
+      if (opts.expiresAt !== undefined && opts.expiresAt !== null) {
+        if (!_finiteMs(opts.expiresAt)) errors.push("expiresAt:invalid");
+        else expiresAt = opts.expiresAt;
+      }
+
+      if (errors.length) return { ok: false, errors };
+
+      // Point-in-time verification requires BOTH a known observation
+      // time and a known receipt time, both within the evaluation
+      // clock. Unknown observedAt (provider did not report one) or
+      // unknown receipt preserves the uncertainty explicitly.
+      const pointInTimeVerified = observedAt !== null && receiptKnown;
+
+      return {
+        ok: true,
+        envelope: Object.freeze({
+          observedAt,
+          receivedAt, // null when the receipt time is unknown
+          evaluatedAt,
+          expiresAt,
+          evaluationMode: EVALUATION_MODE.HISTORICAL,
+          receiptKnown,
+          pointInTimeVerified,
+          temporalContract: VERSION,
+        }),
+      };
+    }
+
     const now =
       options && Number.isFinite(options.now) ? options.now : Date.now();
     const evaluatedAt =
       options && Number.isFinite(options.evaluatedAt)
         ? options.evaluatedAt
         : now;
-    const errors = [];
 
     let observedAt = null;
     if (opts.observedAt !== undefined && opts.observedAt !== null) {
@@ -13433,8 +13656,6 @@ if (typeof console !== "undefined") {
       const v = validateObservationTime(opts.receivedAt, { now: evaluatedAt });
       if (v.ok) receivedAt = v.time;
       else errors.push("receivedAt:" + v.reason);
-    } else {
-      receivedAt = Math.min(now, evaluatedAt);
     }
 
     let expiresAt = null;
@@ -13452,6 +13673,8 @@ if (typeof console !== "undefined") {
         receivedAt,
         evaluatedAt,
         expiresAt,
+        evaluationMode: EVALUATION_MODE.LIVE,
+        receiptKnown: true,
         temporalContract: VERSION,
       }),
     };
@@ -13462,12 +13685,51 @@ if (typeof console !== "undefined") {
   // receivedAt only. This is the only sanctioned way to record that
   // cached data was served again; it never refreshes evidence time
   // (invariant 6).
+  //
+  // mode "live" (default): a missing evaluatedAt on a legacy envelope
+  //   becomes `now` — the receipt's own evaluation instant — never the
+  //   WP-01E-forbidden `Math.min(now, receivedAt)` fabrication.
+  // mode "historical": the envelope MUST already carry evaluatedAt
+  //   (fail closed otherwise) and the new receipt must be <= that
+  //   evaluation clock; a receipt after the replay point is rejected.
   function stampReceipt(envelope, receivedAt, options) {
     if (!envelope || typeof envelope !== "object") {
       return { ok: false, errors: ["envelope:missing"] };
     }
+    const mode = _modeOf(options);
     const now =
       options && Number.isFinite(options.now) ? options.now : Date.now();
+
+    if (mode === EVALUATION_MODE.HISTORICAL) {
+      const evaluatedAt = _historicalClock(
+        options && Number.isFinite(options.evaluatedAt)
+          ? options
+          : { evaluatedAt: envelope.evaluatedAt },
+      );
+      if (evaluatedAt === null) {
+        return { ok: false, errors: ["evaluatedAt:required"] };
+      }
+      const v = validateObservationTime(
+        receivedAt === undefined ? now : receivedAt,
+        { evaluatedAt, mode: EVALUATION_MODE.HISTORICAL },
+      );
+      if (!v.ok) return { ok: false, errors: ["receivedAt:" + v.reason] };
+      return {
+        ok: true,
+        envelope: Object.freeze({
+          observedAt: envelope.observedAt ?? null,
+          receivedAt: v.time,
+          evaluatedAt, // preserved exactly — never fabricated
+          expiresAt: envelope.expiresAt ?? null,
+          evaluationMode: EVALUATION_MODE.HISTORICAL,
+          receiptKnown: true,
+          pointInTimeVerified: (envelope.observedAt ?? null) !== null,
+          temporalContract: envelope.temporalContract || VERSION,
+          receiptCount: (envelope.receiptCount || 0) + 1,
+        }),
+      };
+    }
+
     const v = validateObservationTime(
       receivedAt === undefined ? now : receivedAt,
       { now },
@@ -13478,9 +13740,10 @@ if (typeof console !== "undefined") {
       envelope: Object.freeze({
         observedAt: envelope.observedAt ?? null,
         receivedAt: v.time,
-        evaluatedAt:
-          envelope.evaluatedAt ?? Math.min(now, v.time),
+        evaluatedAt: envelope.evaluatedAt ?? now,
         expiresAt: envelope.expiresAt ?? null,
+        evaluationMode: envelope.evaluationMode || EVALUATION_MODE.LIVE,
+        receiptKnown: true,
         temporalContract: envelope.temporalContract || VERSION,
         receiptCount: (envelope.receiptCount || 0) + 1,
       }),
@@ -13490,10 +13753,13 @@ if (typeof console !== "undefined") {
   // Pure freshness: decay over windowMs, evaluated AT evaluatedAt.
   // - unknown observedAt → null (unknown stays unknown, never 0 and
   //   never 1)
-  // - future-dated beyond skew tolerance → 0 (impossible observation
-  //   earns no freshness credit)
-  // - future within tolerance → 1 (clock drift, treated as current)
-  function computeFreshnessAt(observedAt, windowMs, evaluatedAt) {
+  // - live mode (default): future-dated beyond skew tolerance → 0;
+  //   within tolerance → 1 (clock drift, treated as current)
+  // - historical mode: ANY future-dated instant past the evaluation
+  //   clock earns no freshness credit — even one millisecond. The
+  //   skew tolerance is a live-clock policy and does not exist in
+  //   replay.
+  function computeFreshnessAt(observedAt, windowMs, evaluatedAt, options) {
     if (!_finiteMs(observedAt)) return null;
     if (
       !Number.isFinite(windowMs) ||
@@ -13505,6 +13771,9 @@ if (typeof console !== "undefined") {
     const ageMs = evaluatedAt - observedAt;
     if (ageMs >= 0) {
       return Math.min(1, Math.max(0, 1 - ageMs / windowMs));
+    }
+    if (_modeOf(options) === EVALUATION_MODE.HISTORICAL) {
+      return 0; // strict: no tolerance in replay
     }
     return -ageMs <= CLOCK_SKEW_TOLERANCE_MS ? 1 : 0;
   }
@@ -13520,6 +13789,7 @@ if (typeof console !== "undefined") {
   W.temporalIntegrity = Object.freeze({
     VERSION,
     CLOCK_SKEW_TOLERANCE_MS,
+    EVALUATION_MODE,
     validateObservationTime,
     createTemporalEnvelope,
     stampReceipt,
@@ -13540,6 +13810,8 @@ if (typeof console !== "undefined") {
 //        Evidence Admission Contract — canonical observations
 // ===============================================================
 // WP-01D (engineering programme, 2026-12-15).
+// WP-01E (2026-12-16): one canonical identity boundary; identity
+//   resolution fails closed; provenance is never presumed.
 //
 // PURPOSE
 //   One admission path for every metric observation that enters an
@@ -13578,6 +13850,59 @@ if (typeof console !== "undefined") {
 //   consumed as verified security or market evidence. Upstream repair
 //   (stop zero-filling at the Worker) is tracked for WP-02.
 //
+// WP-01E IDENTITY BOUNDARY (replaces the WP-01D dual path):
+//   The previous contract canonicalized `input.assetId` (string) via
+//   parseAssetIdentity but took `input.assetIdentity.assetId` (object)
+//   VERBATIM — an unparseable, conflicting or even garbage identity
+//   string inside an object sailed into the observation unchecked.
+//   Worse, identity-resolution errors were pushed onto the error list
+//   but the admission STILL RETURNED ok:true — a fail-open boundary.
+//   WP-01E replaces this with ONE canonical resolution path:
+//     - identity strings AND identity objects are re-parsed through
+//       the asset-identity authority (parseAssetIdentity /
+//       createAssetIdentity);
+//     - a flat chainId+contractAddress is canonicalized and must AGREE
+//       with any identity supplied alongside it — contradictions are
+//       rejected;
+//     - object-vs-string conflicts are rejected;
+//     - malformed canonical identifiers are rejected (ok:false);
+//     - token and pool identities are validated separately and a
+//       cross-chain token/pool pair is rejected;
+//     - records with NO usable identity information keep the WP-01C
+//       quarantine behaviour (unresolved marker, assetId null — the
+//       legacy path; nothing is inferred, never Ethereum-defaulted);
+//     - an unresolved identity is never verified asset-specific
+//       evidence (assetId stays null; consumers must treat it as
+//       asset-independent only when their metric contract permits).
+//   Market-wide observations MAY omit identity entirely — their
+//   admission carries the explicit unresolved marker instead of a
+//   guessed asset.
+//
+// WP-01E PROVENANCE:
+//   An OMITTED valueProvenance is recorded as "unspecified". The
+//   previous default promoted unattributed values to
+//   "provider-reported" — a provenance claim nobody made. Only an
+//   explicit "provider-reported" qualifies a zero as observed; a zero
+//   with unspecified provenance is unverified (containment above).
+//
+// WP-01E STABLE OBSERVATION IDENTITY:
+//   observationId digests ONLY the observation's content identity
+//   (asset, pool, metric, value, unit, source, observedAt).
+//   receivedAt and quality were removed from the digest: re-receiving
+//   the same cached observation (re-stamped receipt) or re-evaluating
+//   it after freshness expiry must yield the SAME id, or dedup and
+//   historical replay would see a different fact every time.
+//
+// WP-01E EVALUATION MODES:
+//   options.mode "live" (default) or "historical" (strict
+//   point-in-time; see temporal.js). Historical admission REQUIRES an
+//   explicit evaluatedAt and fails closed without one; a missing
+//   receipt stays null (receiptKnown:false) and the observation is
+//   NOT point-in-time verified. Temporal-integrity and
+//   asset-identity modules are REQUIRED dependencies: when either is
+//   missing, admission fails closed instead of admitting unvalidated
+//   records.
+//
 // NON-GOALS
 //   - No scoring weights, no confidence arithmetic (types.js
 //     computeConfidence remains the single confidence authority).
@@ -13586,7 +13911,7 @@ if (typeof console !== "undefined") {
 //
 // IDENTITY
 //   observationId is a deterministic digest of the canonical
-//   observation fields (FNV-1a over the identity string), so the
+//   observation content (FNV-1a over the identity string), so the
 //   same admitted fact always yields the same id — required for
 //   deduplication and historical replay. It is a bookkeeping
 //   identity, not a security primitive.
@@ -13664,7 +13989,169 @@ if (typeof console !== "undefined") {
     }
   }
 
-  // Admit one observation. options: { now, evaluatedAt }.
+  // ── WP-01E: ONE canonical identity resolution path ──────────
+  // Accepts identity as a canonical string (input.assetId), an
+  // identity object (input.assetIdentity: { assetId } or
+  // { chainId, address }), and/or flat metadata (input.chainId +
+  // input.contractAddress). Everything is re-parsed through the
+  // asset-identity authority; every source must AGREE. Returns
+  // { ok, assetId, poolId, unresolved, errors }.
+  //   ok:true  → usable identity resolved (assetId set) OR no identity
+  //              information at all (unresolved quarantine marker;
+  //              legacy records stay quarantined, never guessed).
+  //   ok:false → identity information was supplied but is malformed,
+  //              self-contradictory, or cross-chain inconsistent. The
+  //              caller MUST fail the admission — no fail-open.
+  function resolveAdmissionIdentity(input) {
+    const A = W.assetIdentity;
+    if (
+      !A ||
+      typeof A.parseAssetIdentity !== "function" ||
+      typeof A.createAssetIdentity !== "function" ||
+      typeof A.createUnresolvedIdentity !== "function"
+    ) {
+      // Fail closed: without the identity authority nothing can be
+      // validated and no quarantine marker can be built.
+      return { ok: false, assetId: null, poolId: null, unresolved: null, errors: ["assetIdentity:module-missing"] };
+    }
+    const errors = [];
+
+    // ── Pool identity (validated separately from the token) ──
+    let poolId = null;
+    let poolChain = null;
+    if (input.pool && typeof input.pool === "object") {
+      const pool = A.createPoolIdentity(input.pool);
+      if (pool) {
+        poolId = pool.poolId;
+        poolChain = pool.chainId;
+      } else {
+        errors.push("pool:malformed");
+      }
+    }
+    if (typeof input.poolId === "string" && input.poolId.trim()) {
+      const parsedPool = A.parseAssetIdentity(input.poolId);
+      if (parsedPool && parsedPool.kind === "pool") {
+        if (poolId && poolId !== parsedPool.poolId) {
+          errors.push("pool:conflicting");
+        } else {
+          poolId = parsedPool.poolId;
+          poolChain = parsedPool.chainId;
+        }
+      } else {
+        errors.push("poolId:malformed");
+      }
+    }
+
+    // ── Token identity from every supplied source ─────────
+    const candidates = [];
+
+    if (typeof input.assetId === "string" && input.assetId.trim()) {
+      const parsed = A.parseAssetIdentity(input.assetId);
+      if (parsed && parsed.kind !== "pool") {
+        candidates.push({ assetId: parsed.assetId, kind: parsed.kind, chainId: parsed.chainId, via: "assetId:string" });
+      } else {
+        errors.push("assetId:malformed");
+      }
+    }
+
+    const obj =
+      input.assetIdentity && typeof input.assetIdentity === "object"
+        ? input.assetIdentity
+        : null;
+    if (obj) {
+      let objAssetId = null;
+      if (typeof obj.assetId === "string" && obj.assetId.trim()) {
+        // WP-01E: the object path is NO LONGER a bypass. The string
+        // inside the object goes through the SAME canonical parse.
+        const parsed = A.parseAssetIdentity(obj.assetId);
+        if (parsed && parsed.kind !== "pool") objAssetId = parsed;
+        else errors.push("assetIdentity:malformed");
+      }
+      const objMetaAddress = obj.address || obj.contractAddress || null;
+      let objFromMeta = null;
+      if (obj.chainId && objMetaAddress) {
+        const built = A.createAssetIdentity({
+          chainId: obj.chainId,
+          address: objMetaAddress,
+          symbol: typeof obj.symbol === "string" ? obj.symbol : null,
+        });
+        if (built) objFromMeta = built;
+        else errors.push("assetIdentity:malformed");
+      }
+      if (objAssetId && objFromMeta && objAssetId.assetId !== objFromMeta.assetId) {
+        // The object contradicts ITSELF (its assetId string does not
+        // match its own chain/address metadata).
+        errors.push("assetIdentity:conflicting");
+      } else if (objAssetId) {
+        candidates.push({ assetId: objAssetId.assetId, kind: objAssetId.kind, chainId: objAssetId.chainId, via: "assetIdentity:object" });
+      } else if (objFromMeta) {
+        candidates.push({ assetId: objFromMeta.assetId, kind: objFromMeta.kind, chainId: objFromMeta.chainId, via: "assetIdentity:metadata" });
+      }
+    }
+
+    // ── Flat chain/contract metadata must agree with identity ──
+    const flatChain = typeof input.chainId === "string" && input.chainId.trim() ? input.chainId : null;
+    const flatAddress =
+      typeof input.contractAddress === "string" && input.contractAddress.trim()
+        ? input.contractAddress
+        : typeof input.address === "string" && input.address.trim()
+          ? input.address
+          : null;
+    if (flatChain && flatAddress) {
+      const built = A.createAssetIdentity({
+        chainId: flatChain,
+        address: flatAddress,
+        symbol: typeof input.symbol === "string" ? input.symbol : null,
+      });
+      if (built) {
+        if (candidates.length && candidates[0].assetId !== built.assetId) {
+          // Contradictory chain/contract metadata alongside a
+          // resolved identity — never reconciled by guessing.
+          errors.push("assetId:contradictory-metadata");
+        } else {
+          candidates.push({ assetId: built.assetId, kind: built.kind, chainId: built.chainId, via: "flat:metadata" });
+        }
+      } else {
+        errors.push("assetId:malformed");
+      }
+    }
+
+    // ── Cross-source agreement ────────────────────────────
+    let assetId = null;
+    if (candidates.length) {
+      const first = candidates[0];
+      const agreeing = candidates.every((c) => c.assetId === first.assetId);
+      if (!agreeing) {
+        errors.push("assetId:conflicting");
+      } else {
+        assetId = first.assetId;
+        // Cross-chain token/pool consistency: a pool identity belongs
+        // to exactly one chain; a token observation on a different
+        // chain can never be verified against it.
+        if (poolId && poolChain && first.chainId && poolChain !== first.chainId) {
+          errors.push("pool:cross-chain");
+        }
+      }
+    }
+
+    if (errors.length) {
+      return { ok: false, assetId: null, poolId: null, unresolved: null, errors };
+    }
+
+    if (!assetId) {
+      // No usable identity information anywhere → quarantine marker;
+      // nothing is inferred, no chain is defaulted (WP-01C).
+      const unresolved = A.createUnresolvedIdentity(
+        input.unresolvedReason || "missing chain and contract",
+        input.symbol,
+      );
+      return { ok: true, assetId: null, poolId, unresolved, errors: [] };
+    }
+
+    return { ok: true, assetId, poolId, unresolved: null, errors: [] };
+  }
+
+  // Admit one observation. options: { now, evaluatedAt, mode }.
   // Never throws; returns a frozen admission result:
   //   { ok:true, observation } or { ok:false, errors:[...] }.
   function admitObservation(input, options) {
@@ -13676,6 +14163,26 @@ if (typeof console !== "undefined") {
     const evaluatedAt = Number.isFinite(opts.evaluatedAt)
       ? opts.evaluatedAt
       : now;
+    const T = W.temporalIntegrity;
+    if (!T || typeof T.createTemporalEnvelope !== "function") {
+      // WP-01E fail-closed: without the temporal authority no
+      // timestamp could be validated — admission must not proceed on
+      // an unvalidated temporal envelope.
+      return { ok: false, errors: ["temporal:module-missing"] };
+    }
+    const mode =
+      opts.mode === T.EVALUATION_MODE.HISTORICAL
+        ? T.EVALUATION_MODE.HISTORICAL
+        : T.EVALUATION_MODE.LIVE;
+    if (
+      mode === T.EVALUATION_MODE.HISTORICAL &&
+      !Number.isFinite(opts.evaluatedAt)
+    ) {
+      // Historical admission REQUIRES an explicit evaluation clock:
+      // defaulting to the wall clock would silently turn replay into
+      // a live evaluation.
+      return { ok: false, errors: ["evaluatedAt:required"] };
+    }
     const errors = [];
 
     if (typeof input.metric !== "string" || !input.metric.trim()) {
@@ -13692,35 +14199,17 @@ if (typeof console !== "undefined") {
     }
     if (errors.length) return { ok: false, errors };
 
-    // ── Canonical identity (token) and optional pool identity ──
-    let assetId = null;
-    let unresolved = null;
-    if (input.assetIdentity && typeof input.assetIdentity === "object") {
-      assetId = input.assetIdentity.assetId || null;
-    } else if (input.assetId && typeof input.assetId === "string") {
-      const parsed = W.assetIdentity
-        ? W.assetIdentity.parseAssetIdentity(input.assetId)
-        : null;
-      if (parsed) assetId = parsed.assetId;
-      else errors.push("assetId:malformed");
-    } else {
-      // No usable identity → quarantine, never guess chain/contract.
-      unresolved = W.assetIdentity
-        ? W.assetIdentity.createUnresolvedIdentity(
-            input.unresolvedReason || "missing chain and contract",
-            input.symbol,
-          )
-        : null;
+    // ── Canonical identity — ONE path, fail-closed (WP-01E) ──
+    const identity = resolveAdmissionIdentity(input);
+    if (!identity.ok) {
+      // Malformed, conflicting or cross-chain identity data is a
+      // hard rejection. The observation is never admitted with a
+      // silently-dropped identity (the WP-01D fail-open).
+      return { ok: false, errors: identity.errors };
     }
-
-    let poolId = null;
-    if (input.pool) {
-      const pool = W.assetIdentity
-        ? W.assetIdentity.createPoolIdentity(input.pool)
-        : null;
-      if (pool) poolId = pool.poolId;
-      else errors.push("pool:malformed");
-    }
+    const assetId = identity.assetId;
+    const poolId = identity.poolId;
+    const unresolved = identity.unresolved;
 
     // ── Strict numeric admission by declared domain ─────────────
     const validator =
@@ -13743,35 +14232,42 @@ if (typeof console !== "undefined") {
       quality = QUALITY.INVALID;
     } else if (
       parsedValue === 0 &&
-      input.valueProvenance === "worker-normalized"
+      input.valueProvenance !== "provider-reported"
     ) {
-      // WP-01C ambiguous-upstream-zero containment (C.4): a zero that
-      // an upstream normalizer may have substituted for a missing
-      // provider value is not an established observation. The value is
-      // preserved but marked unverified — it must never be consumed as
-      // verified security or market evidence. Genuine zeros reported
-      // directly by a provider (valueProvenance "provider-reported" or
-      // unset) keep quality "observed".
+      // WP-01C ambiguous-upstream-zero containment (C.4), WP-01E
+      // tightened: a zero is only an established observation when its
+      // provenance EXPLICITLY says "provider-reported". A zero whose
+      // provenance is "worker-normalized" (an upstream normalizer may
+      // have substituted zero for a missing provider value) or
+      // "unspecified" (WP-01E: nobody made a provenance claim) is not
+      // an established observation. The value is preserved but marked
+      // unverified — it must never be consumed as verified security or
+      // market evidence. Genuine zeros reported directly by a provider
+      // keep quality "observed".
       quality = QUALITY.UNVERIFIED;
     } else {
       quality = QUALITY.OBSERVED;
     }
 
     // ── Temporal envelope (observedAt never fabricated) ─────────
-    const T = W.temporalIntegrity;
+    // WP-01E: the evaluation mode flows through. Historical mode
+    // enforces strict point-in-time validation (observedAt/receivedAt
+    // <= evaluatedAt, no tolerance, no clamping) and preserves receipt
+    // uncertainty (receivedAt null when unknown) instead of
+    // fabricating `Math.min(now, evaluatedAt)`.
     let envelope = null;
-    if (T) {
-      const built = T.createTemporalEnvelope(
-        {
-          observedAt: input.observedAt,
-          receivedAt: input.receivedAt,
-          expiresAt: input.expiresAt,
-        },
-        { now, evaluatedAt },
-      );
-      if (built.ok) envelope = built.envelope;
-      else return { ok: false, errors: built.errors };
-    }
+    const built = T.createTemporalEnvelope(
+      {
+        observedAt: input.observedAt,
+        receivedAt: input.receivedAt,
+        expiresAt: input.expiresAt,
+      },
+      mode === T.EVALUATION_MODE.HISTORICAL
+        ? { evaluatedAt, mode: T.EVALUATION_MODE.HISTORICAL }
+        : { now, evaluatedAt },
+    );
+    if (built.ok) envelope = built.envelope;
+    else return { ok: false, errors: built.errors };
 
     // Freshness-policy expiration turns an observed value stale.
     if (
@@ -13786,6 +14282,12 @@ if (typeof console !== "undefined") {
       quality = QUALITY.CONFLICTING;
     }
 
+    // WP-01E: stable content identity. The digest covers ONLY the
+    // observation's content (asset, pool, metric, value, unit, source,
+    // observedAt) — NOT receivedAt and NOT quality. Re-receiving the
+    // same cached observation (re-stamped receipt) or re-evaluating it
+    // after expiry must produce the SAME observationId, otherwise dedup
+    // and historical replay would treat one fact as many.
     const observation = {
       observationId:
         "obs-" +
@@ -13798,8 +14300,6 @@ if (typeof console !== "undefined") {
             input.unit ?? null,
             input.source,
             envelope ? envelope.observedAt : null,
-            envelope ? envelope.receivedAt : null,
-            quality,
           ]),
         ),
       assetId,
@@ -13818,13 +14318,25 @@ if (typeof console !== "undefined") {
       expiresAt: envelope ? envelope.expiresAt : null,
       quality,
       methodologyVersion: input.methodologyVersion,
+      // WP-01E: an omitted provenance is recorded as "unspecified".
+      // The previous default promoted unattributed values to
+      // "provider-reported" — a claim nobody made.
       valueProvenance:
         typeof input.valueProvenance === "string"
           ? input.valueProvenance
-          : "provider-reported",
+          : "unspecified",
       admissionContract: VERSION,
     };
     if (unresolved) observation.unresolvedIdentity = unresolved;
+    // WP-01E: point-in-time verification surface. In historical mode
+    // the observation states whether its observation time AND receipt
+    // time are both known and within the evaluation clock. Records
+    // without that provenance must never be represented as verified
+    // point-in-time evidence.
+    if (envelope && envelope.evaluationMode === "historical") {
+      observation.receiptKnown = envelope.receiptKnown === true;
+      observation.pointInTimeVerified = envelope.pointInTimeVerified === true;
+    }
 
     return { ok: true, observation: Object.freeze(observation) };
   }
@@ -13857,6 +14369,7 @@ if (typeof console !== "undefined") {
     VERSION,
     QUALITY,
     admitObservation,
+    resolveAdmissionIdentity,
     quarantineLegacyRecord,
   });
 
@@ -13866,7 +14379,7 @@ if (typeof console !== "undefined") {
 })();
 
 if (typeof console !== "undefined") {
-  console.log("[EvidenceAdmission] Module loaded — six quality states, no fabrication.");
+  console.log("[EvidenceAdmission] Module loaded — one canonical identity path, fail-closed, no fabricated provenance.");
 };
 // ---- js/intelligence/decision-engine.js ----
 // ===============================================================
@@ -14348,17 +14861,25 @@ W.decisionEngine = (() => {
       interpretationConfidence: meta.interpretationConfidence,
     });
 
+    // WP-01E fail-closed repair: the previous fallback coerced missing
+    // dataCompleteness / interpretationConfidence to 0 here. Zeros are
+    // NOT unknowns — the canonical confidence function multiplied them
+    // into a small non-null value and the <0.05 floor lifted it to
+    // 0.05, manufacturing an ELIGIBLE decision (non-null confidence,
+    // finite impact/score) from evidence whose factors were unknown.
+    // Unknown factors are now passed through verbatim: createEvidence
+    // validates factors as finite numbers, so an unknown-factor signal
+    // yields NO evidence from this degraded path and is excluded from
+    // decisions — the same outcome the primary builder produces
+    // honestly (confidence null → INSUFFICIENT_EVIDENCE). No fabricated
+    // numbers, no manufactured eligibility.
     return W.intelligence.create.evidence({
       signalId: signal.id,
       sourceReliability,
       dataFreshness,
       corroborationCount: meta.corroborationCount || 1,
-      dataCompleteness: Number.isFinite(meta.dataCompleteness)
-        ? meta.dataCompleteness
-        : 0,
-      interpretationConfidence: Number.isFinite(meta.interpretationConfidence)
-        ? meta.interpretationConfidence
-        : 0,
+      dataCompleteness: meta.dataCompleteness,
+      interpretationConfidence: meta.interpretationConfidence,
       confidence,
       incomplete: confidence === null,
       reasoning: Array.isArray(signal.rawData?.reasoning)
@@ -14819,6 +15340,52 @@ W.events = (() => {
     return "small";
   }
 
+  // ── WP-01E rejection trace ───────────────────────────────
+  // Rejected observations are never silently dropped. A bounded,
+  // in-memory trace records WHAT was rejected and WHY so the
+  // downstream surfaces (dedup, confidence, dashboard presentation,
+  // decision eligibility) can be audited against the exclusion.
+  // Rejected events cannot contribute to actionable intelligence —
+  // they never enter the signal stream — but their exclusion is
+  // observable and countable.
+  const REJECTION_TRACE_CAP = 100;
+  const _rejectionTrace = [];
+  const _rejectionCounters = {
+    total: 0,
+    malformedTimestamp: 0,
+    futureTimestamp: 0,
+    expiredTimestamp: 0,
+  };
+  function _recordRejection(reason, type, symbol, rawTimestamp, now) {
+    _rejectionCounters.total++;
+    if (reason === "malformed") _rejectionCounters.malformedTimestamp++;
+    else if (reason === "future") _rejectionCounters.futureTimestamp++;
+    else if (reason === "expired") _rejectionCounters.expiredTimestamp++;
+    if (_rejectionTrace.length >= REJECTION_TRACE_CAP) {
+      _rejectionTrace.shift();
+    }
+    _rejectionTrace.push(
+      Object.freeze({
+        reason, // "malformed" | "future" | "expired"
+        type: String(type || ""),
+        symbol: String(symbol || ""),
+        // The timestamp exactly as the provider reported it — kept
+        // verbatim for audit, never parsed into a plausible value.
+        reportedTimestamp:
+          rawTimestamp === undefined || rawTimestamp === null
+            ? null
+            : String(rawTimestamp),
+        rejectedAt: Number.isFinite(now) ? now : Date.now(),
+      }),
+    );
+  }
+  function rejectionTrace() {
+    return _rejectionTrace.slice();
+  }
+  function rejectionCounters() {
+    return Object.assign({}, _rejectionCounters);
+  }
+
   function _thresholdForTier(tier) {
     if (tier === "major") return THRESHOLD_MAJOR;
     if (tier === "mid") return THRESHOLD_MID;
@@ -14844,12 +15411,77 @@ W.events = (() => {
   }
 
   // ── Helpers ──────────────────────────────────────────────
-  function _isValidTimestamp(ts) {
+  // WP-01E (2026-12-16): the classification below distinguishes the
+  // four timestamp states the admission boundary requires. The
+  // previous normalizer collapsed (2), (3) and (4) into state (1) —
+  // an explicitly invalid timestamp became timestamp=null ("unknown
+  // observation time") and the signal was still constructed. That
+  // converted malformed and impossible provider data into a plausible
+  // unknown and let it flow into evidence, dedup, confidence and
+  // decisions.
+  //
+  //   (1) MISSING    — provider reported no time. Unknown observation
+  //                    time is preserved (timestamp=null); the signal
+  //                    is constructed and its evidence is incomplete.
+  //   (2) MALFORMED  — a timestamp was reported but cannot be parsed.
+  //                    REJECTED: never converted to null/missing.
+  //   (3) FUTURE     — parsed but beyond the documented clock-skew
+  //                    tolerance ahead of the evaluation clock.
+  //                    REJECTED: an impossible observation.
+  //   (4) EXPIRED    — parsed but older than MAX_SIGNAL_AGE_MS.
+  //                    EXCLUDED from active intelligence (the record
+  //                    is preserved in the rejection trace, not
+  //                    destroyed); it can never become active evidence.
+  //   (5) VALID      — original observation time preserved exactly.
+  //
+  // Every rejection is recorded in a bounded trace (W.events.rejectionTrace)
+  // so downstream surfaces — dedup, confidence, dashboard, decision
+  // eligibility — can be audited against what was dropped and why.
+  function _isValidTimestamp(ts, now) {
     if (!Number.isFinite(ts)) return false;
     if (ts <= 0) return false;
-    if (ts > Date.now() + 60000) return false;
-    if (Date.now() - ts > MAX_SIGNAL_AGE_MS) return false;
+    const clock = Number.isFinite(now) ? now : Date.now();
+    const skew =
+      (W.temporalIntegrity && W.temporalIntegrity.CLOCK_SKEW_TOLERANCE_MS) ||
+      5 * 60 * 1000;
+    if (ts > clock + skew) return false;
+    if (clock - ts > MAX_SIGNAL_AGE_MS) return false;
     return true;
+  }
+
+  function _parseReportedTimestamp(rawTimestamp) {
+    // Numbers and Date objects parse via new Date(). Numeric-only
+    // strings ("1699999940000") are a real provider-reported epoch —
+    // new Date() cannot parse them, but discarding the reported time
+    // would fabricate an "unknown". ISO strings fall through to the
+    // standard parser; anything else yields NaN → malformed.
+    if (
+      typeof rawTimestamp === "string" &&
+      /^-?\d{10,16}$/.test(rawTimestamp.trim())
+    ) {
+      return Number(rawTimestamp.trim());
+    }
+    return new Date(rawTimestamp).getTime();
+  }
+
+  function _classifyTimestamp(rawTimestamp, now) {
+    // Returns { state: "missing" | "malformed" | "future" | "expired" | "valid", time }
+    if (rawTimestamp === undefined || rawTimestamp === null || rawTimestamp === "") {
+      return { state: "missing", time: null };
+    }
+    const parsed = _parseReportedTimestamp(rawTimestamp);
+    if (!Number.isFinite(parsed)) {
+      return { state: "malformed", time: null };
+    }
+    const clock = Number.isFinite(now) ? now : Date.now();
+    const skew =
+      (W.temporalIntegrity && W.temporalIntegrity.CLOCK_SKEW_TOLERANCE_MS) ||
+      5 * 60 * 1000;
+    if (parsed > clock + skew) return { state: "future", time: parsed };
+    if (clock - parsed > MAX_SIGNAL_AGE_MS) {
+      return { state: "expired", time: parsed };
+    }
+    return { state: "valid", time: parsed };
   }
 
   // ── Normalize a raw payload into a canonical Signal ──────
@@ -14859,8 +15491,17 @@ W.events = (() => {
   // If a collector cannot honestly populate dataCompleteness or
   // interpretationConfidence, it must pass `null`. Silent
   // defaulting is forbidden by §2.7 / §2.9.
-  function normalize(raw, type) {
+  //
+  // WP-01E: `options.now` injects the evaluation clock (live callers
+  // omit it). Timestamp classification is strict — see
+  // _classifyTimestamp: malformed / future / expired timestamps are
+  // REJECTED (with a trace record), never laundered into the
+  // unknown-time state. Only a genuinely absent provider timestamp
+  // yields timestamp=null.
+  function normalize(raw, type, options) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+
+    const now = options && Number.isFinite(options.now) ? options.now : Date.now();
 
     const symbol = String(
       raw.symbol || raw.id || raw.coin_id || "",
@@ -14884,14 +15525,20 @@ W.events = (() => {
     // reported one. A missing provider timestamp is an unknown — it is
     // never replaced by the receipt time (Date.now()). Receipt time is
     // recorded separately in signal.receivedAt.
-    const rawTimestamp = raw.timestamp
-      ? new Date(raw.timestamp).getTime()
-      : null;
-    const timestamp =
-      rawTimestamp !== null && _isValidTimestamp(rawTimestamp)
-        ? rawTimestamp
-        : null;
-    const receivedAt = Date.now();
+    // WP-01E: an explicitly REPORTED timestamp that is malformed,
+    // impossible (beyond future tolerance) or expired is REJECTED —
+    // invalid timestamps are never converted into missing ones.
+    const _ts = _classifyTimestamp(raw.timestamp, now);
+    if (
+      _ts.state === "malformed" ||
+      _ts.state === "future" ||
+      _ts.state === "expired"
+    ) {
+      _recordRejection(_ts.state, type, symbol, raw.timestamp, now);
+      return null;
+    }
+    const timestamp = _ts.state === "valid" ? _ts.time : null;
+    const receivedAt = now;
 
     const metadata = {
       corroborationCount:
@@ -15616,6 +16263,11 @@ W.events = (() => {
   return Object.freeze({
     normalize,
     collectEvents,
+    // WP-01E: audit surface for rejected observations (malformed /
+    // future / expired timestamps). Rejections never enter the signal
+    // stream; the trace makes their exclusion observable.
+    rejectionTrace,
+    rejectionCounters,
     _internal: Object.freeze({
       collectPriceEvents,
       collectSmartMoneyEvents,
@@ -16384,6 +17036,14 @@ console.log("[UnifiedVerdict] Versioned composition layer loaded.");
 //   persisted into a time series (the store enforces this). Receipt
 //   time is recorded separately in receivedAt and never substitutes
 //   for an unknown observation time.
+//
+//   WP-01E (2026-12-16): the previous fallback stamped Date.now() as
+//   the sample time when the caller supplied neither an assessment
+//   observation time nor options.now — receipt time masquerading as
+//   observation time. The fallback is removed: with no honest sample
+//   candidate, observedAt stays null (unknown stays unknown).
+//   options.mode flows through to the admission contract ("historical"
+//   = strict point-in-time envelope).
 // ===============================================================
 
 window.W = window.W || {};
@@ -16524,18 +17184,19 @@ W.marketStructure = (() => {
     };
     // Sample-time precedence: an explicit provider observation time on
     // the assessment wins; otherwise the caller-supplied sample time
-    // (shield fetch / cache-entry time); otherwise the live-scan
-    // receipt time (the provider state was sampled at this invocation
-    // — an honest "sampled at" semantics, still skew-validated). All
-    // three candidates pass the same clock-skew gate; an invalid or
-    // impossible time leaves observedAt null so the observation cannot
-    // enter a time series.
+    // (shield fetch / cache-entry time). WP-01E: there is NO wall-clock
+    // fallback — when neither candidate exists the sample time is
+    // UNKNOWN and observedAt stays null (receipt time is never
+    // substituted for an unknown observation time). All candidates
+    // pass the same clock-skew gate; an invalid or impossible time
+    // leaves observedAt null so the observation cannot enter a time
+    // series.
     const sampleCandidate = Number.isFinite(assessment.observedAt)
       ? assessment.observedAt
       : Number.isFinite(opts.now)
         ? opts.now
-        : evalNow;
-    const _v = _validateTime(sampleCandidate);
+        : null;
+    const _v = sampleCandidate === null ? { ok: false } : _validateTime(sampleCandidate);
     if (_v.ok) observedAt = _v.time;
     const receivedAt = evalNow;
 
@@ -16555,7 +17216,12 @@ W.marketStructure = (() => {
       (opts.valueProvenance) ||
       (pair && pair.liquidity && pair.liquidity.provenance) ||
       "provider-reported";
-    const admissionOpts = { now: receivedAt, evaluatedAt: receivedAt };
+    // WP-01E: the evaluation mode flows into admission ("historical"
+    // = strict point-in-time envelope; live = documented tolerance).
+    const admissionOpts =
+      opts.mode === "historical"
+        ? { evaluatedAt: receivedAt, mode: "historical" }
+        : { now: receivedAt, evaluatedAt: receivedAt };
     const sourceName = holders?.source || "unavailable";
     const metrics = {
       concentrationTop10Pct: admitMetric(
