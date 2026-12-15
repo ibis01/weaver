@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-11-25T11:00:00Z'
+verifiedAt: "2026-12-15T13:59:11Z"
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -43,6 +43,24 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+  ciRunnerRemediation:
+    claimClass: partial
+    failedRun: 49556558387
+    cause: "Ubuntu 26.04 Microsoft APT repository returned HTTP 403"
+    runner: ubuntu-24.04
+    remoteValidation: pending
+    productionDeployment: not-performed
+  cloudflarePreviewRemediation:
+    claimClass: verified
+    previewKV: provisioned
+    previewD1: provisioned
+    previewSchema: verified
+    productionBindings: unchanged
+    staticAssetExclusions: updated
+    localDryRun: passed
+    remotePreviewCI: pending
+    productionDeployment: not-performed
+    note: "Preview isolation configured. Reliability and trial gates remain unchanged."
   lastSuccessfulProductionProbe:
     at: '2026-11-25T08:00:37Z'
     source: manual deploy-watch verification round (health 200 ok:true, methodologyVersion=discovery-v3)
@@ -59,6 +77,20 @@ evidence:
     at: '2026-11-24T21:27:11Z'
     source: test-and-build npm audit --audit-level=high gate green at ad3d223 (root + cf-worker)
     runtimeResult: 0 known high/critical runtime advisories
+  workerDependencyRemediation:
+    claimClass: verified
+    pullRequest: 75
+    dependency: ws
+    previousVersion: '8.21.0'
+    patchedVersion: '8.23.2'
+    localAudit: '0 vulnerabilities'
+    workerTests: '43/43 passed'
+    remoteTestAndBuild: passed
+    deploymentStatus: not-deployed
+    note: >-
+      Dependency-only security remediation. No runtime source,
+      discovery methodology, trial configuration or production
+      reliability acceptance changes.
   lastRestoreDrill:
     at: null
     note: not yet recorded; procedure exists at docs/restore-drill-runbook.md
