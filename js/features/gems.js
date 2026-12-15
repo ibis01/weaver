@@ -1321,13 +1321,13 @@ W.gems = (() => {
     return `<div class="kv-row"><span class="muted">Risk flags</span><span></span></div><ul class="tx-list risk-flags">${items}</ul>`;
   }
 
-  function buildObservation(shield, pair) {
+  function buildObservation(shield, pair, options) {
     if (!shield || !pair) return null;
     if (!W.marketStructure || typeof W.marketStructure.observe !== "function") {
       return null;
     }
     try {
-      return W.marketStructure.observe(shield, pair);
+      return W.marketStructure.observe(shield, pair, options);
     } catch (e) {
       console.warn(
         "[Gems] Market structure observation failed:",
@@ -1345,7 +1345,16 @@ W.gems = (() => {
     if (c && c.status !== "unknown" && Number.isFinite(c.top10Pct)) {
       parts.push(`Top 10: ${c.top10Pct.toFixed(1)}% (${c.status})`);
     }
-    if (l && l.status !== "unknown") parts.push(`LP: ${l.status}`);
+    if (l && l.status !== "unknown") {
+      // WP-01C: an ambiguous upstream zero (quality "unverified") is
+      // displayed as unverified, never as an established reading.
+      const liqMetric = observation.metrics && observation.metrics.liquidityUsd;
+      const unverified =
+        liqMetric && liqMetric.quality === "unverified";
+      parts.push(
+        `LP: ${l.status}${unverified ? " (unverified)" : ""}`,
+      );
+    }
     if (!parts.length) return "";
     return `<div class="kv-row"><span class="muted">Structure</span><span>${esc(parts.join(" · "))}</span></div>`;
   }
@@ -1426,18 +1435,37 @@ W.gems = (() => {
     if (!addr || !chainKey) return false;
 
     const key = shieldCacheKey(addr, chainKey);
-    const shield = key ? getCachedShield(key) : null;
-    if (!shield) return false;
+    const entry = key ? getCachedShieldEntry(key) : null;
+    if (!entry || !entry.assessment) return false;
+    const shield = entry.assessment;
     if (shield.error || shield.noData || shield.unsupported) return false;
 
-    const observation = buildObservation(shield, gem.pair);
+    // WP-01C: the sample time is when the provider state was actually
+    // obtained — the shield cache-entry time — never a fresh Date.now()
+    // stamp on cached data. Cached data re-recorded with a fresh stamp
+    // was the baseline mechanism that silently refreshed evidence age.
+    const observation = buildObservation(shield, gem.pair, {
+      now: entry.observedAt,
+      assetId:
+        gem.pair.identity && gem.pair.identity.assetId
+          ? gem.pair.identity.assetId
+          : null,
+    });
     if (!observation) return false;
     if (observation.source === "unavailable") return false;
+    // An observation without a valid sample time cannot enter the
+    // time series — persistence is rejected rather than backfilled.
+    if (!Number.isFinite(observation.observedAt)) return false;
 
     try {
-      return W.observations.record(chainKey, addr, observation);
+      return W.observations.record(chainKey, addr, observation, {
+        now: entry.observedAt,
+      });
     } catch (e) {
-      console.warn("[Gems] Observation recording failed:", e && e.message);
+      console.warn(
+        "[Gems] Observation recording failed:",
+        e && e.message,
+      );
       return false;
     }
   }
@@ -1686,6 +1714,19 @@ W.gems = (() => {
     return entry.assessment;
   }
 
+  // WP-01C: cache entries carry the time the assessment was actually
+  // obtained. Callers that must not refresh evidence age (e.g. the
+  // observation recorder) use the ENTRY time, not the wall clock.
+  function getCachedShieldEntry(key) {
+    const entry = shieldCache[key];
+    if (!entry) return null;
+    if (Date.now() - entry.observedAt > SHIELD_CACHE_TTL) {
+      delete shieldCache[key];
+      return null;
+    }
+    return { assessment: entry.assessment, observedAt: entry.observedAt };
+  }
+
   function setCachedShield(key, assessment) {
     shieldCache[key] = { assessment, observedAt: Date.now() };
   }
@@ -1696,8 +1737,16 @@ W.gems = (() => {
 
     const cached = getCachedShield(key);
     if (cached) {
+      // WP-01C: preserve the ORIGINAL sample time of the cached
+      // assessment — a cache hit must not refresh evidence age.
+      const entry = getCachedShieldEntry(key);
       W.shield?.rememberEvidence?.(
-        { ...identity, address: addr, chain: chainKey },
+        {
+          ...identity,
+          address: addr,
+          chain: chainKey,
+          observedAt: entry ? entry.observedAt : undefined,
+        },
         cached,
       );
       return cached;
@@ -1745,7 +1794,12 @@ W.gems = (() => {
 
       setCachedShield(key, result);
       W.shield?.rememberEvidence?.(
-        { ...identity, address: addr, chain: chainKey },
+        {
+          ...identity,
+          address: addr,
+          chain: chainKey,
+          observedAt: Date.now(),
+        },
         result,
       );
       return result;
@@ -1916,6 +1970,21 @@ W.gems = (() => {
     const A = W.assetIdentity || null;
     const chainId = t.chainId;
     const pc = t.priceChange || {};
+    // WP-01C (C.4): the Worker discovery payload produces `liquidity`
+    // with `Number(x) || 0`, so a MISSING provider liquidity arrives
+    // here as numeric zero. The browser cannot reconstruct the
+    // original provider value, so a zero from this payload is marked
+    // provenance "worker-normalized" and the admission layer keeps it
+    // distinguishable (quality "unverified") instead of letting it
+    // masquerade as a genuine observed zero. Any other value — or a
+    // zero from a provider-reported source — parses normally. The
+    // upstream repair (stop zero-filling in the Worker) is WP-02.
+    const liquidityRaw = t.liquidity;
+    const liquidityAmbiguousZero =
+      liquidityRaw === 0 || liquidityRaw === "0";
+    const liquidityProvenance = liquidityAmbiguousZero
+      ? "worker-normalized"
+      : "provider-reported";
 
     // Canonical identity at the ingestion boundary (additive field;
     // existing consumers keep reading the raw pair shape).
@@ -1936,7 +2005,8 @@ W.gems = (() => {
       url: `https://dexscreener.com/${chainId}/${t.address}`,
       priceUsd: N ? N.parsePositiveNumber(t.priceUsd) : t.priceUsd,
       liquidity: {
-        usd: N ? N.parseNonNegativeNumber(t.liquidity) : t.liquidity,
+        usd: N ? N.parseNonNegativeNumber(liquidityRaw) : liquidityRaw,
+        provenance: liquidityProvenance,
       },
       baseToken: {
         address: t.address,

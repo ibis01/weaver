@@ -26,6 +26,22 @@
 //   of the target time (now - 5m). Outside tolerance, the delta is
 //   null, never zero.
 //
+// WP-01C TEMPORAL INTEGRITY (2026-12-15):
+//   - record() no longer clamps future observation timestamps into
+//     `now`. The baseline silently rewrote an observation dated past
+//     the clock-skew tolerance to the current time — an impossible
+//     observation became a plausible-looking fresh sample. Future
+//     timestamps beyond the tolerance are now REJECTED (never
+//     persisted, never rewritten); drift within the tolerance is
+//     preserved exactly as reported.
+//   - Receipt time is stored separately in receivedAt; the original
+//     observation time survives persistence and retrieval unchanged.
+//   - history() takes an optional explicit evaluation clock so
+//     retention decisions do not silently depend on the wall clock;
+//     retrieving cached data never mutates stored observation times.
+//   - Observations carrying an out-of-domain metric value are rejected
+//     before persistence (invalid data never enters the time series).
+//
 // FAILURE ISOLATION:
 //   This module never throws. Storage errors, corrupt data, quota
 //   exhaustion, and missing history all degrade to safe defaults
@@ -94,7 +110,7 @@ W.observations = (() => {
     return pruned;
   }
 
-  function history(chainKey, address) {
+  function history(chainKey, address, options) {
     const k = key(chainKey, address);
     if (!k) return [];
     let raw;
@@ -105,18 +121,77 @@ W.observations = (() => {
       return [];
     }
     if (!Array.isArray(raw)) return [];
-    return prune(raw, Date.now());
+    // Explicit evaluation clock when supplied (historical replay,
+    // tests); retrieval itself never mutates stored observation times.
+    const now =
+      options && Number.isFinite(options.now) ? options.now : Date.now();
+    return prune(raw, now);
   }
 
-  function record(chainKey, address, observation) {
+  function record(chainKey, address, observation, options) {
     const k = key(chainKey, address);
     if (!k) return false;
     if (!observation || typeof observation !== "object") return false;
     if (!Number.isFinite(observation.observedAt)) return false;
 
     const now = Date.now();
-    const observedAt =
-      observation.observedAt > now ? now : observation.observedAt;
+
+    // WP-01C temporal gate (replaces the baseline clamp
+    // `observedAt > now ? now : observedAt`, which silently converted
+    // future-dated observations into fresh current samples):
+    //   - beyond the clock-skew tolerance in the future → REJECT
+    //     (return false; nothing is persisted or rewritten);
+    //   - within the tolerance → PRESERVE the reported time exactly.
+    const T = W.temporalIntegrity;
+    if (T && typeof T.validateObservationTime === "function") {
+      const verdict = T.validateObservationTime(observation.observedAt, {
+        now:
+          options && Number.isFinite(options.now) ? options.now : now,
+      });
+      if (!verdict.ok) {
+        warnOnce(
+          "record-future",
+          "Rejected observation with " + verdict.reason +
+            " timestamp (observedAt=" + observation.observedAt + ")",
+        );
+        return false;
+      }
+    }
+    const observedAt = observation.observedAt;
+
+    // Invalid metric payloads are rejected before persistence. Only
+    // fields actually present are checked, so legacy-shaped
+    // observations (metric fields only) keep working.
+    if (
+      observation.liquidity && typeof observation.liquidity === "object" &&
+      observation.liquidity.usd !== undefined &&
+      observation.liquidity.usd !== null &&
+      !Number.isFinite(observation.liquidity.usd)
+    ) {
+      return false;
+    }
+    if (
+      observation.holderCount !== undefined &&
+      observation.holderCount !== null &&
+      !Number.isFinite(observation.holderCount)
+    ) {
+      return false;
+    }
+    if (
+      observation.concentration && typeof observation.concentration === "object" &&
+      observation.concentration.top10Pct !== undefined &&
+      observation.concentration.top10Pct !== null &&
+      !Number.isFinite(observation.concentration.top10Pct)
+    ) {
+      return false;
+    }
+
+    // Receipt time is recorded separately from observation time. The
+    // caller may stamp it (offline capture); otherwise receipt is now.
+    const receivedAt =
+      Number.isFinite(observation.receivedAt) && observation.receivedAt > 0
+        ? observation.receivedAt
+        : now;
 
     try {
       const existing = history(chainKey, address);
@@ -126,7 +201,7 @@ W.observations = (() => {
       if (existing.some((o) => o.observedAt === observedAt)) {
         return true;
       }
-      const normalized = deepClone({ ...observation, observedAt });
+      const normalized = deepClone({ ...observation, observedAt, receivedAt });
       const next = prune([...existing, normalized], now);
       W.store?.set?.(k, next);
       return true;

@@ -23,9 +23,22 @@
 //     receivedAt,
 //     evaluatedAt,
 //     expiresAt,
-//     quality,            // observed|missing|invalid|stale|conflicting|unavailable
+//     quality,            // observed|missing|invalid|stale|conflicting|unavailable|unverified
 //     methodologyVersion
 //   }
+//
+// WP-01C (2026-12-15) adds a seventh quality state, UNVERIFIED, and a
+// valueProvenance input:
+//   Some upstream layers (today: the Worker discovery payload, whose
+//   `liquidity` field is produced by `Number(x) || 0`) convert MISSING
+//   provider values into numeric zero before Weaver ever sees them.
+//   Browser-side code cannot reconstruct what the provider actually
+//   reported. A zero whose provenance does not establish that the
+//   provider reported zero is therefore admitted with quality
+//   "unverified" — the value is kept (never laundered into null, and
+//   never laundered into a verified observation), but it must not be
+//   consumed as verified security or market evidence. Upstream repair
+//   (stop zero-filling at the Worker) is tracked for WP-02.
 //
 // NON-GOALS
 //   - No scoring weights, no confidence arithmetic (types.js
@@ -60,6 +73,9 @@
     STALE: "stale",             // value admitted but past expiresAt
     CONFLICTING: "conflicting", // independent observations disagree
     UNAVAILABLE: "unavailable", // provider/source could not answer
+    UNVERIFIED: "unverified",   // value present but provenance does not
+                                // establish it as an observed fact
+                                // (e.g. ambiguous upstream zero, WP-01C)
   });
 
   const _POLLUTION_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -187,6 +203,18 @@
       quality = QUALITY.MISSING;
     } else if (parsedValue === null) {
       quality = QUALITY.INVALID;
+    } else if (
+      parsedValue === 0 &&
+      input.valueProvenance === "worker-normalized"
+    ) {
+      // WP-01C ambiguous-upstream-zero containment (C.4): a zero that
+      // an upstream normalizer may have substituted for a missing
+      // provider value is not an established observation. The value is
+      // preserved but marked unverified — it must never be consumed as
+      // verified security or market evidence. Genuine zeros reported
+      // directly by a provider (valueProvenance "provider-reported" or
+      // unset) keep quality "observed".
+      quality = QUALITY.UNVERIFIED;
     } else {
       quality = QUALITY.OBSERVED;
     }
@@ -252,6 +280,10 @@
       expiresAt: envelope ? envelope.expiresAt : null,
       quality,
       methodologyVersion: input.methodologyVersion,
+      valueProvenance:
+        typeof input.valueProvenance === "string"
+          ? input.valueProvenance
+          : "provider-reported",
       admissionContract: VERSION,
     };
     if (unresolved) observation.unresolvedIdentity = unresolved;

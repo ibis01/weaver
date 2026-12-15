@@ -167,15 +167,30 @@ describe("Observations — time-series storage", () => {
       expect(h[0].holderCount).to.equal(1);
     });
 
-    it("record clamps future timestamps to now", () => {
+    it("rejects future timestamps beyond tolerance and preserves drift within tolerance (WP-01C)", () => {
+      // Beyond the clock-skew tolerance: REJECTED, never persisted,
+      // never clamped into a plausible fresh sample.
       const future = Date.now() + 60 * 60 * 1000;
-      global.W.observations.record(
+      const ok = global.W.observations.record(
         CHAIN,
         ADDR,
         makeObs({ observedAt: future }),
       );
+      expect(ok).to.equal(false);
+      expect(global.W.observations.history(CHAIN, ADDR)).to.have.length(0);
+
+      // Within the tolerance: PRESERVED exactly as reported — no
+      // clamping to the wall clock.
+      const withinTolerance = Date.now() + 60 * 1000;
+      const ok2 = global.W.observations.record(
+        CHAIN,
+        ADDR,
+        makeObs({ observedAt: withinTolerance }),
+      );
+      expect(ok2).to.equal(true);
       const h = global.W.observations.history(CHAIN, ADDR);
-      expect(h[0].observedAt).to.be.at.most(Date.now());
+      expect(h).to.have.length(1);
+      expect(h[0].observedAt).to.equal(withinTolerance);
     });
   });
 

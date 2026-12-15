@@ -220,10 +220,18 @@ W.events = (() => {
       name: raw.name || raw.coinName || symbol,
     };
 
-    const timestamp = raw.timestamp
+    // WP-01C: the observation time exists ONLY when the provider
+    // reported one. A missing provider timestamp is an unknown — it is
+    // never replaced by the receipt time (Date.now()). Receipt time is
+    // recorded separately in signal.receivedAt.
+    const rawTimestamp = raw.timestamp
       ? new Date(raw.timestamp).getTime()
-      : Date.now();
-    if (!_isValidTimestamp(timestamp)) return null;
+      : null;
+    const timestamp =
+      rawTimestamp !== null && _isValidTimestamp(rawTimestamp)
+        ? rawTimestamp
+        : null;
+    const receivedAt = Date.now();
 
     const metadata = {
       corroborationCount:
@@ -249,6 +257,7 @@ W.events = (() => {
       source: raw.source || "weaver",
       assetId: assetIdInput,
       timestamp,
+      receivedAt,
       rawData: {
         ...raw,
         title,

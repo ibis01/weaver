@@ -441,7 +441,12 @@ function validateSignal(signal) {
     id: _mustBeString(1, 128),
     type: _mustBeEnum(_SIGNAL_TYPE_SET, "SIGNAL_TYPE"),
     source: _mustBeString(1, 64),
-    timestamp: _mustBeFiniteNumber(1, Number.MAX_SAFE_INTEGER),
+    // WP-01C: a signal whose provider did not report an observation
+    // time carries timestamp = null (unknown). The previous contract
+    // required a finite timestamp, which forced collectors to backfill
+    // receipt time — fabricating an observation time that the provider
+    // never reported.
+    timestamp: _nullable(_mustBeFiniteNumber(1, Number.MAX_SAFE_INTEGER)),
   };
   errors.push(..._runChecks(signal, scalarSpec));
 
@@ -487,7 +492,7 @@ function createSignal(input) {
   const timestamp =
     Number.isFinite(input.timestamp) && input.timestamp > 0
       ? input.timestamp
-      : Date.now();
+      : null;
 
   const metadata = _coerceMetadata(input.metadata);
 
@@ -497,6 +502,13 @@ function createSignal(input) {
     source: String(input.source || ""),
     assetId,
     timestamp,
+    // WP-01C: receipt time is recorded SEPARATELY from observation
+    // time. When the provider reported no observation time, timestamp
+    // stays null — it is never replaced by Date.now().
+    receivedAt:
+      Number.isFinite(input.receivedAt) && input.receivedAt > 0
+        ? input.receivedAt
+        : null,
     rawData: input.rawData === undefined ? null : input.rawData,
     metadata,
   };
@@ -885,7 +897,13 @@ function computeAggregateConfidence(evidenceItems) {
 }
 
 function computeFreshness(timestamp, signalType, evaluatedAt) {
-  if (!Number.isFinite(timestamp) || timestamp <= 0) return 0;
+  // WP-01C (2026-12-15): a missing/invalid observation time is UNKNOWN,
+  // not expired. The baseline returned 0 here, which conflated "no
+  // observation time" with "completely stale" — both fell out of the
+  // confidence function as indistinguishable non-null factors. Unknown
+  // freshness is now null, which the evidence builder reports as
+  // "Freshness: unknown" and marks the record incomplete.
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
   // WP-01C (2026-12-15): freshness may be evaluated at an explicit
   // clock (historical replay / cache-safe reads). When omitted, the
   // wall clock is used exactly as before — existing callers are

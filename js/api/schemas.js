@@ -18,10 +18,18 @@ W.dataHealth = (() => {
   ) {
     const timestamp =
       typeof observedAt === "number" ? observedAt : Date.parse(observedAt);
+    // WP-01C: an unknown observation time stays unknown. The baseline
+    // replaced a missing/unparseable observedAt with Date.now(), which
+    // marked data of unknown age as fresh on receipt. When the
+    // observation time is unknown the resource is recorded with
+    // observedAt null and state "unknown" — it can be neither fresh
+    // nor stale, and consumers must display the uncertainty.
+    const known = Number.isFinite(timestamp) && timestamp > 0;
     resources[resource] = {
       resource,
       source,
-      observedAt: Number.isFinite(timestamp) ? timestamp : Date.now(),
+      observedAt: known ? timestamp : null,
+      observedAtKnown: known,
       staleAfter,
       updatedAt: Date.now(),
     };
@@ -38,6 +46,13 @@ W.dataHealth = (() => {
         ageMs: null,
         observedAt: null,
       };
+    if (!item.observedAtKnown || item.observedAt === null) {
+      return {
+        ...item,
+        ageMs: null,
+        state: "unknown",
+      };
+    }
     const ageMs = Math.max(0, Date.now() - item.observedAt);
     return {
       ...item,

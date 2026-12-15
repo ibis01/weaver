@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: "2026-12-15T16:18:24Z"
+verifiedAt: "2026-12-15T16:59:41Z"
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -117,6 +117,53 @@ evidence:
       age, ticker-only identity collision, future-timestamp freshness) are
       recorded in the WP-01 evidence report; removal does not touch the
       frozen meme-opportunity-v1 methodology, threshold or cohorts.
+  wp01cProductionEvidencePaths:
+    at: '2026-12-15T16:59:41Z'
+    source: >-
+      WP-01C production-path integration on branch wp01-evidence-integrity
+      (browser-side only; cf-worker/** untouched): calibration and
+      historical-evidence association switched to canonical chain-qualified
+      identity via asset-identity (sameAsset) — legacy ticker-only records
+      are quarantined and counted, never associated (acceptance: unrelated
+      assets sharing a ticker cannot contaminate calibration); evidence
+      admission wired into production boundaries — market-structure.observe
+      admits every metric through evidence-admission (identity, pool id,
+      unit, source, source reference, observation/receipt times, quality,
+      methodology version on observation.metrics) and observations.record
+      gates persistence on it; shield security-evidence registry keyed by
+      canonical assetId only (symbol/coingecko no longer association keys);
+      journal decisions optionally capture chain+contract identity at the
+      entry form; decision-engine journal association identity-first with
+      quarantinedDecisions accounting; token-analysis signal association
+      canonical-first with quarantined/symbol-only transparency. Temporal:
+      observations.record rejects (never clamps) future timestamps beyond
+      the clock-skew tolerance, stores receipt time separately, history
+      takes an explicit evaluation clock; market-structure sample time is
+      the cache-entry time (cache retrieval never refreshes evidence age);
+      dataHealth records unknown observation time as state unknown instead
+      of fabricating now; computeFreshness returns null (unknown) for
+      missing timestamps; evidence-builder preserves receivedAt +
+      observedAtKnown and passes an explicit evaluatedAt. Ambiguous
+      upstream zeros (Worker discovery liquidity Number(x)||0) contained
+      as quality 'unverified' with valueProvenance provenance — upstream
+      repair documented for WP-02, NOT claimed fixed here. Deterministic
+      scoring comparison (same fixtures, baseline 68d62af vs repaired):
+      unknown-time evidence confidence 0.575 -> null (incomplete); fresh
+      signal evaluated at explicit historical clock 0.05 -> 0.46
+      (evaluatedAt pass-through); calibration association 24 contaminated
+      -> 12 clean + 12 quarantined; legacy ticker-only records no longer
+      calibration-eligible; no scoring weights or thresholds changed;
+      Window 4 untouched. Local receipts: 805 unit (incl. 19 new WP-01C
+      production-path fixtures) / 30 integration / 16 security / 43 worker
+      / 36 e2e tests green; bundle rebuilt (92 files, freshness verified);
+      root + cf-worker npm audit 0 high/critical; gitleaks clean on the
+      PR range. NOT deployed; NOT merged.
+    claimClass: built
+    note: >-
+      Future-dated raw events: the baseline collector silently dropped
+      them (normalize returned null); the repaired collector admits them
+      with unknown observation time and null confidence, so they can no
+      longer be silently lost — they surface as incomplete evidence.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
     source: probe.yml snapshot content + bundle + headers checks (probe workflow change, NOT a cf-worker change)

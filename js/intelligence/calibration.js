@@ -5,6 +5,22 @@
 // matched outcomes. This is a DISPLAY METRIC, not a multiplier.
 // It NEVER modifies evidence.confidence.
 //
+// WP-01C CANONICAL CALIBRATION IDENTITY (2026-12-15):
+//   The baseline associated journal decisions with an asset by TICKER
+//   EQUALITY ALONE — two unrelated contracts sharing a symbol (or the
+//   same contract on two chains) contaminated each other's calibration
+//   records. Association now uses the canonical chain-qualified asset
+//   identity (asset-identity module) exclusively:
+//     - Decisions carrying a resolvable canonical identity are matched
+//       with sameAsset() — chain + contract, case-normalized for EVM,
+//       case-preserved for non-EVM.
+//     - Legacy ticker-only decisions are QUARANTINED: counted and
+//       reported, never associated (ticker is display metadata).
+//     - A request without a resolvable canonical identity returns
+//       reason "identity_unresolved" — the chain is never guessed.
+//   Acceptance: unrelated assets sharing the same ticker cannot
+//   contaminate calibration records.
+//
 // Design notes:
 //   - Bounded score [0, 1] using a Brier-style symmetric loss.
 //   - Minimum 10 evaluated decisions before reporting anything.
@@ -12,6 +28,9 @@
 //     a single old call cannot dominate.
 //   - Requires live prices for evaluation. If prices are missing,
 //     the metric reports "unavailable" rather than guessing.
+//   - The recency weighting is evaluated at an explicit clock when
+//     the caller supplies one (options.now) — historical replay and
+//     tests are reproducible; the default remains the wall clock.
 //
 // Constitution:
 //   §2.9  No False Precision — symmetric loss, bounded score.
@@ -52,12 +71,17 @@ W.calibration = (() => {
   //   score = 1 - mean(error)
   // Perfect calibration -> 1. Always-0.9 confidence with 50% wins
   // scores about 0.59. That is the honest read.
-  function brierScore(samples) {
+  // WP-01C: recency weights are computed against an explicit
+  // evaluation clock when one is supplied (options.now); the wall
+  // clock remains the default for interactive use.
+  function brierScore(samples, options) {
     if (!samples.length) return null;
     let weightedError = 0;
     let totalWeight = 0;
-    const now = Date.now();
+    const now =
+      options && Number.isFinite(options.now) ? options.now : Date.now();
     for (const s of samples) {
+      if (!Number.isFinite(s.timestamp)) continue;
       const ageDays = (now - s.timestamp) / 86400000;
       const w = Math.max(0.25, Math.pow(0.5, ageDays / 90));
       weightedError += w * Math.pow(s.outcome - s.stated, 2);
@@ -80,24 +104,75 @@ W.calibration = (() => {
     return { overconfident: over, underconfident: under };
   }
 
-  function forAsset(assetId, currentPriceLookup) {
-    const symbol = (assetId && assetId.symbol ? assetId.symbol : assetId || "").toUpperCase();
-    if (!symbol) return { score: null, reason: "no_asset", version: VERSION };
+  // Resolve the canonical identity of the asset being calibrated.
+  // Accepts either a canonical identity input ({chainId, address,
+  // symbol}) or a types.js assetId object ({chainId,
+  // contractAddress, symbol, ...}). Returns null when no chain-
+  // qualified identity can be resolved — the chain is never guessed.
+  function resolveCanonicalIdentity(assetRef) {
+    const A = W.assetIdentity;
+    if (!A || typeof A.createAssetIdentity !== "function") return null;
+    if (!assetRef || typeof assetRef !== "object") return null;
+    const address = assetRef.address || assetRef.contractAddress || null;
+    const chainId = assetRef.chainId || null;
+    if (!chainId || !address) return null;
+    return A.createAssetIdentity({
+      chainId,
+      address,
+      symbol: assetRef.symbol || null,
+    });
+  }
+
+  function forAsset(assetRef, currentPriceLookup, options) {
+    const A = W.assetIdentity;
+    const identity = resolveCanonicalIdentity(assetRef);
+    if (!identity) {
+      // WP-01C: without a resolvable chain+contract identity there is
+      // no safe association — every decision record is quarantined,
+      // none is associated by ticker equality.
+      const legacyCount =
+        W.journal && W.journal.all ? W.journal.all().length : 0;
+      return {
+        score: null,
+        reason: "identity_unresolved",
+        sampleSize: 0,
+        minimumRequired: MIN_DECISIONS,
+        quarantined: legacyCount,
+        identityContract: A ? A.VERSION : null,
+        version: VERSION,
+      };
+    }
     if (!W.journal || !W.journal.all)
       return { score: null, reason: "no_journal", version: VERSION };
 
-    const matching = W.journal
-      .all()
-      .filter(
-        (d) =>
-          (d.assetId && d.assetId.symbol ? d.assetId.symbol : d.asset || "").toUpperCase() === symbol,
-      );
+    // Canonical-identity association ONLY. Decisions whose identity is
+    // unresolvable (legacy ticker-only records) are quarantined and
+    // counted — never associated (the baseline matched them by ticker
+    // equality alone, which let unrelated same-ticker contracts
+    // contaminate each other's calibration).
+    const matching = [];
+    let quarantined = 0;
+    for (const d of W.journal.all()) {
+      const dIdentity =
+        d &&
+        d.assetIdentity &&
+        typeof d.assetIdentity.assetId === "string"
+          ? A.parseAssetIdentity(d.assetIdentity.assetId)
+          : null;
+      if (dIdentity && A.sameAsset(identity, dIdentity)) {
+        matching.push(d);
+      } else {
+        quarantined++;
+      }
+    }
     if (matching.length < MIN_DECISIONS) {
       return {
         score: null,
         reason: "insufficient_data",
         sampleSize: matching.length,
         minimumRequired: MIN_DECISIONS,
+        quarantined,
+        identityContract: A.VERSION,
         version: VERSION,
       };
     }
@@ -109,25 +184,30 @@ W.calibration = (() => {
         reason: "insufficient_evaluated_data",
         evaluated: samples.length,
         minimumRequired: MIN_DECISIONS,
+        quarantined,
+        identityContract: A.VERSION,
         version: VERSION,
       };
     }
 
-    const score = brierScore(samples);
+    const score = brierScore(samples, options);
     const counts = summarize(samples);
     return {
       score,
       sampleSize: samples.length,
       overconfident: counts.overconfident,
       underconfident: counts.underconfident,
+      quarantined,
       reason: "ok",
+      assetId: identity.assetId,
+      identityContract: A.VERSION,
       version: VERSION,
     };
   }
 
-  function renderBadge(container, assetId, currentPriceLookup) {
+  function renderBadge(container, assetRef, currentPriceLookup, options) {
     if (!container) return;
-    const r = forAsset(assetId, currentPriceLookup);
+    const r = forAsset(assetRef, currentPriceLookup, options);
 
     const el = document.createElement("div");
     el.className = "small muted mt-4";

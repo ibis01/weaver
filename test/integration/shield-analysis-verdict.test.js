@@ -28,6 +28,14 @@ describe("Gem → Shield → Token Analysis → Unified Verdict", function () {
       symbol: "TEST",
       coingeckoId: "test-token",
       name: "Test Token",
+      // WP-01C: the security-evidence registry is keyed by canonical
+      // chain-qualified identity — symbol/coingecko strings are never
+      // association keys. The analyzed asset therefore carries the
+      // contract identity of the Shield-scanned token, exactly as
+      // production does when analyzing a token that was scanned by the
+      // Gem agent in the same session.
+      chainId: "ethereum",
+      contractAddress: "0x0000000000000000000000000000000000000001",
     });
     W.api.coin = async () => ({
       market_cap_rank: 50,

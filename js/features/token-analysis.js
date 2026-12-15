@@ -332,10 +332,61 @@ W.tokenAnalysis = (() => {
     } catch (e) {
       console.warn("[TokenAnalysis] Event collection unavailable:", e.message);
     }
+    // WP-01C (C.1): signals are associated to the analyzed asset by
+    // canonical chain-qualified identity whenever both sides carry one.
+    // Ticker equality is used ONLY when neither side is resolvable —
+    // and such associations are explicitly labelled "symbol-only" so
+    // downstream presentation can expose the uncertainty. A signal
+    // whose canonical identity differs from the context identity is
+    // quarantined: identical tickers on different contracts can never
+    // contaminate the analysis or its scores.
     const assetSymbol = String(asset.symbol || "").toUpperCase();
-    const signals = allSignals.filter(
-      (s) => String(s?.assetId?.symbol || "").toUpperCase() === assetSymbol,
-    );
+    const _A = W.assetIdentity || null;
+    const contextIdentity =
+      _A && asset.chainId && asset.contractAddress
+        ? _A.createAssetIdentity({
+            chainId: asset.chainId,
+            address: asset.contractAddress,
+            symbol: asset.symbol,
+          })
+        : null;
+    const signals = [];
+    let quarantinedSignals = 0;
+    let symbolOnlySignals = 0;
+    for (const s of allSignals) {
+      const signalIdentity =
+        _A && s && s.assetId && s.assetId.chainId && s.assetId.contractAddress
+          ? _A.createAssetIdentity({
+              chainId: s.assetId.chainId,
+              address: s.assetId.contractAddress,
+              symbol: s.assetId.symbol,
+            })
+          : null;
+      if (signalIdentity && contextIdentity) {
+        if (_A.sameAsset(signalIdentity, contextIdentity)) {
+          signals.push(s);
+        } else {
+          // Canonical identities differ (e.g. same ticker, different
+          // contract or chain) — never associate by ticker equality.
+          quarantinedSignals++;
+        }
+        continue;
+      }
+      if (
+        !signalIdentity &&
+        !contextIdentity &&
+        String(s && s.assetId && s.assetId.symbol || "").toUpperCase() === assetSymbol
+      ) {
+        // Neither side carries a resolvable contract identity (the
+        // CoinGecko-resolved asset path). Legacy symbol association is
+        // retained for display continuity; the count is surfaced in
+        // the result so presentation can expose the uncertainty.
+        symbolOnlySignals++;
+        signals.push(s);
+        continue;
+      }
+      quarantinedSignals++;
+    }
 
     if (!signals.length && !technical) {
       // ── Unavailable-data path ─────────────────────────────
@@ -347,6 +398,11 @@ W.tokenAnalysis = (() => {
         ],
         score: 0,
       };
+      if (quarantinedSignals > 0) {
+        unavailableQuality.reasons.push(
+          `${quarantinedSignals} signal(s) excluded: identity could not be verified against this asset (ticker equality alone is not sufficient).`,
+        );
+      }
       return {
         asset: asset.symbol,
         assetId: asset,
@@ -528,9 +584,15 @@ W.tokenAnalysis = (() => {
     let securityEvidence = null;
     try {
       if (W.shield && typeof W.shield.getEvidence === "function") {
+        // WP-01C: the registry is keyed by canonical chain-qualified
+        // identity. Address/chain are supplied when the resolved asset
+        // carries a contract; a symbol-only query cannot be safely
+        // associated and the registry returns null (unavailable).
         securityEvidence = await W.shield.getEvidence({
           symbol: asset.symbol,
           coingeckoId: asset.coingeckoId,
+          address: asset.contractAddress || null,
+          chain: asset.chainId || null,
         });
       }
     } catch (e) {
@@ -652,26 +714,42 @@ W.tokenAnalysis = (() => {
     // Security domain — populated only when Shield has been run
     // on this token during the current session.
     if (securityEvidence) {
-      const secScore = Math.max(
-        0,
-        Math.min(100, 100 - Number(securityEvidence.riskScore || 0)),
-      );
-      const secDirection =
-        secScore >= 70 ? "bullish" : secScore <= 40 ? "bearish" : "neutral";
+      // WP-01C (test 17): missing security evidence is never interpreted
+      // as verified safety. A record without a finite risk score is an
+      // UNVERIFIED domain — it earns no bullish score.
+      const riskScoreNum = Number(securityEvidence.riskScore);
+      const hasRiskScore = Number.isFinite(riskScoreNum);
+      const secScore = hasRiskScore
+        ? Math.max(0, Math.min(100, 100 - riskScoreNum))
+        : null;
+      const secDirection = !hasRiskScore
+        ? null
+        : secScore >= 70
+          ? "bullish"
+          : secScore <= 40
+            ? "bearish"
+            : "neutral";
       const secReasons = Array.isArray(securityEvidence.risks)
         ? securityEvidence.risks.slice()
         : [];
-      secReasons.unshift(`Risk score: ${secScore}/100 (safe = high)`);
-      if (secReasons.length === 1) {
-        secReasons.push("Token Shield verification completed.");
+      if (hasRiskScore) {
+        secReasons.unshift(`Risk score: ${secScore}/100 (safe = high)`);
+        if (secReasons.length === 1) {
+          secReasons.push("Token Shield verification completed.");
+        }
+      } else {
+        secReasons.unshift(
+          "Risk score unknown — security evidence is not interpreted as verified safety.",
+        );
       }
 
       evidenceDomains.security = {
-        status: "verified",
+        status: hasRiskScore ? "verified" : "unverified",
         relationship: relationshipFor(secDirection),
         score: secScore,
         source: securityEvidence.source || "goplus",
         observedAt: securityEvidence.observedAt,
+        observedAtKnown: securityEvidence.observedAtKnown !== false,
         asOf: securityEvidence.observedAt
           ? new Date(securityEvidence.observedAt).toISOString()
           : undefined,
@@ -744,6 +822,15 @@ W.tokenAnalysis = (() => {
       evidenceDomains,
       fundamentals,
       signalsCount: allEvidence.length,
+      // WP-01C identity transparency: how the associated signals were
+      // matched, and how many were excluded because their identity
+      // could not be verified against this asset.
+      signalIdentity: {
+        basis: contextIdentity ? "canonical" : (symbolOnlySignals > 0 ? "symbol-only" : "none"),
+        canonicalCount: signals.length - symbolOnlySignals,
+        symbolOnlyCount: symbolOnlySignals,
+        quarantinedCount: quarantinedSignals,
+      },
       personalContext,
       technical,
     };

@@ -15,9 +15,20 @@ const T0 = 1_700_000_000_000;
 const ETH_A = `eip155:1/erc20:0x${"a".repeat(40)}`;
 
 describe("WP-01D evidence admission contract", () => {
-  it("quality states are a frozen, closed set with six members", () => {
+  it("quality states are a frozen, closed set with seven members", () => {
+    // WP-01C adds UNVERIFIED: a value whose provenance does not
+    // establish it as an observed fact (ambiguous upstream zero). The
+    // set stays closed and frozen.
     expect(Object.keys(ADM.QUALITY).sort()).to.deep.equal(
-      ["CONFLICTING", "INVALID", "MISSING", "OBSERVED", "STALE", "UNAVAILABLE"].sort(),
+      [
+        "CONFLICTING",
+        "INVALID",
+        "MISSING",
+        "OBSERVED",
+        "STALE",
+        "UNAVAILABLE",
+        "UNVERIFIED",
+      ].sort(),
     );
     expect(Object.isFrozen(ADM.QUALITY)).to.equal(true);
   });
