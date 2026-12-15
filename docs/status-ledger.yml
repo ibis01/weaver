@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: "2026-12-15T16:59:41Z"
+verifiedAt: "2026-12-15T17:37:01Z"
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -43,6 +43,28 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  wp01SecurityRemediation:
+    claimClass: partial
+    pullRequest: 74
+    blockingCodeQLAlerts: 10
+    sourceLocationsRepaired: 3
+    applicationTestsPassed: 925
+    pendingUnitTests: 2
+    targetedRegressionTestsPassed: 38
+    bundleRebuilt: true
+    stagedGitleaksFindings: 0
+    repositoryWideGitleaksFindings: 190
+    repositoryWideFindingsStatus: unclassified
+    workerModified: false
+    remoteCodeQLValidation: pending
+    productionDeployment: not-performed
+    note: >
+      Provider URL classification, dashboard image URL
+      validation and lesson preview extraction hardened.
+      Local regression suites passed. Remote security
+      acceptance and broader security backlog remain open.
+      No production readiness or trial gate promoted.
   ciRunnerRemediation:
     claimClass: partial
     failedRun: 49556558387

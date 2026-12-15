@@ -512,6 +512,15 @@ W.learn = (() => {
   }
 
   // ── Render Main View ────────────────────────────────────
+  function lessonPreviewText(html) {
+    const template = document.createElement("template");
+    template.innerHTML = String(html || "");
+    template.content.querySelectorAll("script, style").forEach(
+      (node) => node.remove()
+    );
+    return (template.content.textContent || "").slice(0, 100);
+  }
+
   function render(view, filter = "all") {
     const p = prog();
     const done = p.done || [];
@@ -544,7 +553,7 @@ W.learn = (() => {
             <div class="lesson-ico">${l.icon}</div>
             <h3>${escapeHTML(l.title)}</h3>
             <span class="tag rank">${escapeHTML(l.category)}</span>
-            <p class="muted small">${escapeHTML(l.body.replace(/<[^>]+>/g, "").slice(0, 100))}…</p>
+            <p class="muted small">${escapeHTML(lessonPreviewText(l.body))}…</p>
             <button class="btn ${done.includes(l.id) ? "" : "primary"}" data-open="${l.id}">
               ${done.includes(l.id) ? "✓ Completed — Review" : "Start Lesson"}
             </button>
@@ -647,6 +656,7 @@ W.learn = (() => {
     getCategories,
     getLessonsByCategory,
     prog,
+    _internal: Object.freeze({ lessonPreviewText }),
   };
 })();
 

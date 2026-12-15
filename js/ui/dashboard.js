@@ -244,7 +244,10 @@ W.dashboard = (() => {
     try {
       const parsed = new URL(u);
       if (parsed.protocol !== "https:") return null;
-      if (!parsed.hostname.endsWith("coingecko.com")) return null;
+      if (parsed.username || parsed.password || parsed.port) return null;
+      const host = parsed.hostname;
+      if (host !== "coingecko.com" &&
+          !host.endsWith(".coingecko.com")) return null;
       return parsed.toString();
     } catch {
       return null;
@@ -1661,6 +1664,7 @@ W.dashboard = (() => {
     holdingModal,
     enrich,
     version: MODULE_VERSION,
+    _internal: Object.freeze({ safeImageUrl }),
   });
 })();
 

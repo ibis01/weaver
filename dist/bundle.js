@@ -3344,7 +3344,10 @@ W.dashboard = (() => {
     try {
       const parsed = new URL(u);
       if (parsed.protocol !== "https:") return null;
-      if (!parsed.hostname.endsWith("coingecko.com")) return null;
+      if (parsed.username || parsed.password || parsed.port) return null;
+      const host = parsed.hostname;
+      if (host !== "coingecko.com" &&
+          !host.endsWith(".coingecko.com")) return null;
       return parsed.toString();
     } catch {
       return null;
@@ -4761,6 +4764,7 @@ W.dashboard = (() => {
     holdingModal,
     enrich,
     version: MODULE_VERSION,
+    _internal: Object.freeze({ safeImageUrl }),
   });
 })();
 
@@ -6686,28 +6690,61 @@ W.api = (() => {
   let source = "coinlore";
   let circuitBreaker = { failures: 0, until: 0 };
 
+  function parseProviderUrl(input) {
+    try {
+      const parsed = new URL(input);
+      if (parsed.protocol !== "https:" ||
+          parsed.username || parsed.password ||
+          parsed.port) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  function providerHostMatches(host, domain) {
+    return host === domain || host.endsWith("." + domain);
+  }
+
   function schemaForUrl(url) {
-    if (url.includes("coinpaprika.com")) return null;
-    if (url.includes("coinlore.net")) return null;
-    if (url.includes("coinbase.com")) return null;
-    if (url.includes("binance.com")) return null;
-    if (url.includes("alternative.me/fng")) return "fearGreed";
+    const parsed = parseProviderUrl(url);
+    if (!parsed) return null;
+
+    if (providerHostMatches(parsed.hostname, "alternative.me") &&
+        (parsed.pathname === "/fng" || parsed.pathname.startsWith("/fng/"))) {
+      return "fearGreed";
+    }
+
     return null;
   }
 
   function resourceForUrl(url) {
-    if (url.includes("coinpaprika.com") || url.includes("coinlore.net")) {
-      if (url.includes("/ohlcv/") || url.includes("/chart/")) return "chart";
-      if (url.includes("/global")) return "global-market";
-      if (url.includes("/search")) return "search";
-      if (url.includes("/tickers")) return "markets";
-      if (url.includes("/coins/")) return "coin";
+    const parsed = parseProviderUrl(url);
+    if (!parsed) return "external-data";
+
+    const host = parsed.hostname;
+    const path = parsed.pathname;
+
+    if (providerHostMatches(host, "coinpaprika.com") ||
+        providerHostMatches(host, "coinlore.net")) {
+      if (path.includes("/ohlcv/") || path.includes("/chart/")) return "chart";
+      if (path.includes("/global")) return "global-market";
+      if (path.includes("/search")) return "search";
+      if (path.includes("/tickers")) return "markets";
+      if (path.includes("/coins/")) return "coin";
     }
-    if (url.includes("binance.com")) {
-      if (url.includes("/klines")) return "chart";
+
+    if (providerHostMatches(host, "binance.com")) {
+      if (path.includes("/klines")) return "chart";
     }
-    if (url.includes("coinbase.com")) return "markets";
-    if (url.includes("alternative.me/fng")) return "fear-greed";
+
+    if (providerHostMatches(host, "coinbase.com")) return "markets";
+
+    if (providerHostMatches(host, "alternative.me") &&
+        (path === "/fng" || path.startsWith("/fng/"))) {
+      return "fear-greed";
+    }
+
     return "external-data";
   }
 
@@ -7798,6 +7835,9 @@ W.api = (() => {
     },
 
     _internal: Object.freeze({
+      parseProviderUrl,
+      schemaForUrl,
+      resourceForUrl,
       DIRECT_ONLY_DOMAINS,
       resetCircuit,
       resetProviderBlocks,
@@ -36776,6 +36816,15 @@ W.learn = (() => {
   }
 
   // ── Render Main View ────────────────────────────────────
+  function lessonPreviewText(html) {
+    const template = document.createElement("template");
+    template.innerHTML = String(html || "");
+    template.content.querySelectorAll("script, style").forEach(
+      (node) => node.remove()
+    );
+    return (template.content.textContent || "").slice(0, 100);
+  }
+
   function render(view, filter = "all") {
     const p = prog();
     const done = p.done || [];
@@ -36808,7 +36857,7 @@ W.learn = (() => {
             <div class="lesson-ico">${l.icon}</div>
             <h3>${escapeHTML(l.title)}</h3>
             <span class="tag rank">${escapeHTML(l.category)}</span>
-            <p class="muted small">${escapeHTML(l.body.replace(/<[^>]+>/g, "").slice(0, 100))}…</p>
+            <p class="muted small">${escapeHTML(lessonPreviewText(l.body))}…</p>
             <button class="btn ${done.includes(l.id) ? "" : "primary"}" data-open="${l.id}">
               ${done.includes(l.id) ? "✓ Completed — Review" : "Start Lesson"}
             </button>
@@ -36911,6 +36960,7 @@ W.learn = (() => {
     getCategories,
     getLessonsByCategory,
     prog,
+    _internal: Object.freeze({ lessonPreviewText }),
   };
 })();
 
