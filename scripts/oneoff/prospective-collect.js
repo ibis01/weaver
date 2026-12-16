@@ -46,9 +46,13 @@
  *   4. The cursor advances ONLY when every wallet fetch succeeded
  *      (confirmed complete coverage), and only in the fsynced atomic
  *      state write.
- *   5. The journal is removed after the state write. A journal found on
- *      startup therefore always means "a previous run did not reach its
- *      clean end" and triggers deterministic reconciliation (below).
+ *   5. The journal is removed ONLY AFTER the (fsynced) state write —
+ *      both on the clean path and on the interrupted-run reconciliation
+ *      path (WP-01S-F2 acceptance correction, finding R3: the
+ *      reconciled state is persisted before the journal is removed). A
+ *      journal found on startup therefore ALWAYS means "a previous run
+ *      did not reach its clean end" and triggers deterministic
+ *      reconciliation (below).
  *
  * Reconciliation on restart (deterministic; C2):
  *   - Evidence (buys.jsonl) is authoritative for the counter:
@@ -81,6 +85,8 @@ const {
   readTextFileOrNull,
   readBufferOrNull,
   validateRealDirectorySync,
+  fsyncDirSync,
+  strictUtf8Decode,
 } = require("./lib/atomic-fs.js");
 // WP-01S-F2 C1/RI-01: freeze-record parsing and validation.
 const {
@@ -112,6 +118,9 @@ const STATE_PATH = PROSPECTIVE_DIR + "/state.json";
 const BUYS_PATH = PROSPECTIVE_DIR + "/buys.jsonl";
 const FREEZE_PATH = PROSPECTIVE_DIR + "/freeze-hashes.txt";
 const JOURNAL_PATH = PROSPECTIVE_DIR + "/journal.json";
+// The attempt ledger written by prospective-score.js — historical
+// research evidence for the first-run gate below.
+const OUTCOMES_PATH = PROSPECTIVE_DIR + "/outcomes.jsonl";
 const QUARANTINE_DIR = PROSPECTIVE_DIR + "/quarantine";
 const LOCK_PATH = PROSPECTIVE_DIR + "/collector.lock";
 
@@ -180,16 +189,68 @@ async function fetchJson(url, tries = 4) {
   return null;
 }
 
+/**
+ * WP-01S-F2 independent-acceptance correction (finding R1 — provider
+ * coverage integrity): every provider response must be either EXPLICITLY
+ * confirmed coverage or a provider error. A rate-limit response carrying
+ * an EMPTY result array (status "0" + result [] without a no-transfers
+ * message), a status-"1" response whose result array is missing or not
+ * an array, or a page containing non-object rows is NEVER treated as
+ * confirmed coverage — the wallet fetch fails, the run ends
+ * partial-provider-failure, and the cursor cannot advance past the
+ * unconfirmed range.
+ */
+const CONFIRMED_EMPTY_MESSAGES = [
+  "no transactions found",
+  "no token transfers found",
+  "no transfers found",
+  "no txs found",
+];
+
+function classifyProviderPage(d, page) {
+  if (!d || typeof d !== "object" || Array.isArray(d)) {
+    return { verdict: "provider-error", reason: "malformed-response-page-" + page };
+  }
+  if (d.status === "1") {
+    if (!Array.isArray(d.result)) {
+      return { verdict: "provider-error", reason: "missing-or-non-array-result-page-" + page };
+    }
+    for (let i = 0; i < d.result.length; i++) {
+      const row = d.result[i];
+      if (!row || typeof row !== "object" || Array.isArray(row)) {
+        return { verdict: "provider-error", reason: "row-" + i + "-not-an-object-page-" + page };
+      }
+    }
+    return { verdict: "rows", rows: d.result };
+  }
+  // status !== "1": only an EXPLICITLY confirmed empty result (empty
+  // array AND a no-transfers message) may be treated as coverage.
+  if (Array.isArray(d.result) && d.result.length === 0) {
+    const msg = String(d.message || "").toLowerCase();
+    if (CONFIRMED_EMPTY_MESSAGES.some((m) => msg.includes(m))) {
+      return { verdict: "empty-confirmed" };
+    }
+  }
+  return { verdict: "provider-error", reason: "api-status-" + d.status + "-page-" + page };
+}
+
 async function getLatestBlock() {
   // tokentx on PEPE endpoint returns latest block info in meta if available
   // Simpler: use the standard getblocknobytime or a known endpoint. We use
   // the block number from the last PEPE transfer globally as proxy.
   // Fallback: use current time -> block approximation via getblocknobytime.
+  // R1: a malformed or ambiguous block response is a provider failure,
+  // never a usable block number.
   const nowSec = Math.floor(Date.now() / 1000);
   const url = API_ES + "?module=block&action=getblocknobytime&timestamp=" + nowSec + "&closest=before";
   const d = await fetchJson(url);
-  if (!d || d.status !== "1") return null;
-  const n = Number(d.result && d.result.blockNumber);
+  if (!d || typeof d !== "object" || Array.isArray(d) || d.status !== "1" ||
+      !d.result || typeof d.result !== "object" || Array.isArray(d.result)) {
+    return null;
+  }
+  const raw = d.result.blockNumber;
+  const n = (typeof raw === "number" && Number.isSafeInteger(raw)) ? raw :
+    (typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : NaN);
   return Number.isSafeInteger(n) ? n : null;
 }
 
@@ -204,27 +265,37 @@ async function fetchBuys(wallet, fromBlock, toBlock) {
       + "&sort=asc&page=" + page + "&offset=1000";
     const d = await fetchJson(url);
     if (!d) return { rows, error: "fetch-failed-page-" + page };
-      if (d.status !== "1") {
-      // Treat as empty-success when the payload is a valid empty array,
-      // regardless of message text. Blockscout's empty-result message
-      // varies ("No transactions found", "No token transfers found",
-      // missing message entirely).
-      if (Array.isArray(d.result) && d.result.length === 0) {
-        return { rows, error: null };
-      }
-      const msg = String(d.message || "").toLowerCase();
-      if (msg.includes("no") &&
-          (msg.includes("transaction") || msg.includes("token transfer"))) {
-        return { rows, error: null };
-      }
-      return { rows, error: "api-status-" + d.status };
-    }
-    const pageRows = d.result || [];
-    rows.push(...pageRows);
-    if (pageRows.length < 1000) return { rows, error: null };
+    const verdict = classifyProviderPage(d, page);
+    if (verdict.verdict === "provider-error") return { rows, error: verdict.reason };
+    if (verdict.verdict === "empty-confirmed") return { rows, error: null };
+    rows.push(...verdict.rows);
+    if (verdict.rows.length < 1000) return { rows, error: null };
     await sleep(SLEEP_MS);
   }
   return { rows, error: "page-cap" };
+}
+
+/**
+ * WP-01S-F2 independent-acceptance correction (finding R4 — freeze
+ * integrity): first-run initialization is PROHIBITED whenever ANY
+ * historical research evidence exists. A missing state.json alongside
+ * evidence means the state was lost or removed — a first-run init would
+ * re-record the freeze from CURRENT files (historical freeze records are
+ * never regenerated) and orphan the evidence behind a fresh cursor.
+ * Evidence: buys.jsonl (ANY size, including zero-byte — a prior run
+ * created it), journal.json, outcomes.jsonl, quarantine entries and
+ * archive entries.
+ */
+function historicalEvidenceExists() {
+  if (readBufferOrNull(BUYS_PATH) !== null) return BUYS_PATH;
+  if (readBufferOrNull(JOURNAL_PATH) !== null) return JOURNAL_PATH;
+  if (readBufferOrNull(OUTCOMES_PATH) !== null) return OUTCOMES_PATH;
+  for (const dir of [QUARANTINE_DIR, PROSPECTIVE_DIR + "/archive"]) {
+    try {
+      if (fs.readdirSync(dir).filter((n) => !n.startsWith(".")).length > 0) return dir;
+    } catch (e) { /* directory absent — no evidence there */ }
+  }
+  return null;
 }
 
 /**
@@ -320,13 +391,37 @@ function ensureFreezeRecord(stateExists) {
  * reported and quarantined — the original evidence file is never
  * modified — and the run fails closed. No silent skipping.
  *
- * Returns { records, warnings }; throws OutcomeError on malformed
- * evidence.
+ * WP-01S-F2 independent-acceptance correction (finding R2 — JSONL
+ * integrity):
+ *   - a legitimate ZERO-BYTE evidence file is accepted (zero records —
+ *     a prior run created the file and appended nothing);
+ *   - the evidence bytes are decoded with STRICT UTF-8 validation —
+ *     invalid byte sequences fail closed instead of being silently
+ *     replaced by U+FFFD and accepted as text;
+ *   - the quarantine copy is written from the ORIGINAL BYTES, never
+ *     from the decoded string, so preservation is byte-for-byte.
+ *
+ * Returns { records, existed, truncatedTail }; throws OutcomeError on
+ * malformed evidence.
  */
 function loadObservationsStrict() {
-  const raw = readTextFileOrNull(BUYS_PATH);
-  if (raw === null) return { records: [], truncatedTail: false };
-  const endsWithNewline = raw.endsWith("\n");
+  const rawBytes = readBufferOrNull(BUYS_PATH);
+  if (rawBytes === null) return { records: [], existed: false, truncatedTail: false };
+  if (rawBytes.length === 0) return { records: [], existed: true, truncatedTail: false };
+  let raw;
+  try {
+    raw = strictUtf8Decode(rawBytes);
+  } catch (e) {
+    quarantineArtifact("buys-jsonl-malformed", rawBytes, {
+      reason: "evidence is not valid UTF-8 (strict decode failed: " + (e && e.message ? e.message : "unknown") + ")",
+    });
+    throw new OutcomeError(
+      "quarantined-evidence",
+      "FATAL: malformed evidence in " + BUYS_PATH + " (invalid UTF-8 — the byte stream is not decodable and is preserved byte-for-byte in quarantine). " +
+      "Original evidence preserved untouched. Resolve through the research package, then rerun (C4/RI-04)."
+    );
+  }
+  const endsWithNewline = rawBytes[rawBytes.length - 1] === 0x0a;
   const lines = raw.split("\n");
   const records = [];
   const malformed = [];
@@ -353,18 +448,20 @@ function loadObservationsStrict() {
     const reasons = [];
     if (malformed.length > 0) reasons.push(malformed.length + " malformed line(s) at " + malformed.map((m) => m.lineNo).join(","));
     if (truncatedTail) reasons.push("file does not end with a newline — last record may be torn");
-    quarantineArtifact("buys-jsonl-malformed", raw, {
+    // Byte-for-byte preservation: quarantine the ORIGINAL buffer, not
+    // the decoded string (R2).
+    quarantineArtifact("buys-jsonl-malformed", rawBytes, {
       reason: reasons.join("; "),
       malformedLines: malformed.map((m) => ({ lineNo: m.lineNo, truncated: !!m.truncated })),
     });
     throw new OutcomeError(
       "quarantined-evidence",
       "FATAL: malformed/truncated evidence in " + BUYS_PATH + " (" + reasons.join("; ") + "). " +
-      "Original evidence preserved untouched; quarantine copy written. " +
+      "Original evidence preserved untouched, byte-for-byte; quarantine copy written. " +
       "Resolve through the research package, then rerun (C4/RI-04)."
     );
   }
-  return { records, truncatedTail: false };
+  return { records, existed: true, truncatedTail: false };
 }
 
 /**
@@ -386,6 +483,26 @@ function reconcileInterruptedRun(journalRaw, state, evidenceRecords) {
       !journal.stateBefore || !Number.isSafeInteger(journal.stateBefore.last_scanned_block)) {
     quarantineArtifact("journal-invalid", journalRaw, { reason: "journal.json failed schema validation" });
     throw new OutcomeError("invalid-research-state", "FATAL: " + JOURNAL_PATH + " failed schema validation. Quarantined.");
+  }
+  // WP-01S-F2 independent-acceptance correction (finding R3 — journal
+  // range validation): the journal's scan range must be consistent with
+  // its own pre-run snapshot — fromBlock is the first UNscanned block,
+  // and the range must be ordered. An inconsistent range is corrupt
+  // state, not a resumable run.
+  if (journal.fromBlock !== journal.stateBefore.last_scanned_block + 1) {
+    quarantineArtifact("journal-invalid-range", journalRaw, {
+      reason: "journal.fromBlock (" + journal.fromBlock + ") must equal stateBefore.last_scanned_block + 1 (" + (journal.stateBefore.last_scanned_block + 1) + ")",
+    });
+    throw new OutcomeError("invalid-research-state",
+      "FATAL: " + JOURNAL_PATH + " range is inconsistent with its pre-run state snapshot " +
+      "(fromBlock=" + journal.fromBlock + ", stateBefore.last_scanned_block=" + journal.stateBefore.last_scanned_block + "). Quarantined.");
+  }
+  if (journal.fromBlock > journal.toBlock) {
+    quarantineArtifact("journal-invalid-range", journalRaw, {
+      reason: "journal range is not ordered (fromBlock " + journal.fromBlock + " > toBlock " + journal.toBlock + ")",
+    });
+    throw new OutcomeError("invalid-research-state",
+      "FATAL: " + JOURNAL_PATH + " range is not ordered (fromBlock=" + journal.fromBlock + " > toBlock=" + journal.toBlock + "). Quarantined.");
   }
 
   const before = journal.stateBefore.last_scanned_block;
@@ -435,13 +552,45 @@ function reconcileInterruptedRun(journalRaw, state, evidenceRecords) {
     log("RECONCILE: buys_collected counter drift detected (state " + counterBefore + " vs evidence " + evidenceCount + ") — recomputed from evidence");
   }
   state.buys_collected = evidenceCount;
-  try { fs.unlinkSync(JOURNAL_PATH); } catch (/* already gone */ _) { /* ignore */ }
+  // WP-01S-F2 independent-acceptance correction (finding R3 —
+  // reconciliation durability): the JOURNAL IS NOT REMOVED HERE. The
+  // reconciled state (cursor acceptance, counter recompute, reconciliation
+  // record) is persisted by the caller BEFORE the journal is removed —
+  // the same "journal outlives the state write" invariant the main loop
+  // follows. Removing the journal first would let a crash in the
+  // following window destroy the interrupted-run audit trail while the
+  // reconciled state was never written.
   return state.last_scanned_block;
 }
 
 async function collectOnce() {
   const stateRaw = readTextFileOrNull(STATE_PATH);
   const stateExists = stateRaw !== null;
+
+  // WP-01S-F2 independent-acceptance correction (finding R4 — freeze
+  // integrity): first-run initialization is PROHIBITED whenever ANY
+  // historical research evidence exists — not only when state.json is
+  // present. A missing state.json alongside evidence means the state
+  // was lost or removed; a first-run init here would re-record the
+  // freeze from CURRENT files and orphan the evidence behind a fresh
+  // cursor. This check MUST precede ensureFreezeRecord so no freeze
+  // record is ever created for a run that is blocked by history.
+  if (!stateExists) {
+    const evidencePath = historicalEvidenceExists();
+    if (evidencePath !== null) {
+      quarantineArtifact("first-run-blocked-by-historical-evidence",
+        "(historical research evidence present at " + evidencePath + "; nothing else to preserve)\n",
+        { reason: "historical research evidence exists but state.json is absent — first-run initialization is prohibited (C1/RI-01)" }
+      );
+      throw new OutcomeError(
+        "invalid-research-state",
+        "FATAL: historical research evidence exists (" + evidencePath + ") but " + STATE_PATH +
+        " is missing. First-run initialization is PROHIBITED while any historical evidence " +
+        "exists (C1/RI-01): the freeze record would be re-recorded from current files and the " +
+        "evidence would be orphaned behind a fresh cursor. Resolve through the research package."
+      );
+    }
+  }
 
   // C1/RI-01: freeze-record gate before anything else.
   ensureFreezeRecord(stateExists);
@@ -455,9 +604,14 @@ async function collectOnce() {
       throw new OutcomeError("invalid-research-state", "FATAL: " + STATE_PATH + " is corrupt (not valid JSON). Quarantined; original preserved.");
     }
     if (!state || typeof state !== "object" || !Number.isSafeInteger(state.last_scanned_block) ||
-        !Number.isSafeInteger(state.buys_collected)) {
-      quarantineArtifact("state-json-invalid", stateRaw, { reason: "state.json failed schema validation" });
-      throw new OutcomeError("invalid-research-state", "FATAL: " + STATE_PATH + " failed schema validation (missing cursor/counter). Quarantined.");
+        !Number.isSafeInteger(state.buys_collected) || !Number.isSafeInteger(state.freeze_block) ||
+        state.buys_collected < 0 || state.last_scanned_block < state.freeze_block) {
+      // WP-01S-F2 independent-acceptance correction (finding R3 — state
+      // relationship validation): a negative counter or a cursor BEHIND
+      // the freeze block is corrupt research state, not a resumable
+      // position — accept neither.
+      quarantineArtifact("state-json-invalid", stateRaw, { reason: "state.json failed schema/relationship validation (requires safe-integer freeze_block/cursor/counter, counter >= 0, cursor >= freeze_block)" });
+      throw new OutcomeError("invalid-research-state", "FATAL: " + STATE_PATH + " failed schema/relationship validation. Quarantined.");
     }
   } else {
     log("initializing state (first run)");
@@ -479,12 +633,20 @@ async function collectOnce() {
   }
 
   // C4/RI-04: strict evidence load (fail-closed on malformed evidence).
-  const { records: evidenceRecords } = loadObservationsStrict();
+  const { records: evidenceRecords, existed: evidenceExisted } = loadObservationsStrict();
 
   // C2/RI-02: reconcile an interrupted previous run, if any.
   const journalRaw = readTextFileOrNull(JOURNAL_PATH);
   if (journalRaw !== null) {
     reconcileInterruptedRun(journalRaw, state, evidenceRecords);
+    // WP-01S-F2 independent-acceptance correction (finding R3 —
+    // reconciliation durability): the reconciled state (cursor
+    // acceptance, counter recompute, reconciliation record) is persisted
+    // and durable BEFORE the journal is removed. The journal's presence
+    // therefore keeps meaning "the previous run did not reach its clean
+    // end" for EVERY crash window.
+    atomicWriteFileSync(STATE_PATH, JSON.stringify(state, null, 2));
+    try { fs.unlinkSync(JOURNAL_PATH); } catch (/* already gone */ _) { /* ignore */ }
   } else {
     // Even without an interrupted run, detect explicit counter drift.
     if (state.buys_collected !== evidenceRecords.length) {
@@ -498,6 +660,9 @@ async function collectOnce() {
         counterWasConsistent: false,
       };
       state.buys_collected = evidenceRecords.length;
+      // R3: persist the recompute immediately — the reconciliation
+      // record must survive a crash before the next state write.
+      atomicWriteFileSync(STATE_PATH, JSON.stringify(state, null, 2));
     }
   }
 
@@ -582,8 +747,29 @@ async function collectOnce() {
       newBuys += added;
       await sleep(SLEEP_MS);
     }
+    // WP-01S-F2 independent-acceptance correction (finding R3 —
+    // persistence integrity): the appended evidence is synchronized to
+    // disk BEFORE the cursor may advance. A state write claiming
+    // coverage of [cursor+1..latest] without durable evidence could
+    // lose observations to a power loss while the cursor reports them
+    // as collected.
+    fs.fsyncSync(outFh);
   } finally {
     fs.closeSync(outFh);
+  }
+  // R3 continued: when this run CREATED the evidence file, its directory
+  // entry must also be synchronized — an fsynced payload behind a
+  // directory entry that never reached disk can still vanish on power
+  // loss. If the platform/filesystem refuses the directory fsync, fail
+  // closed BEFORE the cursor advance; the journal is left in place and
+  // the next run reconciles and rescans safely (tx-hash dedupe).
+  const evidenceDirFsync = fsyncDirSync(PROSPECTIVE_DIR);
+  if (!evidenceExisted && !evidenceDirFsync) {
+    throw new OutcomeError("fatal-failure",
+      "FATAL: " + BUYS_PATH + " was created during this run but its directory entry could not be " +
+      "fsynced (fsyncDirSync refused by the filesystem). The cursor must not advance past evidence " +
+      "whose durable existence cannot be guaranteed (B3). The journal is left in place; the next " +
+      "run reconciles and rescans safely (tx-hash dedupe).");
   }
 
   if (errors === 0) state.last_scanned_block = latestBlock;
