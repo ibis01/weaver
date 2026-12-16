@@ -5,7 +5,18 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 // WP-01S-F S2-F: hardened fs helpers (atomic writes, existence-free reads)
 // removing the CWE-367 check-then-use patterns flagged by CodeQL.
-const { atomicWriteFileSync, readTextFileOrNull, readBufferOrNull } = require("./lib/atomic-fs.js");
+// WP-01S-F acceptance correction B: crash-consistent exclusive-create
+// freeze records, symlink-safe append handle, partial-write-safe writes
+// and an inter-process run lock serializing collector invocations.
+const {
+  atomicWriteFileSync,
+  atomicCreateExclusiveSync,
+  openAppendOnlySync,
+  writeAllSync,
+  acquireFileLockSync,
+  readTextFileOrNull,
+  readBufferOrNull,
+} = require("./lib/atomic-fs.js");
 
 const PEPE = "0x6982508145454ce325ddbe47a25d4ec3d2311933";
 const PAIR = "0xa43fe16908251ee70ef74718545e4fe6c5ccec9f";
@@ -114,13 +125,17 @@ function writeFreezeHashes() {
     if (content === null) { lines.push("MISSING " + f); continue; }
     lines.push(sha256(content) + "  " + f);
   }
-  // WP-01S-F S2-F (CWE-367): exclusive-create write replaces the
-  // existsSync() check at the top of this function — the freeze record can
-  // no longer be silently clobbered if it appears between the check and
-  // the write. Observable behavior is unchanged: an existing freeze
-  // record is never overwritten (EEXIST is tolerated and logged).
+  // WP-01S-F S2-F (CWE-367): no existsSync() probes remain in this
+  // function. WP-01S-F acceptance correction B2 (crash consistency): the
+  // record is created via link(2) of a fully written, fsynced temp file —
+  // an atomic exclusive-create that tolerates EEXIST by leaving the
+  // existing record untouched, and that can never expose a torn/partial
+  // freeze record (the old O_EXCL writeFileSync could die mid-write and
+  // leave a truncated record that every later run would accept as
+  // canonical, because the EEXIST tolerance treats any existing file as
+  // "already recorded").
   try {
-    fs.writeFileSync(hashPath, lines.join("\n") + "\n", { flag: "wx", mode: 0o600 });
+    atomicCreateExclusiveSync(hashPath, lines.join("\n") + "\n");
   } catch (e) {
     if (e && e.code === "EEXIST") { log("freeze hashes already recorded; leaving the existing record untouched"); return; }
     throw e;
@@ -128,9 +143,7 @@ function writeFreezeHashes() {
   log("freeze hashes recorded");
 }
 
-async function main() {
-  if (!KEY) { console.error("BLOCKSCOUT_API_KEY not set"); process.exit(1); }
-  fs.mkdirSync("data/prospective", { recursive: true });
+async function collectOnce() {
   writeFreezeHashes();
 
   const statePath = "data/prospective/state.json";
@@ -185,7 +198,16 @@ async function main() {
     }
   }
   log("dedupe set loaded: " + seen.size + " known tx hashes");
-  const outFh = fs.openSync(buysPath, "a");
+  // WP-01S-F acceptance correction B4 (symlink safety): the append handle
+  // is opened unconditionally ('a' semantics create the file when
+  // missing, so no check-then-open race exists) and with O_NOFOLLOW —
+  // a symlink planted at the buys path fails with ELOOP instead of
+  // silently redirecting research output. Records go through
+  // writeAllSync (B1 duplicate/partial protection: fs.writeSync may
+  // write fewer bytes than requested; the loop guarantees a complete
+  // line per record, so a crash can never leave a half line that the
+  // dedupe parser above silently skips).
+  const outFh = openAppendOnlySync(buysPath);
 
   for (let i = 0; i < buyers.length; i++) {
     const addr = buyers[i].address.toLowerCase();
@@ -202,7 +224,7 @@ async function main() {
       const txHash = lower(r.hash);
       if (seen.has(txHash)) { dupesSkipped++; continue; }
       seen.add(txHash);
-      fs.writeSync(outFh, JSON.stringify({
+      writeAllSync(outFh, JSON.stringify({
         wallet: addr,
         txHash,
         blockNumber: Number(r.blockNumber),
@@ -234,6 +256,24 @@ async function main() {
   log("duplicates skipped by tx-hash dedupe: " + dupesSkipped);
   if (errors > 0) {
     log("PARTIAL COVERAGE — " + errors + " wallet fetch(es) failed; rows from successful wallets are kept (dedupe makes the next rescan safe) and the cursor is NOT advanced. last_run_partial=true recorded in state.json. This run MUST NOT be treated as a clean success.");
+  }
+}
+
+async function main() {
+  if (!KEY) { console.error("BLOCKSCOUT_API_KEY not set"); process.exit(1); }
+  fs.mkdirSync("data/prospective", { recursive: true });
+  // WP-01S-F acceptance correction B1 (concurrent collector runs):
+  // serialize invocations with an exclusive-create run lock. Without it,
+  // two overlapping runs interleave the state read-modify-write cycle
+  // (last writer wins: cursor regression or buys_collected drift) and
+  // duplicate appends (each run holds its own dedupe set until its state
+  // write). Fail closed with an actionable error instead; a lock left by
+  // a crashed run is taken over once it is older than the stale window.
+  const releaseLock = acquireFileLockSync("data/prospective/collector.lock");
+  try {
+    await collectOnce();
+  } finally {
+    releaseLock();
   }
 }
 
