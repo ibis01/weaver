@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-16T14:45:00Z'
+verifiedAt: '2026-12-16T17:05:00Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -536,10 +536,18 @@ evidence:
       scripts/check-status-docs.sh with an explicit exit-code contract
       (1 = structural failure fails the check; 2 = js-yaml unavailable
       degrades to a loud skip). The companion docs-status-check.yml
-      runner change (setup-node + npm ci) is prepared but UNPUBLISHED:
-      the authenticated GitHub App channel lacks the workflow scope, so
-      CI keeps running the freshness checks while structural validation
-      enforces wherever the dev tree is installed. The ledger was
+      runner change (setup-node + npm ci) remains UNPUBLISHED: the
+      WP-01S-F2 publication attempt through the authenticated GitHub
+      App channel was REJECTED with 403 Resource not accessible by
+      integration on POST /git/trees because the integration lacks the
+      workflow scope (verified finding F03 — the same channel
+      restriction documented in WP-01S-F; isolated by a control commit
+      WITHOUT the workflow file that succeeded). CI therefore continues
+      to run freshness checks with the structural validator's exit-2
+      loud-skip contract; closing D1 requires a channel with workflow
+      scope to publish the prepared runner change byte-identically
+      (exact content receipted in
+      docs/security/wp01s-f-security-register.md §6-F03). The ledger was
       migrated to conform WITHOUT
       strengthening any claim: out-of-vocabulary 'partial' claimClass
       mapped to 'built' with real dates (10ed3d9/d168195/55fbbce
@@ -592,9 +600,125 @@ evidence:
       (git CLI push has no credentials in this environment) with
       per-file blob-SHA byte verification after each commit; workflow
       files are additionally blocked on that channel (missing workflow
-      scope), so the prepared docs-status-check.yml runner change stays
-      in the working tree until a channel with workflow scope is
-      available.
+      scope — re-verified and precisely isolated during WP-01S-F2, see
+      the wp01sF2Closure entry), so the prepared docs-status-check.yml
+      runner change stays in the working tree until a channel with
+      workflow scope is available.
+  wp01sF2Closure:
+    at: '2026-12-16T17:05:00Z'
+    source: >-
+      WP-01S-F2 final security, research integrity and evidence closure
+      (findings F01-F06, RI-01..RI-05, EV-01..EV-04 per
+      docs/security/wp01s-f-security-register.md §WP-01S-F2).
+    state: >-
+      B1/F01: the run lock's elapsed-time stale takeover REMOVED —
+      acquisition is strictly fail-closed (exclusive create, unique
+      cryptographic ownership token, never unlinks another process's
+      lock, no time-based expiry; staleMs option now rejected with
+      TypeError), stale-lock recovery is operator-assisted with the
+      exact procedure in the ELOCKED diagnostic (verify owner is gone —
+      PID existence is never proof of ownership — then remove the
+      lockfile by hand and rerun); deterministic multiprocess tests:
+      6-process acquisition race (exactly one winner), live-owner
+      never-expired case, SIGKILLed-owner recovery.
+      B2/F02: per-wallet exclusive-create transaction lock around the
+      whole read-fetch-validate-write cycle in the trade-history
+      collector; cached records validated before reuse (schema,
+      rowCount/rows consistency, address binding; inconsistent records
+      quarantined byte-exact and re-fetched); complete evidence is
+      never replaced by an incomplete fetch; provider responses with
+      non-object rows are never cached as complete. B3/F05:
+      durability-critical writes fsync the payload BEFORE rename/link
+      and fsync the parent directory entry afterwards (best-effort,
+      result surfaced to callers; atomic visibility and crash durability
+      are documented as distinct guarantees; no power-loss claim where
+      directory fsync is unsupported). B4/F06: missing O_NOFOLLOW now
+      fails closed (EUNSUPPORTED) instead of silently writing through a
+      planted symlink; output-directory trust boundaries validated
+      component-by-component (symlinked or non-directory components →
+      ETRUST) before collectors write.
+      C1/RI-01: the freeze record is PARSED and VALIDATED before every
+      collection (grammar, mandatory inputs, hash binding to the
+      CURRENT frozen inputs); inconsistent/missing records quarantine
+      the run fail-closed (exit 2, original record preserved untouched);
+      a historical record is never regenerated from current files.
+      C2/RI-02: bounded write-ahead journal (data/prospective/journal.json,
+      atomic + fsynced) opened before the first append and removed after
+      the fsynced state write; startup reconciliation is deterministic
+      (cursor trusted only at its two legal post-crash positions;
+      buys_collected recomputed from evidence on drift; historical
+      reconciliation record preserved); counter-drift detection is
+      explicit. C3/RI-03: documented outcome → exit-code contract
+      (0 complete/no-new-blocks, 1 fatal, 2 invalid-research-state, 3
+      lock-contention, 4 partial-provider-failure, 5 quarantined-evidence;
+      OUTCOME banner on stderr) — partial coverage can no longer report
+      success; cursor never advances beyond confirmed coverage.
+      C4/RI-04: strict evidence load — malformed/truncated JSONL fails
+      closed (exit 5) with a byte-exact quarantine copy + receipt; the
+      silent per-line skip is removed.
+      D1/F03: BLOCKED at the publishing channel — the prepared
+      docs-status-check.yml runner change (setup-node with .nvmrc Node
+      22 + npm ci + explicit check-status-docs.sh execution) could not
+      be committed: the authenticated GitHub App integration lacks the
+      workflow scope (403 Resource not accessible by integration on
+      POST /git/trees with a workflow file in the tree; a control
+      commit WITHOUT the workflow file succeeded, isolating the exact
+      blocker). Structural validation on CI continues under the exit-2
+      loud-skip contract. Closing D1 requires operator action: grant
+      the GitHub App the workflow scope (or publish through a PAT with
+      workflow scope), then commit the prepared workflow content
+      byte-identically (receipted in the register §6-F03).
+      D2/D3/EV-04: validator requires evidence for PASSED trial windows
+      and for verified/passed gate claimClasses (the verified-claim
+      evasion via non-passed gate status is closed), rejects
+      contradictory status/claimClass combinations, rejects absolute
+      and traversal ('..') evidence references, and the CLI enforces
+      repository path containment (resolve + prefix check); URL-only
+      evidence emits a sufficiency WARNING — structural validity is
+      distinguished from evidentiary sufficiency without making CI
+      depend on external URL availability. Negative controls added for
+      every D3 case including the js-yaml-missing exit-2 contract (real
+      CLI fixture) and malformed-YAML handling.
+      E2/EV-02: the historical gitleaks classification was independently
+      reproduced (gitleaks 8.30.1, full history): 200/200 fingerprint
+      matches, 200/200 independent classification agreements (192
+      public-blockchain-address + 8 client-storage-key-name), 200/200
+      byte-level historical-context verifications at the original
+      commit+line, 0 unresolved, 0 discrepancies. E3: root npm audit 0;
+      cf-worker 1 moderate (deferred semver GHSA-rfgr-cjwv-66j6, DEP-01
+      tracked, NOT resolved). E4/EV-03: test-count reconciliation — the
+      local/remote delta (1,166+2p vs 1,165+3p) is exactly the S5 CLI
+      smoke test skipping explicitly on shallow checkouts (full-history
+      membership checks); no counts inflated. C5: frozen methodology
+      untouched (PEPE/PAIR, freeze date, cohort, attribution predicate,
+      windows, thresholds, weights, Window 4); scoring comparison vs
+      10ed3d9: 0 decision-field differences (only the run's own
+      receivedAt wall-clock value).
+    claimClass: built
+    evidenceRef:
+      - scripts/oneoff/lib/atomic-fs.js
+      - scripts/oneoff/lib/freeze-record.js
+      - scripts/oneoff/prospective-collect.js
+      - scripts/oneoff/pull-treatment-trade-history.js
+      - scripts/validate-status-ledger.js
+      - test/security/wp01sf2-collectors.test.js
+      - test/security/oneoff-hardening.test.js
+      - test/unit/status-ledger-validator.test.js
+      - docs/security/wp01s-f-security-register.md
+    note: >-
+      Remaining limitations: D1/F03 is BLOCKED on the publishing
+      channel's workflow scope (exact blocking point: 403 Resource not
+      accessible by integration on POST /git/trees with a workflow file
+      in the tree; a control commit without the workflow file
+      succeeded — the channel itself works for all non-workflow
+      content); the freeze-record hash mismatch discovered by C1
+      (js/intelligence/smart-money/wallet-profiler.js changed at
+      3d00ccb AFTER the 2026-10-18 freeze amendment) is a pre-existing
+      research-integrity defect recorded as openBlocker
+      freeze-record-input-drift — NOT silently corrected in this
+      security PR, the collector fails closed on it by design; CodeQL
+      re-scan receipt updated in docs/security/evidence/codeql-scans.json
+      for the WP-01S-F2 tree; cf-worker/ untouched (DEP-01 deferred).
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
     source: probe.yml snapshot content + bundle + headers checks (probe workflow change, NOT a cf-worker change)
@@ -673,6 +797,17 @@ openBlockers:
   - id: worker-changes-hold
     owner: maintainer
     detail: "ALL cf-worker/** changes are on HOLD until soak-end deploy window (one atomic deploy: validate -> deploy -> 4 smoke tests) per trial discipline"
+  - id: freeze-record-input-drift
+    owner: research package (WP-01C/0d)
+    detail: >-
+      DISCOVERED by WP-01S-F2 C1 (RI-05): the Gate 0d freeze record pins
+      js/intelligence/smart-money/wallet-profiler.js at its 2026-10-10
+      version (1c7ed0cb…) but the file changed at 3d00ccb (2026-10-21,
+      transaction attribution) without a freeze re-amendment — the
+      committed record no longer matches the current frozen input and
+      the collector now fails closed (exit 2) until the RESEARCH package
+      re-amends or re-records the freeze through its own process. This
+      security PR does NOT modify the freeze date, cohort or methodology.
   - id: token-rotation
     owner: operator
     detail: previously exposed credentials must remain revoked; no credential material is stored in this repository
