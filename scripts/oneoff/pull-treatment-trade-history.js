@@ -19,6 +19,9 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+// WP-01S-F S2-F: hardened fs helpers (atomic writes, existence-free reads)
+// removing the CWE-367 check-then-use pattern flagged by CodeQL.
+const { atomicWriteFileSync, readTextFileOrNull } = require("./lib/atomic-fs.js");
 
 const PEPE = "0x6982508145454ce325ddbe47a25d4ec3d2311933";
 const API_ES = "https://api.blockscout.com/1/api";
@@ -96,11 +99,22 @@ async function main() {
 
   for (let i = 0; i < buyers.length; i++) {
     const addr = buyers[i].address.toLowerCase();
+    // WP-01S-F S2-F (defense in depth for CWE-367/CWE-434 flags): the
+    // output path is derived from the local buyer list — enforce the
+    // 40-hex address shape so a corrupted or tampered list entry can
+    // never steer a write outside data/trade-history/.
+    if (!/^[0-9a-f]{40}$/.test(addr)) {
+      log("[" + (i+1) + "/" + buyers.length + "] refusing malformed address entry (not 40-hex)");
+      failed++;
+      continue;
+    }
     const outPath = path.join("data/trade-history", addr + ".json");
 
-    // Skip if already cached and non-empty
-    if (fs.existsSync(outPath)) {
-      const existing = JSON.parse(fs.readFileSync(outPath, "utf8"));
+    // Skip if already cached and non-empty (existence-free read — the
+    // append/write below no longer rides on an existsSync() check).
+    const cachedRaw = readTextFileOrNull(outPath);
+    if (cachedRaw !== null) {
+      const existing = JSON.parse(cachedRaw);
       if (existing.complete && existing.rows && existing.rows.length > 0) {
         log("[" + (i+1) + "/" + buyers.length + "] " + addr.slice(0, 10) + "  cached");
         skipped++;
@@ -120,7 +134,11 @@ async function main() {
       rowCount: res.rows.length,
       rows: res.rows,
     };
-    fs.writeFileSync(outPath, JSON.stringify(out));
+    // WP-01S-F S2-F (CWE-367): atomic replace — network-derived content is
+    // fully written to a unique temp file and renamed into place, so a
+    // concurrent rerun or reader never observes a torn cache file and the
+    // write cannot clobber through the stale cached-check above.
+    atomicWriteFileSync(outPath, JSON.stringify(out));
     log("    " + res.rows.length + " rows" + (res.complete ? "" : "  INCOMPLETE: " + res.reason));
 
     if (res.complete) ok++;

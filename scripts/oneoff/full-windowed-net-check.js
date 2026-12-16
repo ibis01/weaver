@@ -12,12 +12,16 @@
  * survivors become the candidate set for the attribution pipeline.
  *
  * Reads: pepe-buyers-final-v4.json (1,132 candidates)
- * Writes: /tmp/full-windowed-check.json
+ * Writes: full-windowed-check.json inside a private temp directory
+ * (fs.mkdtempSync, mode 0700) — never a fixed predictable /tmp path
+ * (WP-01S-F S2-F: CWE-377/378 fix).
  *
  * Env: BLOCKSCOUT_API_KEY (required for rate headroom)
  */
 
 const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const PEPE = "0x6982508145454ce325ddbe47a25d4ec3d2311933";
 const API = "https://api.blockscout.com/1/api";
 const KEY = process.env.BLOCKSCOUT_API_KEY || "";
@@ -172,12 +176,19 @@ async function main() {
     topNetHolders: netHolders.slice(0, 50),
   };
 
-  fs.writeFileSync("/tmp/full-windowed-check.json", JSON.stringify(out, null, 2));
+  // WP-01S-F S2-F (CWE-377/378): a fixed, predictable path in the shared
+  // /tmp directory lets a local attacker pre-create or symlink it (the
+  // file is opened without exclusive semantics and follows symlinks).
+  // Write into a fresh private 0700 directory instead and report the
+  // actual location.
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "full-windowed-check-"));
+  const outPath = path.join(outDir, "full-windowed-check.json");
+  fs.writeFileSync(outPath, JSON.stringify(out, null, 2), { mode: 0o600 });
 
   log("\n=== summary ===");
   for (const [k, v] of Object.entries(summary)) log("  " + k + ": " + v);
   log("\nNET_HOLDER candidates: " + netHolders.length);
-  log("written: /tmp/full-windowed-check.json");
+  log("written: " + outPath);
 
   console.log(JSON.stringify({
     netHolderCount: netHolders.length,

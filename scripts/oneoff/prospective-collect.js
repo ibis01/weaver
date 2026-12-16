@@ -3,6 +3,9 @@
 
 const fs = require("node:fs");
 const crypto = require("node:crypto");
+// WP-01S-F S2-F: hardened fs helpers (atomic writes, existence-free reads)
+// removing the CWE-367 check-then-use patterns flagged by CodeQL.
+const { atomicWriteFileSync, readTextFileOrNull, readBufferOrNull } = require("./lib/atomic-fs.js");
 
 const PEPE = "0x6982508145454ce325ddbe47a25d4ec3d2311933";
 const PAIR = "0xa43fe16908251ee70ef74718545e4fe6c5ccec9f";
@@ -90,7 +93,10 @@ async function fetchBuys(wallet, fromBlock, toBlock) {
 
 function writeFreezeHashes() {
   const hashPath = "data/prospective/freeze-hashes.txt";
-  if (fs.existsSync(hashPath)) return;
+  // WP-01S-F S2-F (CWE-367): no existsSync() probes remain in this
+  // function — the exclusive-create write below IS the existence check
+  // (atomic O_CREAT|O_EXCL), so an existing freeze record can never be
+  // clobbered through a check-then-use window.
   const files = [
     "data/pepe-buyer-list/v2.json",
     "scripts/oneoff/find-pepe-buyers-v5.js",
@@ -104,10 +110,21 @@ function writeFreezeHashes() {
     "",
   ];
   for (const f of files) {
-    if (!fs.existsSync(f)) { lines.push("MISSING " + f); continue; }
-    lines.push(sha256(fs.readFileSync(f)) + "  " + f);
+    const content = readBufferOrNull(f);
+    if (content === null) { lines.push("MISSING " + f); continue; }
+    lines.push(sha256(content) + "  " + f);
   }
-  fs.writeFileSync(hashPath, lines.join("\n") + "\n");
+  // WP-01S-F S2-F (CWE-367): exclusive-create write replaces the
+  // existsSync() check at the top of this function — the freeze record can
+  // no longer be silently clobbered if it appears between the check and
+  // the write. Observable behavior is unchanged: an existing freeze
+  // record is never overwritten (EEXIST is tolerated and logged).
+  try {
+    fs.writeFileSync(hashPath, lines.join("\n") + "\n", { flag: "wx", mode: 0o600 });
+  } catch (e) {
+    if (e && e.code === "EEXIST") { log("freeze hashes already recorded; leaving the existing record untouched"); return; }
+    throw e;
+  }
   log("freeze hashes recorded");
 }
 
@@ -120,8 +137,9 @@ async function main() {
   const buysPath = "data/prospective/buys.jsonl";
 
   let state;
-  if (fs.existsSync(statePath)) {
-    state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+  const stateRaw = readTextFileOrNull(statePath);
+  if (stateRaw !== null) {
+    state = JSON.parse(stateRaw);
   } else {
     log("initializing state (first run)");
     const currentBlock = await getLatestBlock();
@@ -133,7 +151,7 @@ async function main() {
       first_run_at: new Date().toISOString(),
       buys_collected: 0,
     };
-    fs.writeFileSync(statePath, JSON.stringify(state, null, 2));
+    atomicWriteFileSync(statePath, JSON.stringify(state, null, 2));
     log("state initialized at block " + currentBlock);
     log("no buys can exist yet (scanned = current). Run next week to collect.");
     return;
@@ -154,10 +172,13 @@ async function main() {
 
   let newBuys = 0, errors = 0, dupesSkipped = 0;
   // Load known tx hashes so rescans (cursor frozen by a partial failure)
-  // cannot append the same transaction twice.
+  // cannot append the same transaction twice. Read is existence-free
+  // (WP-01S-F S2-F): the append handle below is opened unconditionally —
+  // 'a' creates the file when missing, so no check-then-open race exists.
   const seen = new Set();
-  if (fs.existsSync(buysPath)) {
-    for (const line of fs.readFileSync(buysPath, "utf8").split("\n")) {
+  const buysRaw = readTextFileOrNull(buysPath);
+  if (buysRaw !== null) {
+    for (const line of buysRaw.split("\n")) {
       const s = line.trim();
       if (!s) continue;
       try { const j = JSON.parse(s); if (j.txHash) seen.add(j.txHash); } catch (e) { /* skip malformed line */ }
@@ -203,7 +224,10 @@ async function main() {
   state.last_run_partial = errors > 0;
   state.last_run_errors = errors;
   state.buys_collected += newBuys;
-  fs.writeFileSync(statePath, JSON.stringify(state, null, 2));
+  // WP-01S-F S2-F (CWE-367): atomic replace instead of write-through —
+  // readers (and a concurrent rerun) never observe a torn state file and
+  // the write no longer rides on the existsSync() check above.
+  atomicWriteFileSync(statePath, JSON.stringify(state, null, 2));
 
   log("");
   log("new buys: " + newBuys + "  total: " + state.buys_collected + "  errors: " + errors);
