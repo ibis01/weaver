@@ -1,0 +1,245 @@
+{
+  "schema": "weaver-security-evidence/codeql-scans-v1",
+  "generatedAt": "2026-12-16T13:57:53.524914+00:00",
+  "tool": {
+    "name": "CodeQL CLI",
+    "version": "2.27.7",
+    "bundle": "codeql-bundle-v2.27.7",
+    "javascriptQueryPack": "2.5.2",
+    "database": "javascript, fresh per run, all queries evaluated",
+    "analysisHost": "local engine run (operator environment)"
+  },
+  "querySuites": {
+    "default": {
+      "id": "javascript-code-scanning.qls",
+      "role": "GitHub default suite \u2014 what .github/workflows/codeql.yml publishes"
+    },
+    "extended": {
+      "id": "javascript-security-extended.qls",
+      "role": "extended research suite \u2014 includes high-severity security queries"
+    }
+  },
+  "contentBaseline": {
+    "commit": "284bff0d84868c7bcb7f15460c4dc29ddeb2b7c6",
+    "note": "post-fix scans ran on the branch working tree whose complete JavaScript analysis surface is byte-identical to this commit; the working-tree diff against it contains no additional .js source with findings (see jsSurfaceDiff)",
+    "preFixCommit": "d49490e825026fdb2eec20d3751fb3ac94b024f3"
+  },
+  "preFix": {
+    "commit": "d49490e825026fdb2eec20d3751fb3ac94b024f3",
+    "defaultSuite": {
+      "findings": 0,
+      "high": 0
+    },
+    "extendedSuite": {
+      "findings": 19,
+      "high": 7
+    },
+    "highFindings": [
+      {
+        "id": "F1",
+        "rule": "js/insecure-temporary-file",
+        "cwe": [
+          "CWE-377",
+          "CWE-378"
+        ],
+        "sev": 7.0,
+        "location": "scripts/oneoff/windowed-net-check.js:159 (pre-fix line)"
+      },
+      {
+        "id": "F2",
+        "rule": "js/insecure-temporary-file",
+        "cwe": [
+          "CWE-377",
+          "CWE-378"
+        ],
+        "sev": 7.0,
+        "location": "scripts/oneoff/full-windowed-net-check.js:175 (pre-fix line)"
+      },
+      {
+        "id": "F3",
+        "rule": "js/file-system-race",
+        "cwe": [
+          "CWE-367"
+        ],
+        "sev": 7.7,
+        "location": "scripts/oneoff/prospective-collect.js:110 (pre-fix line)"
+      },
+      {
+        "id": "F4",
+        "rule": "js/file-system-race",
+        "cwe": [
+          "CWE-367"
+        ],
+        "sev": 7.7,
+        "location": "scripts/oneoff/prospective-collect.js:136 (pre-fix line)"
+      },
+      {
+        "id": "F5",
+        "rule": "js/file-system-race",
+        "cwe": [
+          "CWE-367"
+        ],
+        "sev": 7.7,
+        "location": "scripts/oneoff/prospective-collect.js:167 (pre-fix line)"
+      },
+      {
+        "id": "F6",
+        "rule": "js/file-system-race",
+        "cwe": [
+          "CWE-367"
+        ],
+        "sev": 7.7,
+        "location": "scripts/oneoff/prospective-collect.js:206 (pre-fix line)"
+      },
+      {
+        "id": "F7",
+        "rule": "js/file-system-race",
+        "cwe": [
+          "CWE-367"
+        ],
+        "sev": 7.7,
+        "location": "scripts/oneoff/pull-treatment-trade-history.js:123 (pre-fix line)"
+      }
+    ]
+  },
+  "postFix": {
+    "defaultSuite": {
+      "findings": 0,
+      "high": 0,
+      "sarifArtifact": {
+        "name": "codeql-default-final.sarif",
+        "sha256": "086d90fff20c118628fd143b65b875711bd800e89ccef0a6270744c68b86629b",
+        "location": "operator evidence directory (not committed)",
+        "note": "full SARIF retained and digest-verified in the operator environment; the repository publishing channel (authenticated contents API) cannot carry files above roughly 130 KB (the 259 KB and 425 KB SARIFs exceed it), so the committed evidence is the per-finding detail above plus these digests",
+        "redaction": "absolute toolchain/checkout paths replaced by <CODEQL-TOOLCHAIN>/<CHECKOUT>/<SANDBOX> placeholders"
+      }
+    },
+    "extendedSuite": {
+      "findings": 11,
+      "high": 0,
+      "results": [
+        {
+          "rule": "js/http-to-file-access",
+          "cwe": [
+            "CWE-912",
+            "CWE-434"
+          ],
+          "securitySeverity": "6.3",
+          "file": "scripts/fetch-market-data.js",
+          "line": 102
+        },
+        {
+          "rule": "js/http-to-file-access",
+          "cwe": [
+            "CWE-912",
+            "CWE-434"
+          ],
+          "securitySeverity": "6.3",
+          "file": "scripts/oneoff/find-pepe-buyers-v2.js",
+          "line": 210
+        },
+        {
+          "rule": "js/http-to-file-access",
+          "cwe": [
+            "CWE-912",
+            "CWE-434"
+          ],
+          "securitySeverity": "6.3",
+          "file": "scripts/oneoff/find-pepe-buyers-v3.js",
+          "line": 143
+        },
+        {
+          "rule": "js/http-to-file-access",
+          "cwe": [
+            "CWE-912",
+            "CWE-434"
+          ],
+          "securitySeverity": "6.3",
+          "file": "scripts/oneoff/find-pepe-buyers.js",
+          "line": 142
+        },
+        {
+          "rule": "js/http-to-file-access",
+          "cwe": [
+            "CWE-912",
+            "CWE-434"
+          ],
+          "securitySeverity": "6.3",
+          "file": "scripts/oneoff/lib/atomic-fs.js",
+          "line": 34
+        },
+        {
+          "rule": "js/file-access-to-http",
+          "cwe": [
+            "CWE-200"
+          ],
+          "securitySeverity": "6.5",
+          "file": "scripts/oneoff/check-eval-window-availability.js",
+          "line": 59
+        },
+        {
+          "rule": "js/file-access-to-http",
+          "cwe": [
+            "CWE-200"
+          ],
+          "securitySeverity": "6.5",
+          "file": "scripts/oneoff/full-windowed-net-check.js",
+          "line": 57
+        },
+        {
+          "rule": "js/file-access-to-http",
+          "cwe": [
+            "CWE-200"
+          ],
+          "securitySeverity": "6.5",
+          "file": "scripts/oneoff/prospective-collect.js",
+          "line": 32
+        },
+        {
+          "rule": "js/file-access-to-http",
+          "cwe": [
+            "CWE-200"
+          ],
+          "securitySeverity": "6.5",
+          "file": "scripts/oneoff/pull-entry-blocks-v1.js",
+          "line": 20
+        },
+        {
+          "rule": "js/file-access-to-http",
+          "cwe": [
+            "CWE-200"
+          ],
+          "securitySeverity": "6.5",
+          "file": "scripts/oneoff/windowed-net-check.js",
+          "line": 40
+        },
+        {
+          "rule": "js/file-access-to-http",
+          "cwe": [
+            "CWE-200"
+          ],
+          "securitySeverity": "6.5",
+          "file": "scripts/pattern-check-v2.js",
+          "line": 87
+        }
+      ],
+      "sarifArtifact": {
+        "name": "codeql-extended-final.sarif",
+        "sha256": "f661e06317e76dc38b2dc46d66c7ae4a95eddcf0d4b47ddfbf80a8c1e23398d2",
+        "location": "operator evidence directory (not committed)",
+        "note": "full SARIF retained and digest-verified in the operator environment; the repository publishing channel (authenticated contents API) cannot carry files above roughly 130 KB (the 259 KB and 425 KB SARIFs exceed it), so the committed evidence is the per-finding detail above plus these digests",
+        "redaction": "absolute toolchain/checkout paths replaced by <CODEQL-TOOLCHAIN>/<CHECKOUT>/<SANDBOX> placeholders"
+      }
+    }
+  },
+  "disposition": {
+    "highFindings": "all 7 remediated and regression-pinned (see docs/security/wp01s-f-codeql-extended-findings.md)",
+    "belowThreshold": "11 findings assessed by design of operator-run research tooling; NOT suppressed; one (buyer-list-derived path) resolved by the acceptance-correction A canonical address guard",
+    "suppressions": "none added (no // codeql[...] suppressions, no config removals)"
+  },
+  "limitations": [
+    "CodeQL alert numbers derive from local engine runs; the GitHub code-scanning alert API remains token-blocked in this environment, so remote workflow results are authoritative once visible.",
+    "SARIF files are redacted copies: absolute toolchain/checkout paths are replaced by <CODEQL-TOOLCHAIN>/<CHECKOUT>/<SANDBOX> placeholders; no credential material was present.",
+    "The two raw SARIF files (259 KB default, 425 KB extended) exceed the contents-API publishing ceiling; their SHA-256 digests and complete per-finding detail are committed here instead, and the full files remain available to the reviewer on request."
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "schema": "weaver-security-evidence/dependency-audit-v1",
+  "generatedAt": "2026-12-16T13:57:53.524914+00:00",
+  "root": {
+    "manifest": "package.json / package-lock.json (npm-regenerated)",
+    "auditCommand": "npm audit --json",
+    "exitStatus": 0,
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "note": "js-yaml declared as an explicit devDependency (exact 5.4.2) for scripts/validate-status-ledger.js \u2014 no longer an incidental transitive of mocha; lockfile updated by npm, one line (devDependencies entry), resolved version unchanged"
+  },
+  "cfWorker": {
+    "manifest": "cf-worker/package.json / cf-worker/package-lock.json (FROZEN \u2014 no file changed)",
+    "auditCommand": "npm audit --json (in cf-worker/)",
+    "exitStatus": 1,
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 1,
+      "high": 0,
+      "critical": 0,
+      "total": 1
+    },
+    "advisories": [
+      {
+        "module": "semver",
+        "severity": "moderate",
+        "title": "node-semver has Regular Expression Denial of Service (ReDoS) in range parsing",
+        "ghsa": "GHSA-rfgr-cjwv-66j6",
+        "cve": "CVE-2026-137201",
+        "fixAvailable": true,
+        "disposition": "deferred under worker-changes-hold \u2014 smallest compatible fix validated out-of-tree; proposal, diffs and SHA-256 digests in docs/security/wp01s-f-semver-remediation-proposal.md"
+      }
+    ],
+    "ciGate": "npm audit --audit-level=high \u2014 the single moderate does not fail CI"
+  }
+}

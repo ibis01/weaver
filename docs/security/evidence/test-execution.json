@@ -1,0 +1,84 @@
+{
+  "schema": "weaver-security-evidence/test-execution-v1",
+  "generatedAt": "2026-12-16T13:57:53.524914+00:00",
+  "contentBaseline": {
+    "commit": "284bff0d84868c7bcb7f15460c4dc29ddeb2b7c6",
+    "note": "working tree equals this commit plus the WP-01S-F acceptance-correction changeset"
+  },
+  "environment": {
+    "node": "v24.23.0",
+    "npm": "11.21.3",
+    "nvmrc": "22.23.3",
+    "privilegedExecution": false,
+    "platform": "linux (sandbox); mocha via npx"
+  },
+  "suites": [
+    {
+      "name": "unit",
+      "command": "npx mocha --require test/setup.js --ui bdd 'test/unit/**/*.test.js'",
+      "passing": 914,
+      "pending": 2,
+      "failing": 0,
+      "exitStatus": 0,
+      "note": "2 pending are long-standing declared placeholders, unchanged from baseline"
+    },
+    {
+      "name": "integration",
+      "command": "npx mocha --require test/setup.js --ui bdd 'test/integration/**/*.test.js' --timeout 5000",
+      "passing": 30,
+      "pending": 0,
+      "failing": 0,
+      "exitStatus": 0
+    },
+    {
+      "name": "security",
+      "command": "npx mocha --require test/setup.js --ui bdd 'test/security/**/*.test.js'",
+      "passing": 143,
+      "pending": 0,
+      "failing": 0,
+      "exitStatus": 0,
+      "note": "82 existing + 32 oneoff-hardening (S2-F + acceptance-correction B) + 29 canonical-address regression (acceptance correction A)"
+    },
+    {
+      "name": "e2e (playwright chromium)",
+      "command": "npx playwright test",
+      "passing": 36,
+      "pending": 0,
+      "failing": 0,
+      "exitStatus": 0
+    },
+    {
+      "name": "cf-worker (vitest, committed lockfile via npm ci)",
+      "command": "npm test (in cf-worker/)",
+      "passing": 43,
+      "pending": 0,
+      "failing": 0,
+      "exitStatus": 0,
+      "note": "frozen directory \u2014 no file changed; suite run as receipt only"
+    }
+  ],
+  "totals": {
+    "passing": 1166,
+    "pending": 2,
+    "failing": 0,
+    "exitStatus": 0
+  },
+  "comparisonToBaseline": {
+    "baselinePassing": 1066,
+    "baselinePending": 2,
+    "baselineComposition": {
+      "unit": 875,
+      "integration": 30,
+      "security": 82,
+      "worker": 43,
+      "e2e": 36
+    },
+    "currentPassing": 1166,
+    "currentPending": 2,
+    "deltaPassing": 100,
+    "note": "+100 vs the pre-WP-01S-F baseline: +39 ledger-validator unit tests (S5), +47 oneoff-hardening security tests (15 S2-F initial + 32 acceptance-correction B), +29 canonical-address regression tests (acceptance correction A); intermediate receipt after the S5-only preparation was 1,120 (register section 2, superseded by this file)"
+  },
+  "artifacts": {
+    "distByteIdentity": "build + minify re-run: dist/bundle.js fe0f5a5\u2026, dist/bundle.min.js e45b26e\u2026 \u2014 byte-identical to committed artifacts (sha1)"
+  }
+}

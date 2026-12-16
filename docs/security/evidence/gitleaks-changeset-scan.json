@@ -1,0 +1,16 @@
+{
+  "schema": "weaver-security-evidence/gitleaks-changeset-scan-v1",
+  "generatedAt": "2026-12-16T13:57:53.524914+00:00",
+  "tool": {
+    "name": "gitleaks",
+    "version": "8.30.1",
+    "mode": "detect --no-git",
+    "config": ".gitleaks.toml (repository config, unchanged)"
+  },
+  "scope": "all 20 files modified or added by the WP-01S-F changeset plus acceptance corrections",
+  "filesScanned": 20,
+  "bytesScanned": 186474,
+  "findings": 0,
+  "result": "no leaks found",
+  "fullHistoryContext": "200 historical findings classified separately in gitleaks-full-history-classification.json; no new leaks introduced by this changeset"
+}
