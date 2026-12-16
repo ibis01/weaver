@@ -1,0 +1,44 @@
+{
+ "schema": "weaver-security-evidence/gitleaks-reconciliation-v1",
+ "generatedAt": "2026-12-16T20:52:51.000Z",
+ "tool": {
+  "name": "gitleaks",
+  "version": "8.30.1",
+  "invocation": "gitleaks detect --source . --config .gitleaks.toml --report-format json (full git history)"
+ },
+ "contentBaseline": {
+  "commit": "a509e32230c7557097b87569cb5203ed17a02778",
+  "tree": "616b770d2903fc040ca9ed2c9cb86737e217b8d0",
+  "note": "full git history scan reproduced from the repository checkout; classification verification is history-independent"
+ },
+ "method": {
+  "reproduction": "gitleaks detect --source . --config .gitleaks.toml --report-format json over the FULL git history; every fresh finding matched to the published register entry by id = sha256(gitleaks Fingerprint) truncated to 16 hex",
+  "independentClassification": "re-derived from the secret value shape alone (0x+40hex => public-blockchain-address; dotted/short alphanumeric literal => client-storage-key-name; anything else => UNRESOLVED)",
+  "historicalContextVerification": "for every finding, git show <commit>:<file> line <startLine> must contain the flagged value — byte-level verification against the ORIGINAL historical blob, independent of the working tree"
+ },
+ "summary": {
+  "freshScanFindings": 200,
+  "registerFindings": 200,
+  "fingerprintMatches": 200,
+  "classificationAgreements": 200,
+  "historicalContextVerified": 200,
+  "independentClassificationCounts": {
+   "public-blockchain-address": 192,
+   "client-storage-key-name": 8
+  },
+  "registerClassificationCounts": {
+   "public-blockchain-address": 192,
+   "client-storage-key-name": 8
+  },
+  "unmatchedRegisterIds": [],
+  "discrepancies": [],
+  "unresolvedCount": 0
+ },
+ "perFindingDetail": {
+  "location": "operator evidence dir (digest-receipted; the complete per-finding array ships with the delivery evidence package and is available to the reviewer on request)",
+  "findingsArraySha256": "766c923a6c0f1c7ea1a406eb35b060877e4b288d33ed043b509566db8139e1b4",
+  "findingsCount": 200,
+  "note": "each entry carries id/rule/file/startLine/commit/redactedValue/inRegister/registerClassification/independentClassification/valueShape/historicalContextVerified; redacted values never exceed an 8-char prefix"
+ },
+ "verdict": "200/200 fingerprint matches, 200/200 independent classification agreements (192 public-blockchain-address + 8 client-storage-key-name), 200/200 historical-context verifications, 0 unmatched register ids, 0 discrepancies, 0 unresolved — the published 192+8 classification is VERIFIED; no rotation required"
+}

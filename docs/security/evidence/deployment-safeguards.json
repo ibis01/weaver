@@ -1,87 +1,22 @@
 {
-  "schema": "weaver-security-evidence/deployment-safeguards-v1",
-  "generatedAt": "2026-12-16T13:57:53.524914+00:00",
-  "mode": "strictly read-only audit (no workflow, configuration, deployment or credential changed)",
-  "authorizationModel": {
-    "deployEntryPoint": "deploy-worker.yml two-stage (validate-worker dry-runs -> deploy-production)",
-    "environmentGate": {
-      "environment": "deploy-production",
-      "requiredReviewer": "intended but NOT verifiable via API on this account plan",
-      "blocker": "environment-reviewers"
-    },
-    "credentialGate": {
-      "secret": "CLOUDFLARE_API_TOKEN",
-      "behavior": "hard-fail when unset",
-      "currentSecretState": "absent -> deploys fail-closed",
-      "blocker": "deploy-credentials"
-    },
-    "concurrency": "deploy + rollback share the deploy-production group (serialized, no cancel-in-progress)",
-    "triggerScope": "push to main touching cf-worker/** or worker config files, or manual dispatch \u2014 never PR branches",
-    "verdict": "fail-closed and properly gated on the GitHub Actions path"
+ "schema": "weaver-security-evidence/deployment-safeguards-v1",
+ "generatedAt": "2026-12-16T20:59:01.127Z",
+ "mode": "strictly read-only audit (no workflow, configuration, deployment or credential changed)",
+ "wp01sF2Reverification": {
+  "contentBaseline": {
+   "commit": "a509e32230c7557097b87569cb5203ed17a02778",
+   "tree": "616b770d2903fc040ca9ed2c9cb86737e217b8d0"
   },
-  "cloudflareConnector": {
-    "present": true,
-    "evidence": "PR #78 CI carries a Workers Builds check",
-    "history": "two assets-only deployments of weaver-proxy (2026-11-24, f90b0c3, 083c8b7) \u2014 recorded in root wrangler.jsonc header",
-    "mitigation": "root-level wrangler.jsonc makes wrangler deploys deterministic (script + assets + bindings, run_worker_first); preview bindings isolated (separate preview KV/D1)",
-    "residualRisk": "connector path bypasses the deploy-production environment gate and smoke tests on automatic main pushes; remediation requires Cloudflare dashboard access outside this environment"
+  "mode": "strictly read-only (no Cloudflare setting, workflow, credential or deployment touched)",
+  "observations": {
+   "workersBuildsConnector": "PR #78 check runs include \"Workers Builds: weaver-proxy\" (conclusion success at the audited baseline 64a41f16) — the automatic Cloudflare build channel remains ACTIVE on non-main branches, outside the deploy-production environment gate; residual risk unchanged and documented (requires Cloudflare dashboard access to change — not held here)",
+   "previewIsolation": "root wrangler.jsonc pins preview bindings to separate preview KV/D1 resources (branch builds cannot contaminate production data) — config re-read at the final tree, unchanged",
+   "deployAuthorization": "deploy-worker.yml still fails closed without CLOUDFLARE_API_TOKEN (absent); deploy-production environment gate in place; no deploy executed",
+   "rollbackReadiness": "rollback-worker.yml unchanged (environment gate + credential gate + audited reason + version-id validation); restore drill remains NOT executed (lastRestoreDrill null) — readiness NOT claimed",
+   "monitoring": "probe.yml 15-min content-gated probe + two-failure alert policy unchanged; observability-plan doc-consistency note unchanged",
+   "workerFreeze": "cf-worker/ untouched by WP-01S-F2 (published diff scope: scripts/oneoff + lib, tests, docs/security, docs/status-ledger.yml)",
+   "window4": "trialWindows.window-4 remains frozen-not-started; no preregistered methodology field modified"
   },
-  "rollback": {
-    "fastPath": "rollback-worker.yml (wrangler rollback, same env gate + credential gate + audited sanitized reason + validated version id + post-rollback smoke)",
-    "slowPath": "redeploy last known-good commit",
-    "evidence": "RELEASE_MANIFEST.md artifact per deploy (commit, bundle digest, versions, smoke outcomes, rollback pointer), retained 90 days",
-    "drillState": "not yet executed \u2014 lastRestoreDrill null in ledger (open acceptance item)"
-  },
-  "monitoring": {
-    "probe": "probe.yml every 15 min: health, CORS preflight, validation gate, read path, snapshot content gate, bundle size, security headers",
-    "alerting": "two consecutive failed probes -> ALERT_WEBHOOK_URL (optional) + rolling probe-alert GitHub issue",
-    "gap": "observability-plan P0 detectors (deploy-failure webhook, backup watchdog) still planned"
-  },
-  "followUps": [
-    {
-      "id": "S6-A",
-      "priority": "medium",
-      "title": "connector path parity",
-      "detail": "disable connector for main or wire it to the same smoke suite; requires Cloudflare dashboard access"
-    },
-    {
-      "id": "S6-B",
-      "priority": "medium",
-      "title": "environment reviewer enforcement",
-      "detail": "configure deploy-production required reviewer when the plan allows; upgrade ledger entry to verified"
-    },
-    {
-      "id": "S6-C",
-      "priority": "medium",
-      "title": "rollback/restore drill",
-      "detail": "execute docs/restore-drill-runbook.md and record lastRestoreDrill"
-    },
-    {
-      "id": "S6-D",
-      "priority": "low",
-      "title": "deploy smoke webhook",
-      "detail": "post smoke-test failures to ALERT_WEBHOOK_URL"
-    },
-    {
-      "id": "S6-E",
-      "priority": "low",
-      "title": "token rotation attestation",
-      "detail": "record operator confirmation that previously exposed credentials remain revoked"
-    }
-  ],
-  "unresolvedOperationalBlockers": [
-    {
-      "id": "deploy-credentials",
-      "detail": "CLOUDFLARE_API_TOKEN absent from repository secrets \u2014 production deploys fail-closed"
-    },
-    {
-      "id": "environment-reviewers",
-      "detail": "environment-protection API returns 404 on this plan; required-reviewer policy not verifiable/enforceable via API"
-    },
-    {
-      "id": "token-rotation",
-      "detail": "previously exposed credentials must remain revoked; rotation attestation outstanding"
-    }
-  ],
-  "verdict": "no deployment performed in this wave; branch changes no deployment behavior; blockers honestly recorded rather than silently accepted"
+  "verdict": "no deployment-safeguard claim upgraded; all previously recorded operational blockers remain open and operator-verifiable"
+ }
 }

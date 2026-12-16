@@ -1,16 +1,20 @@
 {
-  "schema": "weaver-security-evidence/gitleaks-changeset-scan-v1",
-  "generatedAt": "2026-12-16T13:57:53.524914+00:00",
-  "tool": {
-    "name": "gitleaks",
-    "version": "8.30.1",
-    "mode": "detect --no-git",
-    "config": ".gitleaks.toml (repository config, unchanged)"
-  },
-  "scope": "all 20 files modified or added by the WP-01S-F changeset plus acceptance corrections",
-  "filesScanned": 20,
-  "bytesScanned": 186474,
-  "findings": 0,
-  "result": "no leaks found",
-  "fullHistoryContext": "200 historical findings classified separately in gitleaks-full-history-classification.json; no new leaks introduced by this changeset"
+ "schema": "weaver-security-evidence/gitleaks-changeset-scan-v1",
+ "generatedAt": "2026-12-16T20:59:01.126Z",
+ "tool": {
+  "name": "gitleaks",
+  "version": "8.30.1",
+  "mode": "detect --no-git",
+  "config": ".gitleaks.toml (repository config, unchanged)"
+ },
+ "scope": "all 10 files changed by the WP-01S-F2 changeset vs the acceptance baseline 64a41f16a2af3b81c90ae301c7a8f7c5b884930a (9 modified + 1 new: scripts/oneoff/lib/freeze-record.js; the prepared docs-status-check.yml runner change is NOT part of the published changeset — F03 blocked on channel, content receipted in the register §6.1)",
+ "filesScanned": 10,
+ "bytesScanned": 260495,
+ "findings": 0,
+ "result": "no leaks found",
+ "fullHistoryContext": "the 200 historical findings are unchanged and independently re-verified in gitleaks-reconciliation.json (EV-02)",
+ "contentBaseline": {
+  "commit": "a509e32230c7557097b87569cb5203ed17a02778",
+  "tree": "616b770d2903fc040ca9ed2c9cb86737e217b8d0"
+ }
 }

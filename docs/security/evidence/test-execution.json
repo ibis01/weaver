@@ -1,84 +1,96 @@
 {
-  "schema": "weaver-security-evidence/test-execution-v1",
-  "generatedAt": "2026-12-16T13:57:53.524914+00:00",
-  "contentBaseline": {
-    "commit": "284bff0d84868c7bcb7f15460c4dc29ddeb2b7c6",
-    "note": "working tree equals this commit plus the WP-01S-F acceptance-correction changeset"
+ "schema": "weaver-security-evidence/test-execution-v1",
+ "generatedAt": "2026-12-16T20:59:01.122Z",
+ "contentBaseline": {
+  "commit": "e995fbe911f9d5843c88a4dd9f46c7da8df28e01",
+  "tree": "f74dc8d3509113d7f9bcd8e5b367bd89c6fc86ac",
+  "note": "WP-01S-F2 final implementation tree; suites executed with Node.js 22.23.3 (the .nvmrc version); re-run at the published head — analyzed source identical (docs-only commits after e995fbe)."
+ },
+ "environment": {
+  "node": "v22.23.3",
+  "npm": "11.21.3",
+  "nvmrc": "22.23.3",
+  "privilegedExecution": false,
+  "platform": "linux (sandbox); mocha via npx",
+  "note": "executed with the exact .nvmrc version (Node 22)"
+ },
+ "suites": [
+  {
+   "name": "unit",
+   "command": "npx mocha --require test/setup.js --ui bdd 'test/unit/**/*.test.js'",
+   "passing": 925,
+   "pending": 2,
+   "failing": 0,
+   "exitStatus": 0,
+   "note": "914 + 11 WP-01S-F2 D3 negative controls; 2 pending are long-standing declared placeholders"
   },
-  "environment": {
-    "node": "v24.23.0",
-    "npm": "11.21.3",
-    "nvmrc": "22.23.3",
-    "privilegedExecution": false,
-    "platform": "linux (sandbox); mocha via npx"
+  {
+   "name": "integration",
+   "command": "npx mocha --require test/setup.js --ui bdd 'test/integration/**/*.test.js' --timeout 5000",
+   "passing": 30,
+   "pending": 0,
+   "failing": 0,
+   "exitStatus": 0
   },
-  "suites": [
-    {
-      "name": "unit",
-      "command": "npx mocha --require test/setup.js --ui bdd 'test/unit/**/*.test.js'",
-      "passing": 914,
-      "pending": 2,
-      "failing": 0,
-      "exitStatus": 0,
-      "note": "2 pending are long-standing declared placeholders, unchanged from baseline"
-    },
-    {
-      "name": "integration",
-      "command": "npx mocha --require test/setup.js --ui bdd 'test/integration/**/*.test.js' --timeout 5000",
-      "passing": 30,
-      "pending": 0,
-      "failing": 0,
-      "exitStatus": 0
-    },
-    {
-      "name": "security",
-      "command": "npx mocha --require test/setup.js --ui bdd 'test/security/**/*.test.js'",
-      "passing": 143,
-      "pending": 0,
-      "failing": 0,
-      "exitStatus": 0,
-      "note": "82 existing + 32 oneoff-hardening (S2-F + acceptance-correction B) + 29 canonical-address regression (acceptance correction A)"
-    },
-    {
-      "name": "e2e (playwright chromium)",
-      "command": "npx playwright test",
-      "passing": 36,
-      "pending": 0,
-      "failing": 0,
-      "exitStatus": 0
-    },
-    {
-      "name": "cf-worker (vitest, committed lockfile via npm ci)",
-      "command": "npm test (in cf-worker/)",
-      "passing": 43,
-      "pending": 0,
-      "failing": 0,
-      "exitStatus": 0,
-      "note": "frozen directory \u2014 no file changed; suite run as receipt only"
-    }
-  ],
-  "totals": {
-    "passing": 1166,
-    "pending": 2,
-    "failing": 0,
-    "exitStatus": 0
+  {
+   "name": "security",
+   "command": "npx mocha --require test/setup.js --ui bdd 'test/security/**/*.test.js'",
+   "passing": 177,
+   "pending": 0,
+   "failing": 0,
+   "exitStatus": 0,
+   "note": "82 existing + 39 oneoff-hardening (S2-F + acceptance-correction B + WP-01S-F2 B1 multiprocess lock behavior) + 29 canonical-address regression (acceptance correction A) + 27 WP-01S-F2 behavioral/grammar tests (C1 freeze validation, C2 journal reconciliation, C3 outcome contract, C4 evidence quarantine, B2 cache transactions, B3/B4 fail-closed fs behavior, freeze-record grammar)"
   },
-  "comparisonToBaseline": {
-    "baselinePassing": 1066,
-    "baselinePending": 2,
-    "baselineComposition": {
-      "unit": 875,
-      "integration": 30,
-      "security": 82,
-      "worker": 43,
-      "e2e": 36
-    },
-    "currentPassing": 1166,
-    "currentPending": 2,
-    "deltaPassing": 100,
-    "note": "+100 vs the pre-WP-01S-F baseline: +39 ledger-validator unit tests (S5), +47 oneoff-hardening security tests (15 S2-F initial + 32 acceptance-correction B), +29 canonical-address regression tests (acceptance correction A); intermediate receipt after the S5-only preparation was 1,120 (register section 2, superseded by this file)"
+  {
+   "name": "e2e (playwright chromium)",
+   "command": "npx playwright test",
+   "passing": 36,
+   "pending": 0,
+   "failing": 0,
+   "exitStatus": 0
   },
-  "artifacts": {
-    "distByteIdentity": "build + minify re-run: dist/bundle.js fe0f5a5\u2026, dist/bundle.min.js e45b26e\u2026 \u2014 byte-identical to committed artifacts (sha1)"
+  {
+   "name": "cf-worker (vitest, committed lockfile via npm ci)",
+   "command": "npm test (in cf-worker/)",
+   "passing": 43,
+   "pending": 0,
+   "failing": 0,
+   "exitStatus": 0,
+   "note": "frozen directory — no file changed; suite run as receipt only"
   }
+ ],
+ "totals": {
+  "unit": 925,
+  "integration": 30,
+  "security": 177,
+  "worker": 43,
+  "e2e": 36,
+  "passing": 1211,
+  "pending": 2,
+  "note": "pre-WP-01S-F2 published receipt: 1,166 passing + 2 pending"
+ },
+ "comparisonToBaseline": {
+  "independentlyObservedRemoteBaseline": {
+   "unit": 913,
+   "integration": 30,
+   "security": 143,
+   "worker": 43,
+   "playwright": 36,
+   "passing": 1165,
+   "pending": 3
+  },
+  "earlierLocalReceipt": {
+   "unit": 914,
+   "passing": 1166,
+   "pending": 2
+  },
+  "reconciliation": {
+   "deltaPassing": 1,
+   "deltaPending": 1,
+   "explanation": "EXACTLY one unit test differs between the local full-history checkout and the remote shallow clone: the S5 CLI smoke test (test/unit/status-ledger-validator.test.js) requires FULL git history for commit-membership assertions and skips EXPLICITLY (this.skip() on the presence of .git/shallow) on the test-and-build workflow's depth-1 clone — an explicit, documented skip (pending), never a silent pass or a weakened gate. No tests were added/removed/superseded between the two counts; the WP-01S-F2 wave ADDS 27 security tests, 11 unit D3 negative controls and 6 oneoff-hardening tests, all included in the current receipts. Counts are not inflated by counting targeted subsets twice."
+  }
+ },
+ "artifacts": {
+  "distByteIdentity": "build + minify re-run: dist/bundle.js fe0f5a5…, dist/bundle.min.js e45b26e… — byte-identical to committed artifacts (sha1)"
+ }
 }
