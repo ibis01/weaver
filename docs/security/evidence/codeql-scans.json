@@ -22,7 +22,7 @@
  "contentBaseline": {
   "commit": "e995fbe911f9d5843c88a4dd9f46c7da8df28e01",
   "tree": "f74dc8d3509113d7f9bcd8e5b367bd89c6fc86ac",
-  "note": "WP-01S-F2 post-implementation scans ran on a fresh database created from the final implementation source tree. The last commit touching analyzed source files (scripts/ + tests/) is e995fbe911f9d5843c88a4dd9f46c7da8df28e01; the branch head a509e32230c7557097b87569cb5203ed17a02778 differs from it ONLY by docs/security + docs/status-ledger.yml (git diff --name-only e995fbe..HEAD), so the analyzed JavaScript surface is byte-identical at the published head."
+  "note": "WP-01S-F2 post-implementation scans ran on a fresh database created from the final implementation source tree. The last commit touching analyzed source files (scripts/ + tests/) is e995fbe911f9d5843c88a4dd9f46c7da8df28e01; the published head (now f174bfb6e89a932751525a102383387044ea9a5e) differs from it ONLY by docs/security + docs/status-ledger.yml (git diff --name-only e995fbe..HEAD), so the analyzed JavaScript surface is byte-identical at the published head."
  },
  "preFix": {
   "commit": "d49490e825026fdb2eec20d3751fb3ac94b024f3",
