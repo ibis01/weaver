@@ -32,6 +32,8 @@
  *       scripts/check-status-docs.sh.
  */
 
+const path = require('node:path');
+
 const CLAIM_CLASSES = ['built', 'verified', 'passed', 'historical'];
 const GATE_STATUSES = ['open', 'partial', 'in-progress', 'passed', 'failed', 'historical'];
 const PHASE_STATUSES = ['not-started', 'partial', 'in-progress', 'not-passed', 'blocked', 'passed', 'historical'];
@@ -84,6 +86,11 @@ function ageInDays(iso, now) {
  *   - repository-relative path that exists      -> ctx.exists(path)
  *   - 40-hex commit SHA present in the checkout -> ctx.commitExists(sha)
  *   - https:// URL
+ *
+ * WP-01S-F2 D2/EV-04: the grammar explicitly rejects references that
+ * are NOT repository-relative — absolute paths and '..' traversal
+ * segments are out-of-repository evidence paths and fail structurally
+ * (the CLI's exists() additionally enforces containment defensively).
  */
 function validateEvidenceRefItem(ref, ctx) {
   if (typeof ref !== 'string' || ref.trim() === '') {
@@ -99,6 +106,13 @@ function validateEvidenceRefItem(ref, ctx) {
   }
   if (item.includes('://')) {
     return `evidenceRef ${item} must be an existing repo path, a 40-hex commit SHA, or an https URL`;
+  }
+  if (path.posix.isAbsolute(item) || /^\\|^[A-Za-z]:/.test(item)) {
+    return `evidenceRef ${item} is an absolute path — evidence must be repository-relative (out-of-repository paths are rejected)`;
+  }
+  const segments = item.split(/[\\/]/);
+  if (segments.includes('..')) {
+    return `evidenceRef ${item} contains a '..' segment — traversal outside the repository is rejected`;
   }
   if (!ctx.exists(item)) {
     return `evidenceRef ${item} does not exist in this checkout`;
@@ -121,10 +135,11 @@ function validateEvidenceRefs(refs, ctx, where) {
 
 function validateEvidenceEntry(name, entry, ctx) {
   const errors = [];
+  const warnings = [];
   const where = `evidence.${name}`;
   if (!isPlainObject(entry)) {
     errors.push(`${where}: entry must be a mapping`);
-    return errors;
+    return { errors, warnings };
   }
   if (!('at' in entry)) {
     errors.push(`${where}: 'at' is required (ISO-8601 date, or explicit null for a not-yet-recorded 'built' slot)`);
@@ -143,7 +158,7 @@ function validateEvidenceEntry(name, entry, ctx) {
   }
   if (!CLAIM_CLASSES.includes(entry.claimClass)) {
     errors.push(`${where}: claimClass must be one of [${CLAIM_CLASSES.join(', ')}], got ${JSON.stringify(entry.claimClass)}`);
-    return errors;
+    return { errors, warnings };
   }
   if (entry.note !== undefined && typeof entry.note !== 'string') {
     errors.push(`${where}: 'note' must be a string when present`);
@@ -157,19 +172,34 @@ function validateEvidenceEntry(name, entry, ctx) {
   } else if (entry.evidenceRef !== undefined) {
     // Declared evidence must resolve regardless of claim class.
     errors.push(...validateEvidenceRefs(entry.evidenceRef, ctx, where));
+    if (claimsEvidence && isUrlOnlyEvidence(entry.evidenceRef)) {
+      warnings.push(
+        `${where}: claimClass '${entry.claimClass}' evidence is URL-only — structural validity is checked, ` +
+        'but remote availability and evidentiary sufficiency are NOT verified by this validation (a syntactically valid https URL is not proof that a claim is true)'
+      );
+    }
   }
-  if (entry.claimClass === 'passed' && entry.evidenceRef === undefined) {
-    // Already reported above; keep single message.
-  }
-  return errors;
+  return { errors, warnings };
+}
+
+/**
+ * WP-01S-F2 D2: a syntactically valid https URL is not proof that a
+ * claim is true, and CI must not depend on arbitrary external URL
+ * availability. URL-only evidence therefore stays structurally valid
+ * but is flagged as a WARNING distinguishing structural validity from
+ * evidentiary sufficiency.
+ */
+function isUrlOnlyEvidence(refs) {
+  return Array.isArray(refs) && refs.length > 0 && refs.every((r) => typeof r === 'string' && /^https:\/\/\S+$/.test(r.trim()));
 }
 
 function validateGate(name, gate, ctx) {
   const errors = [];
+  const warnings = [];
   const where = `gates.${name}`;
   if (!isPlainObject(gate)) {
     errors.push(`${where}: gate must be a mapping`);
-    return errors;
+    return { errors, warnings };
   }
   if (!GATE_STATUSES.includes(gate.status)) {
     errors.push(`${where}: status must be one of [${GATE_STATUSES.join(', ')}], got ${JSON.stringify(gate.status)}`);
@@ -177,26 +207,44 @@ function validateGate(name, gate, ctx) {
   if (!CLAIM_CLASSES.includes(gate.claimClass)) {
     errors.push(`${where}: claimClass must be one of [${CLAIM_CLASSES.join(', ')}], got ${JSON.stringify(gate.claimClass)}`);
   }
+  // WP-01S-F2 D2/EV-04: verified behavior on a gate requires evidence —
+  // previously only status 'passed' was enforced, so a gate with
+  // claimClass 'verified' and a non-passed status evaded the evidence
+  // requirement. Both rules now hold together.
+  const claimsEvidence = gate.claimClass === 'verified' || gate.claimClass === 'passed';
+  if (gate.claimClass === 'passed' && gate.status !== 'passed') {
+    errors.push(`${where}: claimClass 'passed' with status '${gate.status}' is an invalid status combination (a passed claim requires gate status 'passed')`);
+  }
   if (gate.status === 'passed' && gate.evidenceRef === undefined) {
     errors.push(
       `${where}: gate status 'passed' requires an evidenceRef ` +
       '(docs/claims-classification.md: a pass claim must be traceable to recorded evidence)'
     );
+  }
+  if (claimsEvidence && gate.evidenceRef === undefined) {
+    errors.push(
+      `${where}: claimClass '${gate.claimClass}' claims verified behavior but carries no evidenceRef ` +
+      '(docs/claims-classification.md rule 2)'
+    );
   } else if (gate.evidenceRef !== undefined) {
     errors.push(...validateEvidenceRefs(gate.evidenceRef, ctx, where));
+    if (claimsEvidence && isUrlOnlyEvidence(gate.evidenceRef)) {
+      warnings.push(`${where}: claim evidence is URL-only — structural validity checked, sufficiency NOT verified`);
+    }
   }
   if (gate.note !== undefined && typeof gate.note !== 'string') {
     errors.push(`${where}: 'note' must be a string when present`);
   }
-  return errors;
+  return { errors, warnings };
 }
 
 function validateTrialWindow(name, win, ctx) {
   const errors = [];
+  const warnings = [];
   const where = `trialWindows.${name}`;
   if (!isPlainObject(win)) {
     errors.push(`${where}: window must be a mapping`);
-    return errors;
+    return { errors, warnings };
   }
   if (!WINDOW_STATUSES.includes(win.status)) {
     errors.push(`${where}: status must be one of [${WINDOW_STATUSES.join(', ')}], got ${JSON.stringify(win.status)}`);
@@ -209,7 +257,31 @@ function validateTrialWindow(name, win, ctx) {
       errors.push(`${where}: protocol ${win.protocol} does not exist in this checkout`);
     }
   }
-  return errors;
+  // WP-01S-F2 D2/EV-04: PASSED TRIAL WINDOWS REQUIRE EVIDENCE — the
+  // independent audit found window 'pass' verdicts carried no evidence
+  // requirement. Also enforced: verified/passed claimClasses on a
+  // window, and the contradictory combination of a 'passed' claimClass
+  // with a non-'pass' status, and any verified/passed claim on a window
+  // that has not started.
+  const claimsEvidence = win.claimClass === 'verified' || win.claimClass === 'passed';
+  if (win.claimClass === 'passed' && win.status !== 'pass') {
+    errors.push(`${where}: claimClass 'passed' with status '${win.status}' is an invalid status combination (a passed claim requires window status 'pass')`);
+  }
+  if (claimsEvidence && (win.status === 'not-started' || win.status === 'frozen-not-started')) {
+    errors.push(`${where}: claimClass '${win.claimClass}' with status '${win.status}' is an invalid status combination (a window that has not started cannot claim verified behavior)`);
+  }
+  if ((win.status === 'pass' || claimsEvidence) && win.evidenceRef === undefined) {
+    errors.push(
+      `${where}: window status 'pass' / claimClass '${win.claimClass}' requires an evidenceRef ` +
+      '(docs/claims-classification.md rule 2: a passed trial window must cite recorded evidence)'
+    );
+  } else if (win.evidenceRef !== undefined) {
+    errors.push(...validateEvidenceRefs(win.evidenceRef, ctx, where));
+    if ((win.status === 'pass' || claimsEvidence) && isUrlOnlyEvidence(win.evidenceRef)) {
+      warnings.push(`${where}: window evidence is URL-only — structural validity checked, sufficiency NOT verified`);
+    }
+  }
+  return { errors, warnings };
 }
 
 /**
@@ -286,7 +358,9 @@ function validateLedger(doc, ctx) {
       err('evidence must be a mapping of entries');
     } else {
       for (const [name, entry] of Object.entries(doc.evidence)) {
-        errors.push(...validateEvidenceEntry(name, entry, ctx));
+        const v = validateEvidenceEntry(name, entry, ctx);
+        errors.push(...v.errors);
+        warnings.push(...v.warnings);
       }
     }
   }
@@ -297,7 +371,9 @@ function validateLedger(doc, ctx) {
     } else {
       for (const [name, gate] of Object.entries(doc.gates)) {
         if (name === 'phases') continue; // validated below
-        errors.push(...validateGate(name, gate, ctx));
+        const v = validateGate(name, gate, ctx);
+        errors.push(...v.errors);
+        warnings.push(...v.warnings);
       }
       const phases = doc.gates.phases;
       if (phases !== undefined) {
@@ -319,7 +395,9 @@ function validateLedger(doc, ctx) {
       err('trialWindows must be a mapping');
     } else {
       for (const [name, win] of Object.entries(doc.trialWindows)) {
-        errors.push(...validateTrialWindow(name, win, ctx));
+        const v = validateTrialWindow(name, win, ctx);
+        errors.push(...v.errors);
+        warnings.push(...v.warnings);
       }
     }
   }
@@ -382,7 +460,7 @@ module.exports = {
   validateLedger,
 };
 
-// ── CLI ─────────────────────────────────────────────────────────
+// ── CLI ───────────────────────────────────────
 if (require.main === module) {
   const fs = require('fs');
   const path = require('path');
@@ -428,7 +506,15 @@ if (require.main === module) {
   }
 
   const ctx = {
-    exists: (p) => fs.existsSync(path.join(repoRoot, p)),
+    // WP-01S-F2 D2/EV-04: repository path containment. resolve() (not
+    // join()) + a strict prefix check so a reference like
+    // '../../etc/passwd' can never resolve outside the repository —
+    // path.join(repoRoot, '../x') silently escapes the root.
+    exists: (p) => {
+      const resolved = path.resolve(repoRoot, String(p));
+      if (resolved !== repoRoot && !resolved.startsWith(repoRoot + path.sep)) return false;
+      return fs.existsSync(resolved);
+    },
     commitExists: (sha) => {
       try {
         execFileSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: repoRoot, stdio: 'ignore' });
