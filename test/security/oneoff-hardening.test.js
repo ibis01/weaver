@@ -199,22 +199,42 @@ describe('oneoff script hardening (S2-F + acceptance correction B)', function ()
 
     it('writes string payloads fully (single record, byte-exact)', function () {
       const p = path.join(dir, 'out.jsonl');
-      const fh = fs.openSync(p, 'w');
-      writeAllSync(fh, '{"txHash":"0xabc"}\n');
-      fs.closeSync(fh);
-      expect(fs.readFileSync(p, 'utf8')).to.equal('{"txHash":"0xabc"}\n');
+      const payload = '{"txHash":"0xabc"}\n';
+      const fh = fs.openSync(p, 'w+');
+      try {
+        writeAllSync(fh, payload);
+        // Read back through the SAME fd — a path-based read after the
+        // fd write would model a check-then-use race the suite exists
+        // to disprove (CodeQL js/file-system-race).
+        const buf = Buffer.alloc(Buffer.byteLength(payload));
+        const read = fs.readSync(fh, buf, 0, buf.length, 0);
+        expect(read).to.equal(buf.length);
+        expect(buf.toString('utf8')).to.equal(payload);
+      } finally {
+        fs.closeSync(fh);
+      }
     });
 
     it('writes large payloads fully (loop over partial writes)', function () {
       const p = path.join(dir, 'big.bin');
       const payload = Buffer.alloc(5 * 1024 * 1024 + 7);
       for (let i = 0; i < payload.length; i++) payload[i] = i % 251;
-      const fh = fs.openSync(p, 'w');
-      writeAllSync(fh, payload);
-      fs.closeSync(fh);
-      const written = fs.readFileSync(p);
-      expect(written.length).to.equal(payload.length);
-      expect(written.equals(payload)).to.equal(true);
+      const fh = fs.openSync(p, 'w+');
+      try {
+        writeAllSync(fh, payload);
+        // Same-fd read-back (no path-based use after the fd write).
+        const written = Buffer.alloc(payload.length);
+        let offset = 0;
+        while (offset < written.length) {
+          const n = fs.readSync(fh, written, offset, written.length - offset, offset);
+          if (n <= 0) break;
+          offset += n;
+        }
+        expect(offset).to.equal(payload.length);
+        expect(written.equals(payload)).to.equal(true);
+      } finally {
+        fs.closeSync(fh);
+      }
     });
   });
 
@@ -329,28 +349,51 @@ describe('oneoff script hardening (S2-F + acceptance correction B)', function ()
       const lock = path.join(dir, 'collector.lock');
       const release = acquireFileLockSync(lock);
       try {
-        expect(() => acquireFileLockSync(lock)).to.throw(/refusing to start a concurrent run/);
+        expect(() => acquireFileLockSync(lock)).to.throw(/another run holds the lock/);
         try {
           acquireFileLockSync(lock);
         } catch (e) {
           expect(e.code).to.equal('ELOCKED');
+          // WP-01S-F2 B1: the diagnostic names the owner and the operator
+          // recovery procedure; the owner block is exposed on the error.
+          expect(e.owner).to.be.an('object');
+          expect(e.owner.pid).to.equal(process.pid);
+          expect(e.message).to.include('Recovery (operator-assisted');
+          expect(e.message).to.include('NOT proof of ownership');
         }
       } finally {
         release();
       }
     });
 
-    it('takes over a stale lock left by a crashed run', function () {
+    it('NEVER takes over a stale lock (fail-closed, WP-01S-F2 B1: elapsed time is not proof of death)', function () {
       const lock = path.join(dir, 'collector.lock');
-      const staleAgeMs = 3 * 60 * 60 * 1000; // 3h > 2h stale window
+      // A lock left by a "crashed" run hours ago — the old model took it
+      // over after 2h; the WP-01S-F2 model NEVER unlinks it from the
+      // acquirer side (a long-running collector exceeds any fixed
+      // window, and the stat/unlink/recreate sequence raced).
+      const staleAgeMs = 3 * 60 * 60 * 1000; // 3h
       const old = new Date(Date.now() - staleAgeMs);
       fs.writeFileSync(lock, JSON.stringify({ token: 'dead-run', pid: 999999 }) + '\n');
       fs.utimesSync(lock, old, old);
-      const release = acquireFileLockSync(lock);
-      const held = JSON.parse(fs.readFileSync(lock, 'utf8'));
-      expect(held.token).to.not.equal('dead-run');
-      expect(held.pid).to.equal(process.pid);
-      release();
+      try {
+        acquireFileLockSync(lock);
+        throw new Error('acquisition of a stale lock must fail closed');
+      } catch (e) {
+        expect(e.code).to.equal('ELOCKED');
+        // The original lock content is untouched — the acquirer did not
+        // delete or overwrite another process's (possibly active) lock.
+        const current = JSON.parse(fs.readFileSync(lock, 'utf8'));
+        expect(current.token).to.equal('dead-run');
+        expect(current.pid).to.equal(999999);
+        expect(e.message).to.include('rm ' + lock);
+      }
+    });
+
+    it('rejects the staleMs option (ownership never expires by elapsed time)', function () {
+      const lock = path.join(dir, 'collector.lock');
+      expect(() => acquireFileLockSync(lock, { staleMs: 60000 })).to.throw(TypeError);
+      expect(() => acquireFileLockSync(lock, { staleMs: 60000 })).to.throw(/staleMs is no longer supported/);
       expect(fs.existsSync(lock)).to.equal(false);
     });
 
@@ -370,9 +413,148 @@ describe('oneoff script hardening (S2-F + acceptance correction B)', function ()
     it('refuses to break a fresh foreign lock (no stale takeover race)', function () {
       const lock = path.join(dir, 'collector.lock');
       fs.writeFileSync(lock, JSON.stringify({ token: 'live-foreign', pid: 424242 }) + '\n');
-      expect(() => acquireFileLockSync(lock)).to.throw(/refusing to start a concurrent run/);
+      expect(() => acquireFileLockSync(lock)).to.throw(/another run holds the lock/);
       expect(fs.readFileSync(lock, 'utf8')).to.include('live-foreign');
       fs.unlinkSync(lock);
+    });
+  });
+
+  describe('acquireFileLockSync multiprocess behavior (WP-01S-F2 B1 — real child processes)', function () {
+    let dir;
+    let racerPath;
+
+    beforeEach(function () {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lock-mp-test-'));
+      racerPath = path.join(dir, 'lock-racer.js');
+      fs.writeFileSync(racerPath, [
+        "'use strict';",
+        "const { acquireFileLockSync } = require(process.env.LOCK_LIB_PATH);",
+        "const lockPath = process.argv[2];",
+        "const holdMs = Number(process.env.RACER_HOLD_MS || '0');",
+        "try {",
+        "  const release = acquireFileLockSync(lockPath);",
+        "  const content = JSON.parse(require('node:fs').readFileSync(lockPath, 'utf8'));",
+        "  process.stdout.write('ACQUIRED ' + content.token + '\\n');",
+        "  if (holdMs > 0) { setTimeout(() => { release(); process.stdout.write('RELEASED\\n'); }, holdMs); }",
+        "  else { release(); process.stdout.write('RELEASED\\n'); }",
+        "} catch (e) {",
+        "  if (e && e.code === 'ELOCKED') { process.stdout.write('ELOCKED\\n'); process.exit(0); }",
+        "  process.stderr.write(String(e && e.stack || e) + '\\n');",
+        "  process.exit(2);",
+        "}",
+      ].join('\n'));
+    });
+
+    afterEach(function () {
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    function spawnRacer(lockPath, holdMs) {
+      const { spawn } = require('node:child_process');
+      return spawn(process.execPath, [racerPath, lockPath], {
+        env: Object.assign({}, process.env, {
+          LOCK_LIB_PATH: path.join(ROOT, 'scripts', 'oneoff', 'lib', 'atomic-fs.js'),
+          RACER_HOLD_MS: String(holdMs || 0),
+        }),
+      });
+    }
+
+    it('concurrent acquisition: exactly one of N racing processes wins; losers fail closed without touching the lock', function () {
+      this.timeout(30000);
+      const lockPath = path.join(dir, 'collector.lock');
+      const N = 6;
+      const children = [];
+      for (let i = 0; i < N; i++) children.push(spawnRacer(lockPath, 3000));
+      const results = children.map((child) => new Promise((resolve) => {
+        let out = '';
+        child.stdout.on('data', (d) => { out += d; });
+        child.stderr.on('data', (d) => { out += d; });
+        child.on('close', (code) => resolve({ code, out }));
+      }));
+      return Promise.all(results).then((rs) => {
+        const acquired = rs.filter((r) => r.out.includes('ACQUIRED'));
+        const elocked = rs.filter((r) => r.out.includes('ELOCKED'));
+        // O_EXCL is atomic: exactly one winner, no interleaved takeover.
+        expect(acquired.length).to.equal(1);
+        expect(elocked.length).to.equal(N - 1);
+        for (const r of rs) expect(r.code).to.equal(0);
+        // Winner's token is on disk while held; after release the lock is
+        // gone and no racer's failure deleted or replaced another's lock.
+        const winnerToken = acquired[0].out.split('ACQUIRED ')[1].split('\n')[0];
+        expect(rs.filter((r) => r.out.includes('ELOCKED')).every((r) => !r.out.includes(winnerToken))).to.equal(true);
+      });
+    });
+
+    it('a live owner holding the lock for a long time is never expired or broken (long-running collectors)', function () {
+      this.timeout(20000);
+      const lockPath = path.join(dir, 'collector.lock');
+      const holder = spawnRacer(lockPath, 1500); // simulates a long-running collector
+      // Wait until the holder owns the lock, then race it from the parent.
+      return new Promise((resolve) => {
+        let out = '';
+        holder.stdout.on('data', (d) => { out += d; if (out.includes('ACQUIRED')) resolve(); });
+      }).then(() => new Promise((resolve) => {
+        const contender = spawnRacer(lockPath, 0);
+        let cOut = '';
+        contender.stdout.on('data', (d) => { cOut += d; });
+        contender.on('close', () => resolve(cOut));
+      })).then((cOut) => {
+        expect(cOut).to.include('ELOCKED');
+        // The holder is still alive and still owns the lock — the failed
+        // contender must NOT have removed it.
+        expect(fs.existsSync(lockPath)).to.equal(true);
+        return new Promise((resolve) => {
+          let hOut = '';
+          holder.stdout.on('data', (d) => { hOut += d; });
+          holder.on('close', () => resolve(hOut));
+        });
+      }).then((hOut) => {
+        expect(hOut).to.include('RELEASED');
+        expect(fs.existsSync(lockPath)).to.equal(false);
+      });
+    });
+
+    it('crashed owner: the lock survives with its owner diagnostics, and operator-assisted recovery unblocks', function () {
+      this.timeout(20000);
+      const lockPath = path.join(dir, 'collector.lock');
+      const { spawn } = require('node:child_process');
+      // Child acquires the lock, then is SIGKILLed without releasing —
+      // the exact on-disk state a collector crash leaves behind.
+      const crashed = spawn(process.execPath, [racerPath, lockPath], {
+        env: Object.assign({}, process.env, {
+          LOCK_LIB_PATH: path.join(ROOT, 'scripts', 'oneoff', 'lib', 'atomic-fs.js'),
+          RACER_HOLD_MS: '60000',
+        }),
+      });
+      return new Promise((resolve) => {
+        let out = '';
+        crashed.stdout.on('data', (d) => { out += d; if (out.includes('ACQUIRED')) resolve(); });
+      }).then(() => {
+        const crashedPid = crashed.pid;
+        crashed.kill('SIGKILL');
+        return new Promise((resolve) => crashed.on('close', () => resolve(crashedPid)));
+      }).then((crashedPid) => {
+        // Fail closed: the stale lock is NEVER taken over automatically.
+        try {
+          acquireFileLockSync(lockPath);
+          throw new Error('must not acquire a crashed run lock');
+        } catch (e) {
+          expect(e.code).to.equal('ELOCKED');
+          expect(e.owner.pid).to.equal(crashedPid);
+          expect(e.owner.host).to.be.a('string');
+          expect(e.owner.acquiredAt).to.be.a('string');
+        }
+        // Lock still on disk, still owned by the crashed run.
+        const current = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+        expect(current.pid).to.equal(crashedPid);
+        // Operator-assisted recovery: verify the owner is gone (it is —
+        // SIGKILLed), then remove the lockfile by hand and rerun.
+        fs.unlinkSync(lockPath);
+        const release = acquireFileLockSync(lockPath);
+        expect(fs.existsSync(lockPath)).to.equal(true);
+        release();
+        expect(fs.existsSync(lockPath)).to.equal(false);
+      });
     });
   });
 
@@ -395,41 +577,69 @@ describe('oneoff script hardening (S2-F + acceptance correction B)', function ()
 
     it('prospective-collect.js freeze record is crash-consistent exclusive-create (never clobbers, never torn)', function () {
       const src = readSrc('scripts/oneoff/prospective-collect.js');
-      expect(src).to.include('atomicCreateExclusiveSync(hashPath');
+      expect(src).to.include('atomicCreateExclusiveSync(FREEZE_PATH');
       expect(src).to.include('EEXIST');
       // The old O_EXCL writeFileSync (torn-on-crash) must be gone.
-      expect(src).to.not.include('fs.writeFileSync(hashPath');
+      expect(src).to.not.match(/fs\.writeFileSync(FREEZE_PATH|hashPath)/);
+      // WP-01S-F2 C1/RI-01: the existing record is PARSED AND VALIDATED
+      // (hash-bound to current frozen inputs) before any collection;
+      // inconsistent records quarantine the run instead of being trusted.
+      expect(src).to.include('parseFreezeRecord');
+      expect(src).to.include('validateFreezeRecord');
+      expect(src).to.include('invalid-research-state');
     });
 
     it('prospective-collect.js state writes are atomic and reads are existence-free', function () {
       const src = readSrc('scripts/oneoff/prospective-collect.js');
-      expect(src).to.include('atomicWriteFileSync(statePath');
-      expect(src).to.include('readTextFileOrNull(statePath)');
-      expect(src).to.include('readTextFileOrNull(buysPath)');
+      expect(src).to.include('atomicWriteFileSync(STATE_PATH');
+      expect(src).to.include('readTextFileOrNull(STATE_PATH)');
+      expect(src).to.include('readTextFileOrNull(BUYS_PATH)');
       expect(src).to.include('readBufferOrNull(f)');
-      // The old check-then-use pairs must be gone — including the freeze
-      // record's early-return existsSync (the exclusive-create write is the
-      // existence check now).
+      // The old check-then-use pairs must be gone.
       expect(src).to.not.include('fs.existsSync(statePath)');
       expect(src).to.not.include('fs.existsSync(buysPath)');
       expect(src).to.not.include('fs.existsSync(hashPath)');
       expect(src).to.not.include('fs.writeFileSync(statePath');
-      expect(src).to.not.include('fs.writeFileSync(hashPath, lines.join("\\n") + "\\n")');
+      expect(src).to.not.match(/fs\.writeFileSync\(FREEZE_PATH/);
     });
 
     it('prospective-collect.js appends are symlink-safe and partial-write-safe (B4)', function () {
       const src = readSrc('scripts/oneoff/prospective-collect.js');
-      expect(src).to.include('openAppendOnlySync(buysPath)');
+      expect(src).to.include('openAppendOnlySync(BUYS_PATH)');
       expect(src).to.include('writeAllSync(outFh');
       // The old symlink-following append handle must be gone.
       expect(src).to.not.include('fs.openSync(buysPath, "a")');
       expect(src).to.not.include('fs.writeSync(outFh');
     });
 
-    it('prospective-collect.js serializes concurrent runs with the run lock (B1)', function () {
+    it('prospective-collect.js serializes concurrent runs with the fail-closed run lock (B1)', function () {
       const src = readSrc('scripts/oneoff/prospective-collect.js');
-      expect(src).to.include('acquireFileLockSync("data/prospective/collector.lock")');
+      expect(src).to.include("acquireFileLockSync(LOCK_PATH)");
       expect(src).to.include('releaseLock()');
+      expect(src).to.include("LOCK_PATH = PROSPECTIVE_DIR + \"/collector.lock\"");
+    });
+
+    it('prospective-collect.js pins the WP-01S-F2 persistence protocol (journal, strict evidence, outcome contract)', function () {
+      const src = readSrc('scripts/oneoff/prospective-collect.js');
+      // C2/RI-02 write-ahead journal + deterministic reconciliation.
+      expect(src).to.include('weaver-collect-journal/v1');
+      expect(src).to.include('reconcileInterruptedRun');
+      expect(src).to.include("status: \"open\"");
+      // C3/RI-03 outcome → exit-code contract (partial coverage must not
+      // exit 0).
+      expect(src).to.include('OUTCOME_EXIT_CODES');
+      expect(src).to.include('"partial-provider-failure": 4');
+      expect(src).to.include('"invalid-research-state": 2');
+      expect(src).to.include('"lock-contention": 3');
+      expect(src).to.include('"quarantined-evidence": 5');
+      expect(src).to.include('OUTCOME: "');
+      // C4/RI-04 strict evidence load + quarantine (no silent skipping).
+      expect(src).to.include('loadObservationsStrict');
+      expect(src).to.include('quarantineArtifact');
+      // The silent skip of malformed JSONL lines must be gone.
+      expect(src).to.not.include('/* skip malformed line */');
+      // B4/F06 output-directory trust validation.
+      expect(src).to.include('validateRealDirectorySync(PROSPECTIVE_DIR)');
     });
 
     it('pull-treatment-trade-history.js validates canonical address shape and writes atomically (acceptance correction A)', function () {
@@ -439,12 +649,43 @@ describe('oneoff script hardening (S2-F + acceptance correction B)', function ()
       expect(src).to.not.include('/^[0-9a-f]{40}$/.test(addr)');
       expect(src).to.not.include('buyers[i].address.toLowerCase()');
       // …replaced by the canonical validator used at the same site.
-      expect(src).to.include('resolveTradeHistoryPath("data/trade-history", buyers[i].address)');
+      expect(src).to.include('resolveTradeHistoryPath(TRADE_HISTORY_DIR, buyers[i].address)');
       expect(src).to.include('require("./lib/eth-address.js")');
       expect(src).to.include('atomicWriteFileSync(outPath');
       expect(src).to.include('readTextFileOrNull(outPath)');
       expect(src).to.not.include('fs.existsSync(outPath)');
       expect(src).to.not.include('fs.writeFileSync(outPath');
+    });
+
+    it('pull-treatment-trade-history.js pins the WP-01S-F2 B2 cache transaction', function () {
+      const src = readSrc('scripts/oneoff/pull-treatment-trade-history.js');
+      // Per-wallet transaction lock around the whole read-fetch-validate-
+      // write transaction (serialized conflicting updates).
+      expect(src).to.include('acquireFileLockSync(txLockPath)');
+      expect(src).to.include('releaseTxLock()');
+      // Cached records validated before reuse; complete evidence never
+      // replaced by an incomplete fetch.
+      expect(src).to.include('loadValidatedCache');
+      expect(src).to.include('validateProviderRows');
+      expect(src).to.include('preserving COMPLETE cached history over INCOMPLETE refetch');
+      // Invalid cache quarantined, original bytes preserved.
+      expect(src).to.include('quarantineCache');
+      // B4/F06 output-directory trust validation.
+      expect(src).to.include('validateRealDirectorySync(TRADE_HISTORY_DIR)');
+    });
+
+    it('atomic-fs.js pins the WP-01S-F2 fail-closed and durability guarantees', function () {
+      const src = readSrc('scripts/oneoff/lib/atomic-fs.js');
+      // B1/F01: no elapsed-time takeover anywhere.
+      expect(src).to.not.include('staleMs =');
+      expect(src).to.not.include('mtimeMs');
+      expect(src).to.not.match(/unlinkSync\(lockPath\)[\s\S]{0,200}tryCreate/);
+      // B3/F05: payload fsync before rename/link + parent-directory fsync.
+      expect(src).to.include('fsyncDirSync');
+      expect((src.match(/fsyncSync\(fh\)/g) || []).length).to.be.at.least(2);
+      // B4/F06: no silent O_NOFOLLOW degradation.
+      expect(src).to.include('EUNSUPPORTED');
+      expect(src).to.not.include('the flag resolves to 0 and plain append semantics are kept');
     });
 
     it('all patched scripts parse as valid JavaScript', function () {
