@@ -285,7 +285,7 @@ describe("Outbound request policy — destination classification (unit, no netwo
   });
 
   it("fails closed on missing and malformed URLs", async () => {
-    expect((await decision(""")).reason).to.equal(REASONS.MISSING_URL);
+    expect((await decision("")).reason).to.equal(REASONS.MISSING_URL);
     expect((await decision(null)).reason).to.equal(REASONS.MISSING_URL);
     expect((await decision(undefined)).reason).to.equal(REASONS.MISSING_URL);
     expect((await decision(12345)).reason).to.equal(REASONS.MISSING_URL);
@@ -307,7 +307,7 @@ describe("Outbound request policy — destination classification (unit, no netwo
       "http://api.coingecko.com/api/v3/ping", // TLS downgrade
       "https://user:pass@api.coingecko.com/", // credentials
       "https://api.coingecko.com:6379/", // unauthorized port
-n      "//internal.corp/secret", // protocol-relative redirect
+      "//internal.corp/secret", // protocol-relative redirect
     ];
     for (const location of redirectTargets) {
       const resolved = new URL(location, currentUrl).href;
