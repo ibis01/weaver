@@ -22,6 +22,14 @@ const path = require("node:path");
 // WP-01S-F S2-F: hardened fs helpers (atomic writes, existence-free reads)
 // removing the CWE-367 check-then-use pattern flagged by CodeQL.
 const { atomicWriteFileSync, readTextFileOrNull } = require("./lib/atomic-fs.js");
+// WP-01S-F acceptance correction A (P0 regression): canonical Ethereum
+// address validation — the S2-F inline guard (/^[0-9a-f]{40}$/) rejected
+// the "0x"-prefixed addresses that data/pepe-buyer-list/v2.json actually
+// contains, refusing every real buyer. resolveTradeHistoryPath admits
+// the committed address format and derives the cache path in one step;
+// address format, cache filenames and upstream request semantics are
+// unchanged for every valid entry.
+const { resolveTradeHistoryPath } = require("./lib/eth-address.js");
 
 const PEPE = "0x6982508145454ce325ddbe47a25d4ec3d2311933";
 const API_ES = "https://api.blockscout.com/1/api";
@@ -98,17 +106,19 @@ async function main() {
   let ok = 0, failed = 0, skipped = 0;
 
   for (let i = 0; i < buyers.length; i++) {
-    const addr = buyers[i].address.toLowerCase();
-    // WP-01S-F S2-F (defense in depth for CWE-367/CWE-434 flags): the
-    // output path is derived from the local buyer list — enforce the
-    // 40-hex address shape so a corrupted or tampered list entry can
-    // never steer a write outside data/trade-history/.
-    if (!/^[0-9a-f]{40}$/.test(addr)) {
-      log("[" + (i+1) + "/" + buyers.length + "] refusing malformed address entry (not 40-hex)");
+    // WP-01S-F acceptance correction A (defense in depth for the
+    // CWE-367/CWE-434 flags): the output path is derived from the local
+    // buyer list — canonical Ethereum validation ("0x" + 40 hex) plus a
+    // resolved-path containment check means a corrupted or tampered
+    // list entry can never steer a write outside data/trade-history/.
+    const resolved = resolveTradeHistoryPath("data/trade-history", buyers[i].address);
+    if (!resolved.ok) {
+      log("[" + (i+1) + "/" + buyers.length + "] refusing malformed address entry (" + resolved.reason + ")");
       failed++;
       continue;
     }
-    const outPath = path.join("data/trade-history", addr + ".json");
+    const addr = resolved.addr;
+    const outPath = resolved.outPath;
 
     // Skip if already cached and non-empty (existence-free read — the
     // append/write below no longer rides on an existsSync() check).
