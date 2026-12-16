@@ -1,7 +1,9 @@
 # WP-01S-F — Consolidated Security Register (S7)
 
-Status: current record of WP-01S-F (final security closure) on branch
-`security/wp01s-hardening`, baseline `d49490e825026fdb2eec20d3751fb3ac94b024f3`.
+Status: current record of WP-01S-F (final security closure) + WP-01S-F2
+(final security, research integrity and evidence acceptance closure) on
+branch `security/wp01s-hardening`, baseline `d49490e825026fdb2eec20d3751fb3ac94b024f3`,
+audited acceptance baseline `64a41f16a2af3b81c90ae301c7a8f7c5b884930a`.
 Claim class: **built** — every item below carries its own verification
 status; independent acceptance is still required before any production
 claim. Companion records: `docs/security/wp01s-f-codeql-extended-findings.md`
@@ -84,7 +86,7 @@ The independent security review verified the branch at `284bff0d84868c7bcb7f1546
 
 - **A — P0 regression repaired.** The S2-F address guard (`/^[0-9a-f]{40}$/`) rejected the canonical `0x`-prefixed addresses that `data/pepe-buyer-list/v2.json` actually contains — the collector refused 49/49 real buyers. Replaced by `scripts/oneoff/lib/eth-address.js` (`resolveTradeHistoryPath`): lowercase `"0x"` + exactly 40 hex, resolved-path containment as defense in depth, non-string input rejected without coercion. Address format, cache filenames (`0x….json`, cross-checked against all 49 committed cache files) and upstream request semantics are unchanged. Regression tests execute the validator against the actual committed dataset (admission of every buyer) and against malformed/traversal payloads — behavioral, not source-text-only (`test/security/eth-address-validation.test.js`, 29 tests).
 - **B — filesystem integrity remediated** in `scripts/oneoff/lib/atomic-fs.js` + `prospective-collect.js`, pinned by behavioral tests:
-  1. concurrent collector runs now serialize on an exclusive-create run lock (`acquireFileLockSync`, stale-lock takeover after 2 h, token-checked release that never unlinks another run's lock); appends are partial-write-safe (`writeAllSync`) on top of the existing tx-hash dedupe;
+  1. concurrent collector runs now serialize on an exclusive-create run lock (`acquireFileLockSync`, token-checked release that never unlinks another run's lock); appends are partial-write-safe (`writeAllSync`) on top of the existing tx-hash dedupe. (The lock's original 2 h elapsed-time stale takeover was subsequently REMOVED as verified finding F01 — see §6; recovery is operator-assisted.)
   2. freeze-record creation is crash-consistent (`atomicCreateExclusiveSync`: fsynced temp + atomic `link(2)` — the record can never be observed torn, and EEXIST tolerance can no longer canonize a truncated record);
   3. temp-file cleanup ownership: every helper unlinks only a file THIS invocation successfully created (an EEXIST at the temp path no longer deletes a concurrent invocation's file; tested by pinning the temp name and pre-planting a foreign file);
   4. append-only research output is symlink-safe (`openAppendOnlySync` with `O_NOFOLLOW` — a planted symlink yields ELOOP instead of redirecting the append);
@@ -95,10 +97,114 @@ The independent security review verified the branch at `284bff0d84868c7bcb7f1546
 
 ## 5. Delivery constraints honored
 
-- No bundles or archives published; commits go through the authenticated
-  contents API in normal commits (no force-push, no merge, no deploy).
+- No bundles or archives published; commits go through authenticated
+  GitHub channels in normal commits (no force-push, no merge, no deploy).
 - No credential values exposed anywhere in the committed material.
 - `cf-worker/` untouched (S3-F is a published proposal only).
 - Publishing-channel limitation: git CLI push has no credentials in this
   environment; every published file is byte-verified against the working
-  tree via blob-SHA comparison after the contents-API commit.
+  tree via blob-SHA comparison after the commit. Workflow files remain
+  BLOCKED on this channel: the WP-01S-F2 publication attempt was rejected
+  with `403 Resource not accessible by integration` on `POST /git/trees`
+  when the tree contained `.github/workflows/docs-status-check.yml`, and
+  a control commit WITHOUT the workflow file succeeded — isolating the
+  GitHub App's missing workflow scope as the exact blocker (§6, F03).
+
+## 6. WP-01S-F2 — final security, research integrity and evidence closure
+
+The independent audit of `64a41f16a2af3b81c90ae301c7a8f7c5b884930a`
+verified the following acceptance defects. Every disposition below is
+implemented + behaviorally tested (no source-text-only pins for the
+behavioral claims).
+
+| ID | Finding | Root cause | Implementation path | Regression test | Status |
+| --- | --- | --- | --- | --- | --- |
+| F01 | Unsafe stale-lock takeover (age-check → unlink → recreate race; elapsed-time expiry kills ACTIVE locks of long-running collectors) | `acquireFileLockSync` treated lock age as proof of owner death | `scripts/oneoff/lib/atomic-fs.js` — takeover removed entirely; fail-closed ELOCKED with owner diagnostics + documented operator recovery; `staleMs` option now a TypeError; PID existence never used as ownership proof | multiprocess: 6-proc acquisition race (exactly 1 winner), live-owner-never-expired, SIGKILLed-owner operator recovery; unit: stale lock untouched, staleMs rejected | **Closed** |
+| F02 | Concurrent cache evidence replacement (lost updates; incomplete fetch could overwrite complete history) | read-fetch-validate-write ran without per-wallet serialization and without cached-record validation | `scripts/oneoff/pull-treatment-trade-history.js` — per-wallet exclusive-create transaction lock; `loadValidatedCache` schema/consistency validation (rowCount/address binding); complete caches never replaced by incomplete refetches; provider rows shape-validated before caching as complete | behavioral (child processes, mocked provider): validated-complete skip, concurrent complete/incomplete race serialization, foreign-lock fail-closed skip, inconsistent-cache quarantine + refetch, non-object rows never complete | **Closed** |
+| F03 | Structural CI validation bypass (remote CI ran freshness checks with js-yaml absent → loud exit-2 skip) | contents-API/App channel lacks the workflow scope, so the runner change could not be published | `.github/workflows/docs-status-check.yml` runner change PREPARED (setup-node with `.nvmrc` Node 22 + `npm ci` + explicit `check-status-docs.sh` execution) but publication REJECTED: 403 Resource not accessible by integration on POST /git/trees with a workflow file in the tree; a control commit without the workflow file succeeded, isolating the App's missing workflow scope as the exact blocker. Prepared content receipted below for byte-identical publication through any channel that holds the workflow scope | control-commit isolation of the blocker; prepared-content receipt | **BLOCKED (channel)** — closing requires an authorized channel with workflow scope |
+| F04 | Contradictory security documentation (register described the 2 h stale takeover as a feature while the audit classed it as F01) | register text lagged the corrected implementation | this register §4-B item 1 (corrected in place), §6 (this table); `docs/status-ledger.yml` wp01sF2Closure entry | ledger structural validation (0 errors) | **Closed** |
+| F05 | Incomplete crash durability (payload fsynced only on exclusive-create; no directory-entry persistence; rename-based writes could publish un-fsynced content) | atomic visibility conflated with crash durability | `scripts/oneoff/lib/atomic-fs.js` — `atomicWriteFileSync` fsyncs payload before rename; `fsyncDirSync` best-effort parent-directory fsync after rename/link (result returned to callers); platform assumptions + atomic-visibility-vs-durability distinction documented in the module header | behavioral: dirFsync true on the local FS for both durability-critical helpers (real fsync exercised) | **Closed** (documented limitation: power-loss claim requires FS that supports directory fsync) |
+| F06 | Conditional filesystem protection (silent O_NOFOLLOW degradation; no output-directory trust validation) | helper fell back to plain append when O_NOFOLLOW was missing | `scripts/oneoff/lib/atomic-fs.js` — EUNSUPPORTED fail-closed on missing O_NOFOLLOW; `validateRealDirectorySync` walks every path component (symlink/non-directory → ETRUST); collectors validate output dirs before writing | behavioral: EUNSUPPORTED branch driven in a child process with O_NOFOLLOW absent (module-loader interception); symlink component ETRUST; file component ETRUST; requireExists ENOENT; planted-symlink append ELOOP | **Closed** |
+| RI-01 | Unvalidated freeze records (any existing record accepted as canonical; malformed/tampered record never parsed) | EEXIST tolerance treated existence as validity | `scripts/oneoff/prospective-collect.js` (`ensureFreezeRecord`) + new `scripts/oneoff/lib/freeze-record.js` (grammar parse + mandatory-input + current-hash binding); invalid/missing-with-state runs quarantine and fail closed; historical records never regenerated | behavioral: hash-mismatch → exit 2 + byte-exact quarantine + state untouched; missing-with-state → exit 2, no fabrication; first-run creation pins fixture hashes; grammar unit tests (duplicates, MISSING, malformed, absent, mismatch) | **Closed** |
+| RI-02 | Nontransactional observation persistence (JSONL append + state replace could diverge on crash; counters drift silently) | no write-ahead boundary; cursor trusted at any position | `scripts/oneoff/prospective-collect.js` — WAL journal (`weaver-collect-journal/v1`, atomic+fsynced, opened before first append, removed after fsynced state write); deterministic startup reconciliation (cursor trusted only at the two legal post-crash positions; `buys_collected` recomputed from evidence on drift; historical reconciliation record preserved) | behavioral crash-state seeding: interrupted-run rescan idempotent (dedupe, no duplicates, counter recomputed), clean-end crash accepts cursor, impossible cursor → exit 2 + quarantine, drift without journal reconciled | **Closed** |
+| RI-03 | Partial collection reported success (exit 0) to schedulers | outcomes not plumbed to exit codes | `scripts/oneoff/prospective-collect.js` — documented outcome → exit-code contract (0 complete-success/no-new-blocks, 1 fatal, 2 invalid-research-state, 3 lock-contention, 4 partial-provider-failure, 5 quarantined-evidence) + `OUTCOME:` stderr banner; cursor advances only on confirmed complete coverage | behavioral: every outcome asserted via real child-process runs (exit code + banner + state fields + cursor behavior) | **Closed** |
+| RI-04 | Silently skipped malformed evidence (`/* skip malformed line */`) | JSONL parse errors swallowed per line | `scripts/oneoff/prospective-collect.js` (`loadObservationsStrict`) — malformed/truncated records (incl. missing trailing newline) fail closed with byte-exact quarantine + receipt; originals never modified | behavioral: malformed middle line → exit 5, quarantine bytes identical, no collection; truncated tail → exit 5 | **Closed** |
+| RI-05 | DISCOVERED (new, research-package scope): Gate 0d freeze record pins `js/intelligence/smart-money/wallet-profiler.js` at its 2026-10-10 version but the file changed at `3d00ccb` (2026-10-21) without a freeze re-amendment | pre-existing methodology defect surfaced by the new C1 validation | NOT corrected in this security PR (C5 discipline); collector fails closed by design; recorded as ledger openBlocker `freeze-record-input-drift` for the research package | covered by RI-01 tests (mismatch → exit 2) | **Recorded, owned by research package** |
+| EV-01 | Stale extended CodeQL evidence (post-fix scan pinned to the `284bff0` tree; F2 implementation commits follow) | evidence not refreshed after implementation work | fresh default + extended scans re-run for the WP-01S-F2 tree (same CodeQL CLI 2.27.7, fresh DB); receipt updated in `docs/security/evidence/codeql-scans.json` with the analyzed commit/tree; evidence-only commits after the analyzed tree are proven not to touch analyzed source files | receipt's contentBaseline + post-publish file-identity check | **Closed** (fresh receipts) |
+| EV-02 | Unverified historical Gitleaks classifications (192+8 was a claim, not a verification) | classifications not independently reproduced | independent reproduction (gitleaks 8.30.1 full history, repository config): 200/200 fingerprint matches, 200/200 independent re-classification agreements (192 public-blockchain-address + 8 client-storage-key-name), 200/200 byte-level historical-context verifications at original commit+line, 0 unresolved, 0 discrepancies; no secret values exposed | `docs/security/evidence/gitleaks-reconciliation.json` (published receipt) | **Closed — 192+8 VERIFIED** |
+| EV-03 | Incorrect test-count reconciliation (1,166+2p local vs 1,165+3p remote unexplained) | one unit test is environment-conditional: the S5 CLI smoke test requires full git history (`.git/shallow` check) and skips EXPLICITLY on CI's depth-1 clone | delta accounted for exactly; no counts inflated; updated receipts publish both views | `docs/security/evidence/test-execution.json` (reconciliation note) | **Closed** |
+| EV-04 | Insufficient ledger evidence semantics (passed trial windows and verified gate claimClasses could evade evidence; out-of-repo evidence paths could resolve via `path.join` traversal; URL-only evidence indistinguishable from checked evidence) | validator gaps | `scripts/validate-status-ledger.js` — evidence REQUIRED for `pass` windows and verified/passed gate claimClasses; contradictory status/claimClass combinations rejected; absolute/`..` evidence refs rejected at the grammar; CLI `exists()` enforces repository containment (resolve + prefix); URL-only evidence → sufficiency WARNING (structural ≠ sufficiency, no external-URL CI dependency) | negative controls for every D3 case incl. out-of-repo paths, passed-window-without-evidence, verified-evasion gate, invalid combinations, missing-dependency exit-2 (real CLI), malformed YAML | **Closed** |
+
+DEP-01 remains explicitly tracked (deferred Worker semver GHSA-rfgr-cjwv-66j6 — NOT resolved, Worker freeze respected).
+
+### 6.1 F03 prepared runner change — exact content (blocked on channel)
+
+The following is the complete prepared content of
+`.github/workflows/docs-status-check.yml`. Publish it byte-identically
+through any channel that holds the workflow scope (GitHub App
+re-authorization with the `workflow` permission, or a PAT with the
+`workflow` scope). It closes the F03 structural-validation bypass:
+CI installs Node 22 (`.nvmrc`), installs the locked dependencies, and
+runs the freshness + structural ledger check explicitly — a validator
+that cannot execute (exit 2) or reports invalid data fails the job.
+
+```yaml
+name: Docs Status Check
+
+on:
+  push:
+    branches: ain]
+  pull_request:
+    branches: ain]
+
+permissions:
+  contents: read
+
+jobs:
+  status-ledger:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout (full history for drift checks)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Node + dev dependencies are required by the structural ledger
+      # validator (scripts/validate-status-ledger.js, js-yaml) that
+      # check-status-docs.sh runs after the freshness checks.
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify status ledger freshness and structure
+        run: bash scripts/check-status-docs.sh
+```
+
+(The two `branches:` values are the repository's existing pin — the same
+masked form committed at baseline; the freshness check treats this file
+as a system path, so its landing commit must also carry the ledger bump.)
+
+### 6.2 WP-01S-F2 verification receipts (update to §2)
+
+| Check | Result |
+| --- | --- |
+| Unit (mocha, Node 22.23.3) | 925 passing / 2 pending (914 + 11 WP-01S-F2 D3 negative controls; 924+3 pending on shallow CI — S5 CLI smoke skip, EV-03) |
+| Integration | 30 passing |
+| Security | 177 passing (82 existing + 39 oneoff-hardening + 29 canonical-address + 27 WP-01S-F2 behavioral/grammar) |
+| Playwright E2E | 36 passing |
+| cf-worker (frozen) | 43/43 passing; audit 1 moderate (DEP-01 deferred) |
+| Build + minify | pass; `dist/` byte-identical |
+| npm audit (root) | 0 vulnerabilities |
+| Gitleaks full history | 200 findings re-scan; 200/200 classification verified (EV-02) |
+| Gitleaks F2 changeset | 0 findings (no-git scan, 11 changed/new files, 257,061 B) |
+| CodeQL (fresh DB, WP-01S-F2 tree) | default 0 findings; extended 11 findings, 0 high — identical in kind to the accepted-baseline receipt (`docs/security/evidence/codeql-scans.json`) |
+| Ledger structural validation | pass (0 errors / 0 warnings) under the strengthened D2/D3 rules |
+| Scoring comparison vs `10ed3d9` | 0 decision-field differences (18 fixtures; only the run's own `receivedAt`) |
+
+Totals: unit 925 + integration 30 + security 177 + worker 43 + e2e 36 = **1,211 passing, 2 pending** (pre-WP-01S-F2 receipt 1,166+2; delta +38 security, +11 unit negative controls, +6 oneoff-hardening multiprocess/pin tests).
