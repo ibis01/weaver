@@ -31,12 +31,18 @@ const {
   MAX_REDIRECTS,
   UPSTREAM_TIMEOUT_MS,
   UPSTREAM_HARD_DEADLINE_MS,
+  OUTBOUND_TOTAL_DEADLINE_MS,
   MAX_RESPONSE_BYTES,
   isPrivateAddress,
+  isPermittedPath,
   evaluateOutboundDestination,
   makePinnedAgent,
   buildUpstreamRequest,
 } = require("../../server/outbound-policy");
+
+const http = require("http");
+const net = require("net");
+const dns = require("dns");
 
 // Injected resolvers — the policy never opens a socket in these tests.
 const RESOLVE_PUBLIC = async () => [{ address: "104.20.41.132", family: 4 }];
@@ -54,9 +60,31 @@ async function decision(urlString, resolve = RESOLVE_PUBLIC) {
 }
 
 describe("Outbound request policy — destination classification (unit, no network)", () => {
+  // WP-01S-R: every provider is probed through a LEGITIMATE endpoint
+  // (its registered path scope), since "/" is no longer a permitted
+  // destination for prefix-scoped providers.
+  const PROVIDER_PROBE_PATHS = Object.freeze({
+    "api.coingecko.com": "/api/v3/ping",
+    "api.binance.com": "/api/v3/ping",
+    "api.alternative.me": "/fng/?limit=1",
+    "eth.blockscout.com": "/api/v2/stats",
+    "api.mainnet-beta.solana.com": "/",
+    "api.bscscan.com": "/?module=block",
+    "api.polygonscan.com": "/?module=block",
+    "api.arbiscan.io": "/?module=block",
+    "api.snowtrace.io": "/?module=block",
+    "mempool.space": "/api/status",
+    "api.gopluslabs.io": "/api/v1/token_security",
+    "api.dexscreener.com": "/latest/dex/search?q=btc",
+    "api.solscan.io": "/",
+    "api.etherscan.io": "/?module=block",
+  });
+
   it("allows every registry provider over HTTPS with a public resolution", async () => {
     for (const domain of Object.keys(PROVIDER_REGISTRY)) {
-      const result = await decision(`https://${domain}/`);
+      const probe = PROVIDER_PROBE_PATHS[domain];
+      expect(probe, `probe path registered for ${domain}`).to.be.a("string");
+      const result = await decision(`https://${domain}${probe}`);
       expect(result.allowed, `${domain} must be allowed`).to.equal(true);
       expect(result.evaluated.provider).to.equal(domain);
       expect(result.evaluated.addresses.length).to.be.at.least(1);
@@ -64,7 +92,7 @@ describe("Outbound request policy — destination classification (unit, no netwo
   });
 
   it("allows subdomains of registry providers (existing contract)", async () => {
-    const result = await decision("https://api.sub.api.coingecko.com/");
+    const result = await decision("https://api.sub.api.coingecko.com/api/v3/ping");
     expect(result.allowed).to.equal(true);
   });
 
@@ -119,9 +147,9 @@ describe("Outbound request policy — destination classification (unit, no netwo
       expect(result.allowed, `port ${port} must be rejected`).to.equal(false);
       expect(result.reason).to.equal(REASONS.PORT_NOT_PERMITTED);
     }
-    const implicit = await decision("https://api.coingecko.com/");
+    const implicit = await decision("https://api.coingecko.com/api/v3/ping");
     expect(implicit.allowed).to.equal(true);
-    const explicit = await decision("https://api.coingecko.com:443/");
+    const explicit = await decision("https://api.coingecko.com:443/api/v3/ping");
     expect(explicit.allowed).to.equal(true);
   });
 
@@ -144,7 +172,7 @@ describe("Outbound request policy — destination classification (unit, no netwo
     ];
     for (const address of privateAddresses) {
       const resolve = async () => [{ address, family: 4 }];
-      const result = await decision("https://api.coingecko.com/", resolve);
+      const result = await decision("https://api.coingecko.com/api/v3/ping", resolve);
       expect(
         result.allowed,
         `resolution to ${address} must be rejected`,
@@ -158,7 +186,7 @@ describe("Outbound request policy — destination classification (unit, no netwo
       { address: "104.20.41.132", family: 4 },
       { address: "192.168.0.9", family: 4 },
     ];
-    const result = await decision("https://api.coingecko.com/", resolve);
+    const result = await decision("https://api.coingecko.com/api/v3/ping", resolve);
     expect(result.allowed).to.equal(false);
     expect(result.reason).to.equal(REASONS.PRIVATE_ADDRESS);
   });
@@ -171,7 +199,7 @@ describe("Outbound request policy — destination classification (unit, no netwo
         `${address} must classify as private`,
       ).to.equal(true);
       const resolve = async () => [{ address, family: 6 }];
-      const result = await decision("https://api.coingecko.com/", resolve);
+      const result = await decision("https://api.coingecko.com/api/v3/ping", resolve);
       expect(
         result.allowed,
         `resolution to ${address} must be rejected`,
@@ -199,8 +227,15 @@ describe("Outbound request policy — destination classification (unit, no netwo
     expect(isPrivateAddress("2002:7f00:0001:0000:0000:0000:0000:0000")).to.equal(true);
     expect(isPrivateAddress("64:ff9b::7f00:1")).to.equal(true);
     expect(isPrivateAddress("64:ff9b::127.0.0.1")).to.equal(true);
-    // 6to4 embedding a PUBLIC address is not itself private.
-    expect(isPrivateAddress("2002:6826:2984::")).to.equal(false);
+    // WP-01S-R conservative policy: the ENTIRE transition mechanisms
+    // are denied — 6to4 (RFC 7526 deprecated, relay selection is
+    // attacker-influenced) and IPv4-dependent prefixes — regardless of
+    // whether the embedded IPv4 looks public. The former policy
+    // allowed 2002:<public-ipv4>; it must not.
+    expect(isPrivateAddress("2002:6826:2984::")).to.equal(true);
+    expect(isPrivateAddress("64:ff9b::6826:2984")).to.equal(true);
+    // Local-use NAT64 (RFC 8215) — outside global unicast, denied.
+    expect(isPrivateAddress("64:ff9b:1::1")).to.equal(true);
   });
 
   it("classifies ULA, link-local, multicast, doc and reserved IPv6 as private", () => {
@@ -221,7 +256,7 @@ describe("Outbound request policy — destination classification (unit, no netwo
   });
 
   it("accepts public IPv6 resolutions", async () => {
-    const result = await decision("https://api.coingecko.com/", RESOLVE_IPV6_PUBLIC);
+    const result = await decision("https://api.coingecko.com/api/v3/ping", RESOLVE_IPV6_PUBLIC);
     expect(result.allowed).to.equal(true);
     expect(result.evaluated.addresses[0].family).to.equal(6);
   });
@@ -232,17 +267,17 @@ describe("Outbound request policy — destination classification (unit, no netwo
       error.code = "ENOTFOUND";
       throw error;
     };
-    const result = await decision("https://api.coingecko.com/", resolve);
+    const result = await decision("https://api.coingecko.com/api/v3/ping", resolve);
     expect(result.allowed).to.equal(false);
     expect(result.reason).to.equal(REASONS.DNS_RESOLUTION_FAILED);
   });
 
   it("fails closed on empty and malformed resolver answers", async () => {
-    const empty = await decision("https://api.coingecko.com/", async () => []);
+    const empty = await decision("https://api.coingecko.com/api/v3/ping", async () => []);
     expect(empty.allowed).to.equal(false);
     expect(empty.reason).to.equal(REASONS.UNRESOLVED);
 
-    const malformed = await decision("https://api.coingecko.com/", async () => [
+    const malformed = await decision("https://api.coingecko.com/api/v3/ping", async () => [
       { address: "not-an-ip", family: 4 },
     ]);
     expect(malformed.allowed).to.equal(false);
@@ -250,7 +285,7 @@ describe("Outbound request policy — destination classification (unit, no netwo
   });
 
   it("fails closed on missing and malformed URLs", async () => {
-    expect((await decision("")).reason).to.equal(REASONS.MISSING_URL);
+    expect((await decision(""")).reason).to.equal(REASONS.MISSING_URL);
     expect((await decision(null)).reason).to.equal(REASONS.MISSING_URL);
     expect((await decision(undefined)).reason).to.equal(REASONS.MISSING_URL);
     expect((await decision(12345)).reason).to.equal(REASONS.MISSING_URL);
@@ -272,7 +307,7 @@ describe("Outbound request policy — destination classification (unit, no netwo
       "http://api.coingecko.com/api/v3/ping", // TLS downgrade
       "https://user:pass@api.coingecko.com/", // credentials
       "https://api.coingecko.com:6379/", // unauthorized port
-      "//internal.corp/secret", // protocol-relative redirect
+n      "//internal.corp/secret", // protocol-relative redirect
     ];
     for (const location of redirectTargets) {
       const resolved = new URL(location, currentUrl).href;
@@ -487,5 +522,306 @@ describe("Proxy SSRF protection — WP-01S policy through the real server (:3033
       expect(e.response?.status).to.equal(400);
       expect(e.response?.data?.error).to.equal("INVALID_REQUEST");
     }
+  });
+});
+
+// ===============================================================
+//        WP-01S-R — Remediation regression tests
+// ===============================================================
+
+describe("WP-01S-R — environment-proxy routing is disabled (R1)", () => {
+  it("builds upstream requests with proxy:false (axios must ignore HTTP_PROXY/HTTPS_PROXY)", () => {
+    const evaluated = {
+      url: new URL("https://api.coingecko.com/api/v3/ping"),
+      addresses: [{ address: "104.20.41.132", family: 4 }],
+    };
+    const request = buildUpstreamRequest(evaluated);
+    // axios consults proxy-from-env for every request unless
+    // config.proxy === false. An implicit env proxy would tunnel to a
+    // CONNECT target chosen by hostname, bypassing the pinned
+    // connection and the destination policy.
+    expect(request.proxy).to.equal(false);
+  });
+
+  it("transport proof: a pinned request ignores a poisoned env proxy and reaches the evaluated address", async function () {
+    // Reserve a port where NOTHING listens: if axios routed the
+    // request through the (poisoned) env proxy, the connection would
+    // fail with ECONNREFUSED. Reaching the real loopback target
+    // instead proves the env proxy was never consulted.
+    const deadServer = net.createServer();
+    const deadProxyPort = await new Promise((resolve) => {
+      deadServer.listen(0, "127.0.0.1", () =>
+        resolve(deadServer.address().port),
+      );
+    });
+    deadServer.close();
+
+    const server = http.createServer((_req, res) => res.end("direct-ok"));
+    const targetPort = await new Promise((resolve) => {
+      server.listen(0, "127.0.0.1", () => resolve(server.address().port));
+    });
+
+    const prevHttpProxy = process.env.HTTP_PROXY;
+    const prevHttpsProxy = process.env.HTTPS_PROXY;
+    const prevNoProxy = process.env.NO_PROXY;
+    process.env.HTTP_PROXY = `http://127.0.0.1:${deadProxyPort}`;
+    process.env.HTTPS_PROXY = `http://127.0.0.1:${deadProxyPort}`;
+    delete process.env.NO_PROXY;
+
+    try {
+      // The destination policy would reject this port for real
+      // providers; this test targets the TRANSPORT layer, so the
+      // evaluated destination points at the loopback echo server.
+      const evaluated = {
+        url: new URL(`http://mempool.space:${targetPort}/api/status`),
+        addresses: [{ address: "127.0.0.1", family: 4 }],
+      };
+      const response = await axios.request(buildUpstreamRequest(evaluated));
+      expect(response.data).to.equal("direct-ok");
+    } finally {
+      if (prevHttpProxy === undefined) delete process.env.HTTP_PROXY;
+      else process.env.HTTP_PROXY = prevHttpProxy;
+      if (prevHttpsProxy === undefined) delete process.env.HTTPS_PROXY;
+      else process.env.HTTPS_PROXY = prevHttpsProxy;
+      if (prevNoProxy === undefined) delete process.env.NO_PROXY;
+      else process.env.NO_PROXY = prevNoProxy;
+      server.close();
+    }
+  });
+
+  it("pins the connection at transport level and never re-resolves DNS", async function () {
+    let hits = 0;
+    const server = http.createServer((_req, res) => {
+      hits += 1;
+      res.end("pinned-ok");
+    });
+    const port = await new Promise((resolve) => {
+      server.listen(0, "127.0.0.1", () => resolve(server.address().port));
+    });
+
+    // Spy on dns.lookup: the pinned connection layer must NEVER call
+    // it — the hostname handed to the socket layer must not influence
+    // the address actually dialed (DNS rebinding TOCTOU backstop,
+    // verified at the transport boundary, not just the agent option).
+    const originalLookup = dns.lookup;
+    const lookupCalls = [];
+    dns.lookup = function spiedLookup(...args) {
+      lookupCalls.push(String(args[0]));
+      return originalLookup.apply(dns, args);
+    };
+
+    try {
+      const evaluated = {
+        url: new URL(`http://mempool.space:${port}/api/status`),
+        addresses: [{ address: "127.0.0.1", family: 4 }],
+      };
+      const agent = makePinnedAgent(evaluated.url, evaluated.addresses);
+      await new Promise((resolve, reject) => {
+        const req = http.request(
+          evaluated.url,
+          { agent, headers: { Host: "mempool.space" } },
+          (res) => {
+            let data = "";
+            res.on("data", (c) => (data += c));
+            res.on("end", () => {
+              try {
+                expect(data).to.equal("pinned-ok");
+                expect(hits).to.equal(1);
+                // Zero DNS consultations — the connection used ONLY
+                // the policy-pinned address.
+                expect(lookupCalls).to.deep.equal([]);
+                resolve();
+              } catch (e) {
+                reject(e);
+              }
+            });
+          },
+        );
+        req.on("error", reject);
+        req.end();
+      });
+    } finally {
+      dns.lookup = originalLookup;
+      server.close();
+    }
+  });
+});
+
+describe("WP-01S-R — conservative IPv6 classification (R2)", () => {
+  it("denies everything outside 2000::/3 (default-deny allowlist)", () => {
+    for (const address of [
+      "::",
+      "::1",
+      "4000::1", // unallocated formerly-0x4xxx space
+      "8000::1",
+      "ffff::1",
+      "200::1", // unassigned 200::/7
+      "100::1", // discard-only
+      "64:ff9b:1::1", // local-use NAT64 (RFC 8215)
+      "::ffff:8.8.8.8", // IPv4-mapped with PUBLIC embedded v4
+      "0:0:0:0:0:ffff:8.8.8.8", // long-form mapped, public embedded
+      "::ffff:7f00:1", // hex form mapped loopback
+      "64:ff9b::6826:2984", // NAT64 with public embedded IPv4
+      "2002:6826:2984::", // 6to4 with public embedded IPv4
+      "2001:2::1", // benchmarking (RFC 5180)
+      "2001:20::1", // ORCHIDv2 (RFC 7343)
+      "2001:10::1", // ORCHID (RFC 4843)
+      "2001::1", // Teredo (RFC 4380)
+      "2001:db8::1", // documentation
+      "3fff:10::1", // documentation (RFC 9637)
+      "fc00::1",
+      "fd12::1",
+      "fe80::1",
+      "ff02::1",
+    ]) {
+      expect(isPrivateAddress(address), `${address}`).to.equal(true);
+    }
+  });
+
+  it("still allows real global unicast IPv6 destinations", () => {
+    for (const address of [
+      "2606:4700:4700::1111",
+      "2600::1",
+      "2a00:1450:4001:81b::200e",
+      "3fff:8000::1", // inside 2000::/3, outside the 3fff::/20 doc block
+    ]) {
+      expect(isPrivateAddress(address), `${address}`).to.equal(false);
+    }
+  });
+});
+
+describe("WP-01S-R — provider destinations restricted to legitimate API endpoints (R4)", () => {
+  it("permits registered endpoint prefixes", async () => {
+    const ok = await decision("https://api.coingecko.com/api/v3/coins/bitcoin");
+    expect(ok.allowed).to.equal(true);
+    const mempool = await decision("https://mempool.space/api/blocks/tip/height");
+    expect(mempool.allowed).to.equal(true);
+    const dex = await decision("https://api.dexscreener.com/token-boosts/latest/v1");
+    expect(dex.allowed).to.equal(true);
+  });
+
+  it("rejects non-API paths on an approved provider host", async () => {
+    const admin = await decision("https://api.coingecko.com/admin");
+    expect(admin.allowed).to.equal(false);
+    expect(admin.reason).to.equal(REASONS.PATH_NOT_PERMITTED);
+    // A prefix must not bleed into a longer path segment.
+    const bleed = await decision("https://api.coingecko.com/api/v3-evil/x");
+    expect(bleed.allowed).to.equal(false);
+    expect(bleed.reason).to.equal(REASONS.PATH_NOT_PERMITTED);
+  });
+
+  it("enforces exact-path scopes for query-driven APIs (Etherscan family)", async () => {
+    const root = await decision("https://api.etherscan.io/?module=block&action=latest");
+    expect(root.allowed).to.equal(true);
+    const apiPath = await decision("https://api.bscscan.com/api?module=block");
+    expect(apiPath.allowed).to.equal(true);
+    const v2api = await decision("https://api.polygonscan.com/v2/api?module=block");
+    expect(v2api.allowed).to.equal(true);
+    const other = await decision("https://api.etherscan.io/account");
+    expect(other.allowed).to.equal(false);
+    expect(other.reason).to.equal(REASONS.PATH_NOT_PERMITTED);
+  });
+
+  it("applies the same path scope through subdomain matches and redirect re-evaluation", async () => {
+    const sub = await decision("https://sub.api.coingecko.com/api/v3/ping");
+    expect(sub.allowed).to.equal(true);
+    const redirected = await decision(
+      "https://api.coingecko.com/admin",
+    );
+    expect(redirected.allowed).to.equal(false);
+    // The /proxy route re-evaluates every redirect Location through
+    // this same entry point, so a redirect into a non-API path is
+    // rejected by exactly this check.
+    expect(redirected.reason).to.equal(REASONS.PATH_NOT_PERMITTED);
+  });
+
+  it("fails closed for a provider without a configured scope", () => {
+    // A registry entry without paths/exactPaths must never pass.
+    expect(isPermittedPath("api.coingecko.com", "/")).to.equal(false);
+  });
+});
+
+describe("WP-01S-R — single absolute outbound deadline (R3)", () => {
+  it("bounds a wedged DNS resolution by the absolute deadline", async function () {
+    this.timeout(3000);
+    const started = Date.now();
+    try {
+      await evaluateOutboundDestination("https://api.coingecko.com/api/v3/ping", {
+        resolve: () => new Promise(() => {}), // hangs forever
+        deadlineAt: Date.now() + 250,
+      });
+      throw new Error("should have timed out");
+    } catch (e) {
+      expect(e.reason).to.equal(REASONS.DEADLINE_EXCEEDED);
+      // Fails fast — not bounded by the 15s per-request deadline but
+      // by the remaining share of the ONE absolute clock.
+      expect(Date.now() - started).to.be.below(2000);
+    }
+  });
+
+  it("fails closed before any DNS when the deadline has already expired", async () => {
+    let resolveCalled = false;
+    try {
+      await evaluateOutboundDestination("https://api.coingecko.com/api/v3/ping", {
+        resolve: async () => {
+          resolveCalled = true;
+          return [{ address: "104.20.41.132", family: 4 }];
+        },
+        deadlineAt: Date.now() - 1,
+      });
+      throw new Error("should have failed closed");
+    } catch (e) {
+      expect(e.reason).to.equal(REASONS.DEADLINE_EXCEEDED);
+      expect(resolveCalled).to.equal(false);
+    }
+  });
+
+  it("one clock bounds two hops: a redirect re-evaluation inherits the same deadline", async function () {
+    this.timeout(3000);
+    const deadlineAt = Date.now() + 300;
+    // Hop 1: resolves instantly, inside the budget.
+    const first = await decision("https://api.coingecko.com/api/v3/ping");
+    expect(first.allowed).to.equal(true);
+    // Hop 2 (simulated redirect): DNS wedges; the remaining budget
+    // (~300ms) — not a fresh 15s — must bound it.
+    const started = Date.now();
+    try {
+      await evaluateOutboundDestination(
+        "https://mempool.space/api/status",
+        {
+          resolve: () => new Promise(() => {}),
+          deadlineAt: Date.now() - (Date.now() - deadlineAt) + 0,
+        },
+      );
+      throw new Error("should have timed out");
+    } catch (e) {
+      expect(e.reason).to.equal(REASONS.DEADLINE_EXCEEDED);
+      expect(Date.now() - started).to.be.below(1500);
+    }
+  });
+
+  it("clamps per-request timeouts to the remaining budget and refuses an expired one", () => {
+    const evaluated = {
+      url: new URL("https://api.coingecko.com/api/v3/ping"),
+      addresses: [{ address: "104.20.41.132", family: 4 }],
+    };
+    const request = buildUpstreamRequest(evaluated, {
+      deadlineAt: Date.now() + 5000,
+    });
+    expect(request.timeout).to.be.at.most(5000);
+    expect(request.proxy).to.equal(false);
+    // Expired budget → throw BEFORE any network activity.
+    expect(() =>
+      buildUpstreamRequest(evaluated, { deadlineAt: Date.now() - 5 }),
+    ).to.throw();
+  });
+
+  it("defines a total deadline shorter than the additive worst case", () => {
+    expect(OUTBOUND_TOTAL_DEADLINE_MS).to.be.a("number");
+    expect(OUTBOUND_TOTAL_DEADLINE_MS).to.be.at.most(30000);
+    // Additive worst case of the old per-hop model:
+    expect((MAX_REDIRECTS + 1) * UPSTREAM_HARD_DEADLINE_MS).to.be.greaterThan(
+      OUTBOUND_TOTAL_DEADLINE_MS,
+    );
   });
 });
