@@ -59,3 +59,26 @@ if [ -n "$last_code" ]; then
 fi
 
 echo "status ledger OK: repositoryCommit=$RECORDED, system paths in sync with ledger"
+
+# Structural validation (WP-01S-F S5): the ledger must be well-formed
+# YAML conforming to schema weaver-status-ledger/v1, and no entry may
+# claim verified/passed behavior without resolvable evidence references.
+# Requires node + the repo's dev dependencies (js-yaml). Exit-code
+# contract (scripts/validate-status-ledger.js): 0 = valid, 1 =
+# structural failure (fails this check), 2 = js-yaml unavailable in
+# this environment (loud skip — CI has no npm ci until the
+# docs-status-check runner change lands through a channel with
+# workflow scope; local runs with the dev tree enforce fully).
+if command -v node >/dev/null 2>&1; then
+  set +e
+  node scripts/validate-status-ledger.js "$LEDGER"
+  validator_status=$?
+  set -e
+  if [ "$validator_status" -eq 2 ]; then
+    echo "::warning::structural ledger validation skipped: js-yaml unavailable (freshness checks ran and passed; structural enforcement applies wherever the dev tree is installed)"
+  elif [ "$validator_status" -ne 0 ]; then
+    exit "$validator_status"
+  fi
+else
+  echo "::warning::node unavailable - structural ledger validation skipped (freshness checks still ran)"
+fi
