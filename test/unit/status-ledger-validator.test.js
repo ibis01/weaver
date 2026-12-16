@@ -424,6 +424,139 @@ describe('status-ledger structural validator', function () {
     });
   });
 
+  describe('WP-01S-F2 D3 negative controls', function () {
+    it('rejects a PASSED trial window without evidence', function () {
+      const doc = minimalValidDoc();
+      doc.trialWindows['window-example'] = { status: 'pass', claimClass: 'built' };
+      const { errors } = validate(doc);
+      expect(errors.some((e) => e.includes("trialWindows.window-example") && e.includes("requires an evidenceRef"))).to.equal(true);
+    });
+
+    it('rejects a trial window with a verified claimClass but no evidence (verified-evasion vector)', function () {
+      const doc = minimalValidDoc();
+      doc.trialWindows['window-example'] = { status: 'in-progress', claimClass: 'verified' };
+      const { errors } = validate(doc);
+      expect(errors.some((e) => e.includes('trialWindows.window-example') && e.includes("claimClass 'verified'") && e.includes('requires an evidenceRef'))).to.equal(true);
+    });
+
+    it('rejects the contradictory combination claimClass passed + non-pass window status', function () {
+      const doc = minimalValidDoc();
+      doc.trialWindows['window-example'] = { status: 'fail', claimClass: 'passed' };
+      const { errors } = validate(doc);
+      expect(errors.some((e) => e.includes('invalid status combination'))).to.equal(true);
+    });
+
+    it('rejects a verified claim on a window that has not started', function () {
+      const doc = minimalValidDoc();
+      doc.trialWindows['window-example'] = { status: 'frozen-not-started', claimClass: 'verified' };
+      const { errors } = validate(doc);
+      expect(errors.some((e) => e.includes('invalid status combination'))).to.equal(true);
+    });
+
+    it('rejects a gate that evades evidence via claimClass verified with a non-passed status', function () {
+      const doc = minimalValidDoc();
+      doc.gates['gate-example'] = { status: 'open', claimClass: 'verified' };
+      const { errors } = validate(doc);
+      expect(errors.some((e) => e.includes("gates.gate-example") && e.includes("carries no evidenceRef"))).to.equal(true);
+    });
+
+    it('rejects the contradictory combination claimClass passed + non-passed gate status', function () {
+      const doc = minimalValidDoc();
+      doc.gates['gate-example'] = { status: 'open', claimClass: 'passed' };
+      const { errors } = validate(doc);
+      expect(errors.some((e) => e.includes('invalid status combination'))).to.equal(true);
+    });
+
+    it('rejects an out-of-repository evidence path: absolute path (even when exists() would answer true)', function () {
+      const doc = minimalValidDoc();
+      doc.evidence.escapee = {
+        at: '2026-12-16T00:00:00Z',
+        source: 'absolute path evidence',
+        claimClass: 'verified',
+        evidenceRef: ['/etc/passwd'],
+      };
+      // exists() deliberately says yes to everything — the grammar must
+      // still reject the reference as out-of-repository.
+      const { errors } = validate(doc, emptyCtx({ exists: () => true }));
+      expect(errors.some((e) => e.includes('absolute path'))).to.equal(true);
+    });
+
+    it('rejects an out-of-repository evidence path: .. traversal (even when exists() would answer true)', function () {
+      const doc = minimalValidDoc();
+      doc.evidence.traverser = {
+        at: '2026-12-16T00:00:00Z',
+        source: 'traversal evidence',
+        claimClass: 'verified',
+        evidenceRef: ['../secrets/outside.json'],
+      };
+      const { errors } = validate(doc, emptyCtx({ exists: () => true }));
+      expect(errors.some((e) => e.includes("'..' segment"))).to.equal(true);
+    });
+
+    it('warns (without failing) when verified evidence is URL-only — structural validity is not evidentiary sufficiency', function () {
+      const doc = minimalValidDoc();
+      doc.evidence.urlOnly = {
+        at: '2026-12-16T00:00:00Z',
+        source: 'external dashboard',
+        claimClass: 'verified',
+        evidenceRef: ['https://dashboard.example.net/run/123'],
+      };
+      const { errors, warnings } = validate(doc);
+      expect(errors).to.deep.equal([]);
+      expect(warnings.some((w) => w.includes('URL-only') && w.includes('NOT verified'))).to.equal(true);
+    });
+
+    it('rejects malformed YAML via the real CLI (exit 1, ::error annotation)', function () {
+      const fs = require('fs');
+      const os = require('os');
+      const path = require('path');
+      const { spawnSync } = require('child_process');
+      const repoRoot = path.resolve(__dirname, '..', '..');
+      // Private unpredictable temp dir (mode 0700) — the same remediation
+      // the S2-F fixes applied to production one-off scripts; a fixed
+      // /tmp/<name>-<pid> path would be a js/insecure-temporary-file.
+      const privateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wp01sf2-broken-ledger-'));
+      const broken = path.join(privateDir, 'broken-ledger.yml');
+      fs.writeFileSync(broken, 'schema: weaver-status-ledger/v1\nrepositoryCommit: [unclosed\n  bad: {yaml\n');
+      try {
+        const r = spawnSync(process.execPath, [path.join(repoRoot, 'scripts', 'validate-status-ledger.js'), broken], { encoding: 'utf8' });
+        expect(r.status).to.equal(1);
+        expect(r.stderr).to.include('::error::status ledger is not valid YAML');
+      } finally {
+        fs.rmSync(privateDir, { recursive: true, force: true });
+      }
+    });
+
+    it('fails loudly with exit 2 when js-yaml is unavailable (the no-silent-skip contract, real CLI)', function () {
+      const fs = require('fs');
+      const os = require('os');
+      const path = require('path');
+      const { spawnSync } = require('child_process');
+      const repoRoot = path.resolve(__dirname, '..', '..');
+      // Fixture checkout WITHOUT node_modules: the copied validator
+      // cannot resolve js-yaml, which must produce the documented exit
+      // code 2 (loud skip), never a silent pass.
+      const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'wp01sf2-nojsyml-'));
+      fs.mkdirSync(path.join(fixture, 'scripts'), { recursive: true });
+      fs.mkdirSync(path.join(fixture, 'docs'), { recursive: true });
+      fs.copyFileSync(path.join(repoRoot, 'scripts', 'validate-status-ledger.js'), path.join(fixture, 'scripts', 'validate-status-ledger.js'));
+      fs.copyFileSync(path.join(repoRoot, 'docs', 'status-ledger.yml'), path.join(fixture, 'docs', 'status-ledger.yml'));
+      try {
+        const r = spawnSync(
+          process.execPath,
+          [path.join(fixture, 'scripts', 'validate-status-ledger.js'), path.join(fixture, 'docs', 'status-ledger.yml')],
+          { encoding: 'utf8' }
+        );
+        expect(r.status).to.equal(2);
+        expect(r.stderr).to.include('structural ledger validation SKIPPED: js-yaml is unavailable');
+        expect(r.stderr).to.include('run `npm ci` first');
+      } finally {
+        fs.rmSync(fixture, { recursive: true, force: true });
+      }
+    });
+  });
+
+
   describe('real ledger smoke test (CLI)', function () {
     it('validates the repository ledger with exit code 0', function () {
       // History-membership checks (repositoryCommit + evidenceRef commit
