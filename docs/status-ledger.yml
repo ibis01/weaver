@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: 2026-12-15T23:13:27Z
+verifiedAt: 2026-12-16T06:10:00Z
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -320,6 +320,98 @@ evidence:
       enforced by axios maxContentLength after buffering. Gitleaks
       false-positive classification is operator-verifiable, not
       independently confirmed by a secret-scanning authority.
+  wp01srRemediation:
+    at: "2026-12-16T06:10:00Z"
+    source: >-
+      WP-01S-R on branch security/wp01s-hardening, baseline f361883
+      (self-hosted proxy hardening only; cf-worker/** untouched, js/
+      untouched — bundle byte-identical, WP-01 methodology preserved).
+      Eight remediations. R1: axios upstream requests now carry
+      proxy:false — the http adapter previously consulted
+      HTTP_PROXY/HTTPS_PROXY/NO_PROXY (proxy-from-env) for every
+      request, so an implicit environment proxy could tunnel to a
+      CONNECT target chosen by hostname and bypass the DNS-pinned
+      connection; transport-level regression test proves a poisoned
+      env proxy is ignored and the pinned address is dialed, and a
+      dns.lookup spy proves zero re-resolution at the socket layer.
+      R2: IPv6 classification completed conservatively — the former
+      denylist is now a global-unicast ALLOWLIST: only 2000::/3 is
+      permitted (everything else — ::/8, 100::/64, 200::/7, 4000::/2,
+      8000::/3, unallocated remainder — denied by construction);
+      IPv4-dependent transitions (mapped/compatible/NAT64) and the
+      whole deprecated 6to4 range are denied regardless of the
+      embedded IPv4; IETF special-use blocks inside 2000::/3 (Teredo,
+      2001:2::/48, ORCHID, ORCHIDv2, 2001:db8::/32, 3fff::/20) denied.
+      R3: one absolute deadline (OUTBOUND_TOTAL_DEADLINE_MS = 20s)
+      now bounds DNS resolution, every redirect re-evaluation and
+      every upstream request — the former per-hop bounds added up to
+      ~90s worst case; expired budgets throw DEADLINE_EXCEEDED before
+      any network activity; wedged resolvers are bounded by a
+      Promise.race around dns lookup. R4: provider destinations are
+      restricted to legitimate API endpoints — per-provider path
+      scopes (prefixes ending "/" plus exactPaths for query-driven
+      Etherscan-family APIs) derived from the endpoints the app
+      actually constructs; PATH_NOT_PERMITTED on anything else; the
+      same scope is enforced on every redirect Location. R5: shared
+      state (Redis) fail-closed in production — a disconnected or
+      mid-flight-failing Redis backend previously degraded silently
+      to per-instance memory buckets (rate budget multiplied across
+      replicas, shared circuit state lost); now 503 STATE_UNAVAILABLE
+      with no fallback in production, memory fallback retained in
+      development, and circuit RECORDING never fails a response.
+      R6: nine high-severity CodeQL findings (reproduced locally with
+      CodeQL CLI 2.27.7, javascript-code-scanning suite, exactly 9
+      findings at security-severity >= 7.0) remediated: 6x
+      js/incomplete-url-substring-sanitization in
+      test/unit/prices-routing.test.js (substring host checks replaced
+      by parsed-URL component comparisons), js/double-escaping +
+      js/incomplete-multi-character-sanitization in
+      scripts/refresh-news-snapshot.js (entity decode now ends with
+      &amp; last and re-strips markup after decoding), js/
+      missing-rate-limiting in server/local-provenance.js
+      (express-rate-limit fixed window added). GitHub alert UI/API
+      remained token-blocked; findings were derived from the same
+      engine/queries GitHub Actions runs (codeql.yml uses the default
+      code-scanning suite), not invented. R7: the three remaining
+      moderate advisories resolved via compatible upgrades with npm
+      overrides — root: glob 13.0.7->15.0.5, minimatch 10.2.6->11.0.13
+      (mocha 12.0.3 retained, no downgrade), npm audit 0
+      vulnerabilities; express-rate-limit 8.7.6 added (runtime dep for
+      the R6 rate limiter, no advisories). A fourth moderate (cf-worker
+      semver 7.8.5, GHSA-rfgr-cjwv-66j6, via the vitest tooling chain)
+      was identified and a compatible fix prepared locally
+      (cf-worker overrides semver ^7.8.6 + lockfile regeneration) but
+      is DEFERRED on this branch: the publishing channel could not
+      carry the 134KB worker lockfile, and shipping the manifest
+      without its lockfile would break cf-worker npm ci. Maintainer
+      instruction: add "overrides": { "semver": "^7.8.6" } to
+      cf-worker/package.json, regenerate cf-worker/package-lock.json
+      (npm install inside cf-worker/), run the worker suite (43
+      tests). R8: 29 new regression tests (15 outbound-policy WP-01S-R
+      + 14 redis-failclosed) covering every remediation above. Local
+      receipts: 875 unit (2 pending placeholders, unchanged) / 30
+      integration / 82 security / 36 e2e / 43 worker tests green;
+      dist/bundle.js byte-identical; gitleaks clean on the changeset;
+      docs-status-check pass; CodeQL javascript-code-scanning suite
+      re-run on the branch tree: 0 findings. NOT deployed; NOT merged;
+      NOT production-ready.
+    claimClass: built
+    note: >-
+      Remaining limitations unchanged from wp01sSecurityHardening:
+      self-hosted proxy only (cf-worker/ outbound surface untouched
+      under worker-changes-hold); registry subdomain trust preserved;
+      CodeQL alert numbers were derived by local engine runs because
+      GitHub code-scanning API/UI requires a token this environment
+      does not hold — remote CodeQL workflow results remain the
+      authoritative record once visible. Overrides pin transitive
+      versions and must be revisited when mocha releases patched
+      glob/minimatch ranges upstream. Published-channel note: the
+      branch tree differs from the remediation working tree only in
+      the deferred cf-worker dependency pair described in R7 and in
+      three comment-ruler lines (box-drawing dash counts) in
+      server/outbound-policy.js and test/security/redis-failclosed.test.js
+      — functionally irrelevant; every published file was byte-verified
+      against the working tree via git diff after each API commit.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
     source: probe.yml snapshot content + bundle + headers checks (probe workflow change, NOT a cf-worker change)
