@@ -202,7 +202,7 @@ as a system path, so its landing commit must also carry the ledger bump.)
 | Build + minify | pass; `dist/` byte-identical |
 | npm audit (root) | 0 vulnerabilities |
 | Gitleaks full history | 200 findings re-scan; 200/200 classification verified (EV-02) |
-| Gitleaks F2 changeset | 0 findings (no-git scan, 11 changed/new files, 257,061 B) |
+| Gitleaks F2 changeset | 0 findings (no-git scan, 10 changed/new files vs baseline 64a41f1, 260,495 B — the prepared workflow change is not part of the published changeset, F03 blocked on channel) |
 | CodeQL (fresh DB, WP-01S-F2 tree) | default 0 findings; extended 11 findings, 0 high — identical in kind to the accepted-baseline receipt (`docs/security/evidence/codeql-scans.json`) |
 | Ledger structural validation | pass (0 errors / 0 warnings) under the strengthened D2/D3 rules |
 | Scoring comparison vs `10ed3d9` | 0 decision-field differences (18 fixtures; only the run's own `receivedAt`) |
