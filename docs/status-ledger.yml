@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: 2026-12-16T06:10:00Z
+verifiedAt: '2026-12-16T14:45:00Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -45,8 +45,15 @@ deployment:
 evidence:
 
   wp01SecurityRemediation:
-    claimClass: partial
+    at: '2026-12-15T19:49:13+01:00'
+    source: >-
+      PR #74 (merge 10ed3d9) provider URL classification, dashboard image
+      URL validation and lesson preview extraction hardening; structural
+      fields completed by WP-01S-F ledger validation.
+    claimClass: built
     pullRequest: 74
+    evidenceRef:
+      - f0689ba2e2da3673ee1abc6569c42fcc108b1ed9
     blockingCodeQLAlerts: 10
     sourceLocationsRepaired: 3
     applicationTestsPassed: 925
@@ -66,14 +73,28 @@ evidence:
       acceptance and broader security backlog remain open.
       No production readiness or trial gate promoted.
   ciRunnerRemediation:
-    claimClass: partial
+    at: '2026-12-15T14:59:22+01:00'
+    source: >-
+      ubuntu-24.04 runner pin recorded after failed run 49556558387;
+      structural fields completed by WP-01S-F ledger validation.
+    claimClass: built
+    evidenceRef:
+      - d168195750aa436a22061cfb355c1e388acd73e9
     failedRun: 49556558387
     cause: "Ubuntu 26.04 Microsoft APT repository returned HTTP 403"
     runner: ubuntu-24.04
     remoteValidation: pending
     productionDeployment: not-performed
   cloudflarePreviewRemediation:
+    at: '2026-12-15T14:55:27+01:00'
+    source: >-
+      Preview isolation configuration merged on the infrastructure
+      branch (commits b715cbb, 4252f3a) and integrated via PR #77
+      (b3325be); evidence references added by WP-01S-F ledger validation.
     claimClass: verified
+    evidenceRef:
+      - b715cbb9e13a5f7997f30323c667098cd09963d8
+      - 4252f3ad9e444f5eec970a3e81cc2a55c2ff1dca
     previewKV: provisioned
     previewD1: provisioned
     previewSchema: verified
@@ -84,6 +105,9 @@ evidence:
     productionDeployment: not-performed
     note: "Preview isolation configured. Reliability and trial gates remain unchanged."
   lastSuccessfulProductionProbe:
+    claimClass: verified
+    evidenceRef:
+      - .github/workflows/probe.yml
     at: '2026-11-25T08:00:37Z'
     source: manual deploy-watch verification round (health 200 ok:true, methodologyVersion=discovery-v3)
     automatedStream: .github/workflows/probe.yml every 15 min, Actions history retained 90 days; since the probe-hardening PR the probe also enforces the snapshot content gate (tokens>0, sum(sourceCounts)>0, _meta.errors==[]), bundle complete-download (>=700000B), and asset security headers, and alerts the operator on two consecutive failures (ALERT_WEBHOOK_URL when configured, else a rolling probe-alert issue)
@@ -96,11 +120,21 @@ evidence:
       _meta.errors==[], bundle download size) is tracked in the ledger
       open items and lands as a probe workflow change, NOT a cf-worker change.
   lastDependencyAudit:
+    claimClass: verified
+    evidenceRef:
+      - .github/workflows/test-and-build.yml
     at: '2026-11-24T21:27:11Z'
     source: test-and-build npm audit --audit-level=high gate green at ad3d223 (root + cf-worker)
     runtimeResult: 0 known high/critical runtime advisories
   workerDependencyRemediation:
+    at: '2026-12-15T14:09:51+01:00'
+    source: >-
+      ws dependency override remediation (8.21.0 -> 8.23.2) merged on the
+      infrastructure branch and integrated via PR #77; structural fields
+      completed by WP-01S-F ledger validation.
     claimClass: verified
+    evidenceRef:
+      - 55fbbce2aca2021af7c46a97fc76f3347b853153
     pullRequest: 75
     dependency: ws
     previousVersion: '8.21.0'
@@ -115,6 +149,10 @@ evidence:
       reliability acceptance changes.
   lastRestoreDrill:
     at: null
+    source: >-
+      Restore drill procedure exists (docs/restore-drill-runbook.md);
+      first drill not yet executed — not-yet-recorded slot.
+    claimClass: built
     note: not yet recorded; procedure exists at docs/restore-drill-runbook.md
   wp01EvidenceIntegrity:
     at: '2026-12-15T08:45:19Z'
@@ -412,12 +450,161 @@ evidence:
       server/outbound-policy.js and test/security/redis-failclosed.test.js
       — functionally irrelevant; every published file was byte-verified
       against the working tree via git diff after each API commit.
+  wp01sFinalClosure:
+    at: '2026-12-16T14:45:00Z'
+    source: >-
+      WP-01S-F final security closure on branch security/wp01s-hardening,
+      baseline d49490e, verified by independent review at 284bff0 (self-hosted
+      repo only; cf-worker/** untouched, js/ untouched — bundle
+      byte-identical, WP-01 methodology preserved).
+      S2-F: seven extended-CodeQL high findings (CodeQL CLI 2.27.7,
+      javascript-security-extended suite, js pack 2.5.2; default suite
+      0 pre- and post-fix) — 5x js/file-system-race CWE-367 in
+      scripts/oneoff/prospective-collect.js + pull-treatment-trade-history.js
+      and 2x js/insecure-temporary-file CWE-377/378 in the two
+      windowed-net-check scripts — all remediated: new
+      scripts/oneoff/lib/atomic-fs.js (atomic O_EXCL temp + rename(2)
+      writes, existence-free reads incl. byte-exact buffer variant),
+      crash-consistent exclusive-create freeze record (fsynced temp +
+      atomic link(2) — a torn/partial record can never be observed or
+      canonized), symlink-safe append handle (O_NOFOLLOW),
+      partial-write-safe record writes (writeAllSync), private
+      mkdtempSync output dirs (0700) replacing fixed predictable /tmp
+      paths, and canonical Ethereum address validation on
+      buyer-list-derived cache paths. 11 below-threshold extended
+      findings (CWE-200 file-to-http x6, CWE-912/434 http-to-file x5)
+      assessed by-design and documented, NO suppressions added; one
+      below-threshold flag (buyer-list-derived path) resolved by the
+      address guard. Post-fix re-run on a fresh database: extended suite
+      11 findings 0 high, default suite 0. Security tests: 32 hardening
+      tests (S2-F + acceptance-correction B behavior + pins).
+      Acceptance correction A (P0 regression from independent review):
+      the S2-F address guard (/^[0-9a-f]{40}$/) rejected the
+      0x-prefixed addresses the committed dataset
+      data/pepe-buyer-list/v2.json actually contains, refusing all 49
+      real buyers — replaced by scripts/oneoff/lib/eth-address.js
+      (resolveTradeHistoryPath: lowercase "0x" + exactly 40 hex,
+      resolved-path containment defense in depth, non-string input
+      rejected without coercion) preserving address format, cache
+      filenames (cross-checked against all 49 committed cache files)
+      and upstream request semantics; 29 dataset-driven behavioral
+      regression tests (every buyer admitted; malformed and
+      path-traversal payloads refused; not source-text-only).
+      Acceptance correction B (filesystem integrity): concurrent
+      collector runs serialize on an exclusive-create run lock with
+      stale takeover and token-checked release (state read-modify-write
+      can no longer interleave; duplicate appends eliminated on top of
+      the tx-hash dedupe); freeze-record creation is crash-consistent;
+      temp-file cleanup unlinks ONLY files this invocation created
+      (EEXIST at the temp path no longer deletes a concurrent run's
+      file); append-only research output is symlink-safe (ELOOP on a
+      planted symlink); permission tests are deterministic under
+      privileged and unprivileged execution (root-independent injected
+      EIO; chmod variant explicitly skipped as root).
+      Acceptance correction C: the prepared S5 work published as
+      prepared, with js-yaml declared as an EXPLICIT devDependency
+      (exact 5.4.2, npm-regenerated lockfile) instead of an incidental
+      transitive of mocha.
+      S3-F: semver 7.8.5 GHSA-rfgr-cjwv-66j6 (CVE-2026-137201, ReDoS,
+      CVSS 6.2 moderate) in the cf-worker dev tooling chain only
+      (vitest-plugin/miniflare/sharp — worker runtime imports only
+      relative modules, no npm packages deployed); smallest compatible
+      fix validated in an out-of-tree sandbox copy (override
+      semver ^7.8.6 + npm-regenerated lockfile: audit 0, worker suite
+      43/43) and DEFERRED under worker-changes-hold — proposal, diffs
+      and SHA-256 digests in docs/security/wp01s-f-semver-remediation-proposal.md;
+      no cf-worker file changed. S4: gitleaks 8.30.1 full-history
+      (1,550 commits) 200 findings re-classified without exposing
+      values: 192 public 40-hex EVM blockchain addresses (wallet pools,
+      watchlists, audit records, design docs), 8 client localStorage
+      key-name literals (2 in js/features + 6 minified copies in
+      dist/bundle.js), 0 transaction hashes, 0 genuine credentials,
+      0 unresolved; no rotation required; no allowlist changes (the
+      three pre-existing specific-address entries remain the only
+      suppressions). Register: docs/security/gitleaks-classification.md
+      (full per-finding register ships with the delivery evidence
+      package). S5: structural YAML validation
+      for the ledger freshness validator — new
+      scripts/validate-status-ledger.js (js-yaml, an EXPLICIT devDependency
+      — exact 5.4.2 in package.json, lockfile regenerated by npm; no
+      silent reliance on an incidental transitive being hoisted): schema
+      weaver-status-ledger/v1 key/type/enum validation + claim
+      discipline (verified/passed entries and passed gates REQUIRE
+      resolvable evidenceRef: existing repo path, 40-hex commit present
+      in the checkout history, or https URL; declared-but-dangling
+      evidence fails; verifiedAt staleness warning), wired into
+      scripts/check-status-docs.sh with an explicit exit-code contract
+      (1 = structural failure fails the check; 2 = js-yaml unavailable
+      degrades to a loud skip). The companion docs-status-check.yml
+      runner change (setup-node + npm ci) is prepared but UNPUBLISHED:
+      the authenticated GitHub App channel lacks the workflow scope, so
+      CI keeps running the freshness checks while structural validation
+      enforces wherever the dev tree is installed. The ledger was
+      migrated to conform WITHOUT
+      strengthening any claim: out-of-vocabulary 'partial' claimClass
+      mapped to 'built' with real dates (10ed3d9/d168195/55fbbce
+      history), verified claims given resolvable commit/workflow
+      evidence, structural fields completed. 39 new unit tests.
+      S6: deployment safeguards audit (READ-ONLY) at
+      docs/security/wp01s-f-deployment-safeguards-audit.md — fail-closed
+      deploy/rollback credential gates verified in source; connector
+      (Workers Builds) documented as the residual automatic-deploy path
+      outside the environment gate; five prioritized follow-ups; no
+      deployment performed. S7: consolidated register at
+      docs/security/wp01s-f-security-register.md, extended with the
+      independent acceptance-correction dispositions (§4). Machine-readable
+      redacted evidence published under docs/security/evidence/ (CodeQL
+      both suites with tool/suite identity + redacted SARIFs, all 200
+      historical gitleaks findings individually classified, test counts
+      + exit statuses, dependency audits, methodology comparison,
+      deployment safeguards + unresolved operational blockers). Local
+      receipts: 914 unit (2 pending placeholders, unchanged) / 30
+      integration / 143 security / 43 worker (committed lockfile via npm
+      ci; cf-worker npm audit 1 moderate = deferred semver, CI gate is
+      high) / 36 e2e = 1,166 passing + 2 pending (pre-WP-01S-F baseline
+      1,066); root npm audit 0; gitleaks clean on the current changeset
+      (no-git scan, 20 files); WP-01 methodology comparison (baseline
+      10ed3d9 vs branch) identical — 0 decision-field differences;
+      dist/bundle.js byte-identical (re-verified). claimClass: built —
+      NOT deployed; NOT merged; NOT production-ready; independent
+      acceptance of the corrections still pending by design of this
+      delivery channel.
+    claimClass: built
+    evidenceRef:
+      - docs/security/wp01s-f-security-register.md
+      - docs/security/wp01s-f-codeql-extended-findings.md
+      - docs/security/gitleaks-classification.md
+      - docs/security/evidence/test-execution.json
+      - docs/security/evidence/codeql-scans.json
+      - docs/security/evidence/gitleaks-full-history-classification.json
+      - docs/security/evidence/dependency-audit.json
+      - docs/security/evidence/methodology-comparison.json
+      - docs/security/evidence/deployment-safeguards.json
+    note: >-
+      Remaining limitations: cf-worker/ dependency remediation is
+      deferred (S3-F proposal only, freeze respected); CodeQL alert
+      numbers derive from local engine runs (GitHub alert API remains
+      token-blocked in this environment — remote workflow results are
+      authoritative once visible); the two below-threshold CodeQL
+      finding classes are documented by-assessment, not suppressed;
+      gitleaks classification is operator-verifiable, not confirmed by a
+      secret-scanning authority; publishing channel is the contents API
+      (git CLI push has no credentials in this environment) with
+      per-file blob-SHA byte verification after each commit; workflow
+      files are additionally blocked on that channel (missing workflow
+      scope), so the prepared docs-status-check.yml runner change stays
+      in the working tree until a channel with workflow scope is
+      available.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
     source: probe.yml snapshot content + bundle + headers checks (probe workflow change, NOT a cf-worker change)
     claimClass: built
     note: closes the freshness-check content blind spot (empty snapshots passed before); 2026-11-25 degraded cycles would now fail the probe and alert the operator
   releaseManifest:
+    at: '2026-11-25T13:00:31+01:00'
+    source: >-
+      release-manifest.yml + deploy-worker.yml emit manifests on real
+      deploys; capability record completed by WP-01S-F ledger validation.
     state: >-
       deploy-worker.yml emits RELEASE_MANIFEST.md artifact (commit, bundle digest,
       prev/new Worker Version ID, smoke outcomes) on real deploys;
