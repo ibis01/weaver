@@ -270,21 +270,23 @@ describe('WP-01S final closure S1 — provider row integrity (prospective-collec
   }
 
   it('an invalid row anywhere in a page fails the WHOLE page even when valid rows precede it', function () {
-    const { r, st, evidence } = runWithRows([goodRow(), {}, goodRow({ hash: '0x' + '9'.repeat(64) })]);
+    const { r, st, evidence } = runWithRows([goodRow({ blockNumber: '130' }), {}, goodRow({ hash: '0x' + '9'.repeat(64) })]);
     expect(r.status).to.equal(4, 'stderr: ' + r.stderr);
     expect(r.stderr).to.include('row-1-invalid-hash-page-1');
     expect(st.last_scanned_block).to.equal(100);
     expect(evidence.length).to.equal(0);
   });
 
-  it('POSITIVE CONTROL: valid rows (including non-matching but well-formed rows) still collect and advance the cursor', function () {
-    // A structurally valid row for a DIFFERENT recipient is not a buy
-    // for this wallet — it is filtered by the attribution predicate, but
-    // the page itself is confirmed coverage (the provider answered the
-    // requested query with well-formed data).
+  it('POSITIVE CONTROL: valid rows (including wallet-associated non-buy transfers) still collect and advance the cursor', function () {
+    // A row that is wallet-associated but NOT a buy (from=wallet,
+    // to=PAIR — an outgoing transfer) is confirmed coverage (the
+    // provider answered the requested query with well-formed data about
+    // the requested wallet) but is filtered by the frozen attribution
+    // predicate. A row for UNRELATED addresses is a provider error
+    // (A2 request binding) and can no longer be part of a page.
     const { r, st, evidence } = runWithRows([
       goodRow({ blockNumber: '130' }),
-      goodRow({ to: STRANGER, hash: '0x' + '8'.repeat(64), blockNumber: '131' }),
+      goodRow({ from: WALLET_A, to: PAIR, hash: '0x' + '8'.repeat(64), blockNumber: '131' }),
       goodRow({ hash: '0x' + '9'.repeat(64), blockNumber: '132' }),
     ]);
     expect(r.status).to.equal(0, 'stderr: ' + r.stderr);
@@ -699,21 +701,31 @@ describe('WP-01S final closure S5 — changeset scan receipt semantics', functio
       }
     }
     // The final-revision scan exists, is executed, and reports 0 findings.
-    const final = receipt.scans.find((s) => s.id === 'wp01s-final-semantic-integrity');
+    const final = receipt.scans.find((s) => s.id === 'wp01s-acceptance-gate-closure');
     expect(final, 'final-revision scan present').to.be.an('object');
     expect(final.kind).to.equal('executed');
     expect(final.findings).to.equal(0);
-    expect(final.baseline).to.equal('0a09f70989a4e1a3c747a18430ef1d55faaff2bd');
-    // Its manifest covers the implementation files of this changeset.
+    expect(final.baseline).to.equal('5ac144295f78d70a28f103899552173a59771c10');
+    // The superseded final-semantic-integrity scan is preserved as a
+    // historical receipt (executed at its own revision, not re-executed
+    // here).
+    const superseded = receipt.scans.find((s) => s.id === 'wp01s-final-semantic-integrity');
+    expect(superseded, 'superseded scan receipt preserved').to.be.an('object');
+    expect(superseded.kind).to.equal('historical');
+    expect(superseded.baseline).to.equal('0a09f70989a4e1a3c747a18430ef1d55faaff2bd');
+    // The final scan's manifest covers the implementation files of this
+    // changeset.
     const paths = final.manifest.map((m) => m.split(' ')[0]);
     expect(paths).to.include('scripts/oneoff/prospective-collect.js');
-    expect(paths).to.include('scripts/oneoff/pull-treatment-trade-history.js');
+    expect(paths).to.include('test/security/wp01s-acceptance-gate.test.js');
     expect(paths).to.include('test/security/wp01s-final-integrity.test.js');
+    expect(paths).to.include('docs/security/wp01s-f-security-register.md');
+    expect(paths).to.include('docs/status-ledger.yml');
   });
 
   it('every file in the executed final-revision manifest exists in the repository with the receipted byte size', function () {
     const receipt = JSON.parse(fs.readFileSync(GITLEAKS_RECEIPT, 'utf8'));
-    const final = receipt.scans.find((s) => s.id === 'wp01s-final-semantic-integrity');
+    const final = receipt.scans.find((s) => s.id === 'wp01s-acceptance-gate-closure');
     expect(final, 'final-revision scan present').to.be.an('object');
     for (const entry of final.manifest) {
       const [p, bytes] = [entry.slice(0, entry.lastIndexOf(' ')), Number(entry.slice(entry.lastIndexOf(' ') + 1))];
