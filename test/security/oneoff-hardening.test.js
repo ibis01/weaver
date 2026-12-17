@@ -593,7 +593,10 @@ describe('oneoff script hardening (S2-F + acceptance correction B)', function ()
       const src = readSrc('scripts/oneoff/prospective-collect.js');
       expect(src).to.include('atomicWriteFileSync(STATE_PATH');
       expect(src).to.include('readTextFileOrNull(STATE_PATH)');
-      expect(src).to.include('readTextFileOrNull(BUYS_PATH)');
+      // Evidence is read byte-exactly through the strict-UTF-8 buffer path
+      // (WP-01S-F2 acceptance correction R2: zero-byte acceptance, strict
+      // decode, byte-for-byte quarantine).
+      expect(src).to.include('readBufferOrNull(BUYS_PATH)');
       expect(src).to.include('readBufferOrNull(f)');
       // The old check-then-use pairs must be gone.
       expect(src).to.not.include('fs.existsSync(statePath)');
@@ -652,7 +655,9 @@ describe('oneoff script hardening (S2-F + acceptance correction B)', function ()
       expect(src).to.include('resolveTradeHistoryPath(TRADE_HISTORY_DIR, buyers[i].address)');
       expect(src).to.include('require("./lib/eth-address.js")');
       expect(src).to.include('atomicWriteFileSync(outPath');
-      expect(src).to.include('readTextFileOrNull(outPath)');
+      // Cache reads are byte-exact buffer reads (strict UTF-8 + original-
+      // bytes quarantine, acceptance correction R2/R5).
+      expect(src).to.include('readBufferOrNull(outPath)');
       expect(src).to.not.include('fs.existsSync(outPath)');
       expect(src).to.not.include('fs.writeFileSync(outPath');
     });
@@ -664,9 +669,12 @@ describe('oneoff script hardening (S2-F + acceptance correction B)', function ()
       expect(src).to.include('acquireFileLockSync(txLockPath)');
       expect(src).to.include('releaseTxLock()');
       // Cached records validated before reuse; complete evidence never
-      // replaced by an incomplete fetch.
+      // replaced by an incomplete fetch. (WP-01S-F2 acceptance correction
+      // R5: rows are validated as transaction rows and the strict page
+      // classifier replaces the old validateProviderRows helper.)
       expect(src).to.include('loadValidatedCache');
-      expect(src).to.include('validateProviderRows');
+      expect(src).to.include('validateTransactionRow');
+      expect(src).to.include('classifyProviderPage');
       expect(src).to.include('preserving COMPLETE cached history over INCOMPLETE refetch');
       // Invalid cache quarantined, original bytes preserved.
       expect(src).to.include('quarantineCache');

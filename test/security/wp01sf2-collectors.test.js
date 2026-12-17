@@ -719,8 +719,12 @@ describe('pull-treatment-trade-history.js — WP-01S-F2 B2 cache-transaction con
     expect(r.status).to.equal(0, 'stderr: ' + r.stderr);
     const aRecord = JSON.parse(fs.readFileSync(cachePathFor(WALLET_A), 'utf8'));
     expect(aRecord.complete).to.equal(false);
-    expect(aRecord.reason).to.equal('row-0-not-an-object');
-    expect(aRecord.rows[0]).to.equal(null);
+    // WP-01S-F2 acceptance correction R5: rows are validated as
+    // transaction rows, not merely as objects; a rejected page
+    // contributes NO rows to the cached record.
+    expect(aRecord.reason).to.equal('row-0-not-a-valid-transaction-row-page-1');
+    expect(aRecord.rowCount).to.equal(0);
+    expect(aRecord.rows.length).to.equal(0);
   });
 });
 
