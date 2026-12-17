@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-17T16:45:00Z'
+verifiedAt: '2026-12-17T18:30:00Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -878,6 +878,132 @@ evidence:
       unavailable — the remote CodeQL workflow on PR #78 is
       authoritative). Claim class: built — independent acceptance of
       this closure by the maintainer is required before any production
+      claim.
+  wp01sAcceptanceGateClosure:
+    at: '2026-12-17T16:15:00Z'
+    source: >-
+      WP-01S FINAL ACCEPTANCE GATE CLOSURE (baseline 5ac1442): two
+      residual defects independently reproduced against the published
+      closure and closed with fail-closed semantics
+      (docs/security/wp01s-f-security-register.md §8); the mandatory
+      structural CI gate was re-attempted through the channel's primary
+      contents endpoint and remains explicitly open.
+    state: >-
+      A1 journal recovery evidence-loss protection: the interrupted-run
+      reconciliation now protects BOTH committed counters — the
+      journal's pre-run snapshot AND the latest committed counter in
+      state.json (MAX of the two is the floor). In the reproduced
+      post-commit interrupted run (pre-run snapshot 0, latest committed
+      counter 3, cursor at journal.toBlock, buys.jsonl absent) the old
+      code reported exit 0, recomputed the committed counter 3→0,
+      retained the advanced cursor and deleted the journal; the fixed
+      code fails closed: exit 2, the committed state is NOT rewritten,
+      the journal is preserved, and the historical-evidence-loss
+      receipt names both counters. Both legitimate recoveries are
+      regression-pinned: the pre-commit crash (appends landed, state
+      write did not) and the post-commit crash (state write landed,
+      journal removal lost, evidence intact) still reconcile upward
+      from evidence. A2 prospective provider request binding: every
+      provider row is validated against the REQUEST the page answers —
+      requested wallet (from or to), requested PEPE token, INCLUSIVE
+      requested block range [fromBlock..toBlock] — and block/timestamp
+      values must be safely representable BEFORE numeric conversion
+      (the derived millisecond timestamp too). The reproduced defect (a
+      structurally valid matching buy from block 999 during a scan of
+      [101..200] persisted as an observation with exit 0) is now a
+      provider error: exit 4, cursor unchanged, no observation written;
+      unrelated-wallet rows and unsafe numerics are rejected the same
+      way. The frozen attribution predicate (to=buyer, from=PAIR,
+      contractAddress=PEPE) and valid non-buy transfer behavior are
+      byte-identical. A3/F03 mandatory structural CI: publication
+      attempted through PUT /repos/ibis01/weaver/contents/... (the
+      primary contents endpoint, distinct from the previously recorded
+      POST /git/trees refusal) and rejected with a fresh 403 — the
+      GitHub App lacks the workflows permission. Per the work package
+      no equivalent API writes were attempted after the refusal; the
+      verified patch (docs/security/f03-correction/
+      docs-status-check-correction.patch, verified to apply cleanly and
+      to produce the receipted corrected runner byte-for-byte, sha256
+      67289f11...) and the required ledger update are handed to the
+      maintainer. Reproduction: 3/3 defect cases reproduced pre-fix
+      against the REAL production entry point, 0/3 post-fix; 15 new
+      regression tests in test/security/wp01s-acceptance-gate.test.js;
+      Node 22.23.3 totals 1,311 passing + 2 pending (unit 925+2,
+      integration 30, security 277, e2e 36, frozen cf-worker 43);
+      49-cache calibration unchanged and passing; scoring comparison
+      vs 5ac1442 shows 0 decision-field differences (18 fixtures);
+      dist/bundle.js and dist/bundle.min.js rebuild byte-identical.
+    claimClass: built
+    evidenceRef:
+      - scripts/oneoff/prospective-collect.js
+      - test/security/wp01s-acceptance-gate.test.js
+      - test/security/wp01s-final-integrity.test.js
+      - docs/security/wp01s-f-security-register.md
+      - docs/security/evidence/gitleaks-changeset-scan.json
+      - docs/security/evidence/methodology-comparison.json
+      - docs/security/f03-correction/docs-status-check-correction.patch
+    note: >-
+      Remaining limitations: A3/F03 remains BLOCKED on the publishing
+      channel's missing workflows permission (fresh 403 on PUT /contents
+      re-confirmed 2026-12-17, this session; gate explicitly open,
+      verified patch receipted — no publication claimed); DEP-01
+      (cf-worker semver GHSA-rfgr-cjwv-66j6) deferred under the Worker
+      freeze, NOT resolved; freeze-record-input-drift (RI-05) owned by
+      the research package; no fresh LOCAL CodeQL scan at the final
+      revision (CLI unavailable — the remote CodeQL workflow on PR #78
+      is authoritative). Claim class: built — independent acceptance of
+      this closure by the maintainer is required before any production
+      claim.
+  wp01sAcceptanceGateF03Publication:
+    at: '2026-12-17T18:30:00Z'
+    source: >-
+      WP-01S acceptance-gate closure A3 (F03 mandatory structural CI
+      gate) PUBLISHED: the receipted patch
+      docs/security/f03-correction/docs-status-check-correction.patch
+      was applied to .github/workflows/docs-status-check.yml through a
+      maintainer-provided channel possessing the workflow scope (a PAT
+      for this repository), resolving the previously recorded 403
+      refusals on both content-write endpoints (PUT /contents and
+      POST /git/trees, 2026-12-17).
+    state: >-
+      The live runner is byte-identical to the receipted corrected file
+      docs/security/f03-correction/docs-status-check.yml (sha256
+      67289f11a23b29e01f653f800b9f12e7e14129b722be7138aad4a3f062577143,
+      re-verified with cmp + sha256 after git apply): checkout pinned
+      v7.0.1 with full history, setup-node pinned by .nvmrc with the
+      npm cache, npm ci for the locked dev dependencies, and the verify
+      step running scripts/check-status-docs.sh with
+      STATUS_CHECK_STRICT='1' — exit 1 (invalid ledger data) and exit 2
+      (cannot execute) both fail the job. The ledger bump ships in the
+      same commit as the workflow publication (the status-check
+      SYSTEM_PATHS contract requires the ledger to move with
+      .github/workflows/). The S4 gate test
+      (test/security/wp01s-final-integrity.test.js) auto-detects the
+      published runner and asserts the PUBLISHED branch — green locally
+      post-publication (S4 + acceptance-gate suites re-run on the
+      publication tree). REMAINING (acceptance, not publication): the
+      actual structural validation in REMOTE CI with demonstrated
+      failure on invalid ledger content — the workflow runs on PR #78
+      (pull_request -> main) and on main after merge; the A1/A2 defect
+      fixes and 15 regression tests of the same closure are unchanged
+      by this publication.
+    claimClass: built
+    evidenceRef:
+      - .github/workflows/docs-status-check.yml
+      - docs/security/f03-correction/docs-status-check-correction.patch
+      - docs/security/f03-correction/docs-status-check.yml
+      - scripts/check-status-docs.sh
+      - test/security/wp01s-final-integrity.test.js
+      - docs/security/wp01s-f-security-register.md
+    note: >-
+      Honest limitations: the F03 gate is PUBLISHED but its REMOTE CI
+      demonstration (a real docs-status-check run on PR #78/main, and
+      the invalid-ledger failure demonstration) is the remaining
+      acceptance step — no remote CI run is claimed before it exists;
+      DEP-01 (cf-worker semver GHSA-rfgr-cjwv-66j6) deferred under the
+      Worker freeze, NOT resolved; freeze-record-input-drift (RI-05)
+      owned by the research package. Claim class: built — independent
+      acceptance by the maintainer is required before any production
       claim.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'

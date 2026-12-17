@@ -1,19 +1,19 @@
 {
  "schema": "weaver-security-evidence/gitleaks-changeset-scan-v1",
- "generatedAt": "2026-12-17T16:45:00.000Z",
+ "generatedAt": "2026-12-17T18:38:00.000Z",
  "tool": {
   "name": "gitleaks",
   "version": "8.30.1",
   "mode": "detect --no-git",
   "config": ".gitleaks.toml (repository config, unchanged)"
  },
- "scopeNote": "Each entry in scans[] is one scan of ONE changeset. kind:'executed' = the tool was actually run against the pinned content baseline with the per-file byte manifest receipted; kind:'historical' = a receipt PRESERVED from an earlier revision (executed at its own time, NOT re-executed at the final revision). The five evidence receipt JSONs themselves are excluded from every scan scope to avoid a self-referential byte count \u2014 they carry structured scan metadata only and are covered by the full-history scan.",
+ "scopeNote": "Each entry in scans[] is one scan of ONE changeset. kind:'executed' = the tool was actually run against the pinned content baseline with the per-file byte manifest receipted; kind:'historical' = a receipt PRESERVED from an earlier revision (executed at its own time, NOT re-executed at the final revision). The five evidence receipt JSONs themselves are excluded from every scan scope to avoid a self-referential byte count — they carry structured scan metadata only and are covered by the full-history scan.",
  "scans": [
   {
    "id": "wp01s-f2-changeset",
    "kind": "historical",
    "preservedFrom": "2026-12-17T00:00:00.000Z",
-   "note": "the WP-01S-F2 changeset scan vs acceptance baseline 64a41f16a2af3b81c90ae301c7a8f7c5b884930a (10 implementation/test files incl. new scripts/oneoff/lib/freeze-record.js, plus the ledger, the security register and 5 evidence receipts; the prepared docs-status-check.yml runner change was NOT part of that published diff \u2014 F03 blocked on channel). PRESERVED as a historical receipt: executed at its own revision, not re-executed at the final revision.",
+   "note": "the WP-01S-F2 changeset scan vs acceptance baseline 64a41f16a2af3b81c90ae301c7a8f7c5b884930a (10 implementation/test files incl. new scripts/oneoff/lib/freeze-record.js, plus the ledger, the security register and 5 evidence receipts; the prepared docs-status-check.yml runner change was NOT part of that published diff — F03 blocked on channel). PRESERVED as a historical receipt: executed at its own revision, not re-executed at the final revision.",
    "baseline": "64a41f16a2af3b81c90ae301c7a8f7c5b884930a",
    "filesScanned": 17,
    "bytesScanned": 281463,
@@ -58,7 +58,7 @@
     "mode": "detect --no-git",
     "config": ".gitleaks.toml (repository config, unchanged)"
    },
-   "scope": "all 7 files of the WP-01S final semantic integrity closure changeset vs the authoritative audited baseline 0a09f70989a4e1a3c747a18430ef1d55faaff2bd (2 implementation files, 3 test files, the security register, the status ledger); the five evidence receipt JSONs updated by the same changeset are excluded from the scan scope to avoid a self-referential byte count \u2014 they carry structured scan metadata only and are covered by the full-history scan",
+   "scope": "all 7 files of the WP-01S final semantic integrity closure changeset vs the authoritative audited baseline 0a09f70989a4e1a3c747a18430ef1d55faaff2bd (2 implementation files, 3 test files, the security register, the status ledger); the five evidence receipt JSONs updated by the same changeset are excluded from the scan scope to avoid a self-referential byte count — they carry structured scan metadata only and are covered by the full-history scan",
    "baseline": "0a09f70989a4e1a3c747a18430ef1d55faaff2bd",
    "filesScanned": 7,
    "bytesScanned": 318469,
@@ -80,27 +80,29 @@
   {
    "id": "wp01s-acceptance-gate-closure",
    "kind": "executed",
-   "executedAt": "2026-12-17T15:47:00Z",
+   "executedAt": "2026-12-17T18:38:00Z",
    "tool": {
     "name": "gitleaks",
     "version": "8.30.1",
     "mode": "detect --no-git",
     "config": ".gitleaks.toml (repository config, unchanged)"
    },
-   "scope": "all 5 files of the WP-01S final acceptance gate closure changeset vs the audited baseline 5ac144295f78d70a28f103899552173a59771c10 (1 implementation file, 2 test files, the security register, the status ledger); the evidence receipt JSONs updated by the same changeset are excluded from the scan scope to avoid a self-referential byte count \u2014 they carry structured scan metadata only and are covered by the full-history scan",
+   "scope": "all 6 files of the WP-01S final acceptance gate closure changeset vs the audited baseline 5ac144295f78d70a28f103899552173a59771c10 at the final PUBLICATION revision (1 implementation file, 2 test files, the security register, the status ledger, and the published .github/workflows/docs-status-check.yml — the A3/F03 mandatory CI gate); the evidence receipt JSONs updated by the same changeset are excluded from the scan scope to avoid a self-referential byte count — they carry structured scan metadata only and are covered by the full-history scan",
    "baseline": "5ac144295f78d70a28f103899552173a59771c10",
-   "filesScanned": 5,
-   "bytesScanned": 242615,
+   "filesScanned": 6,
+   "bytesScanned": 248382,
    "findings": 0,
    "result": "no leaks found",
    "manifest": [
     "scripts/oneoff/prospective-collect.js 55503",
     "test/security/wp01s-acceptance-gate.test.js 24867",
     "test/security/wp01s-final-integrity.test.js 41578",
-    "docs/security/wp01s-f-security-register.md 57241",
-    "docs/status-ledger.yml 63426"
+    "docs/security/wp01s-f-security-register.md 58508",
+    "docs/status-ledger.yml 66329",
+    ".github/workflows/docs-status-check.yml 1597"
    ],
-   "fullHistoryContext": "the 200 historical findings are unchanged and independently re-verified in gitleaks-reconciliation.json (EV-02); the whole-tree context (190 pre-classified committed-data matches) is unchanged by this changeset, none of it in the changeset files"
+   "fullHistoryContext": "the 200 historical findings are unchanged and independently re-verified in gitleaks-reconciliation.json (EV-02); the whole-tree context (190 pre-classified committed-data matches) is unchanged by this changeset, none of it in the changeset files",
+   "note": "first executed 2026-12-17T15:47:00Z at the pre-publication acceptance-gate revision (5 files, 242,615 B, 0 findings — the workflow was not yet published); RE-EXECUTED 2026-12-17T18:38:00Z at the publication revision after the A3/F03 gate publication (receipted patch applied, live runner byte-identical to docs/security/f03-correction/docs-status-check.yml, sha256 67289f11...) added the published workflow and the register/ledger publication records to the changeset (this manifest) — 0 findings in both executions"
   }
  ]
 }

@@ -369,3 +369,66 @@ Remaining limitations (honest):
 - No production claim is made: this changeset is `built` + locally
   verified only; independent acceptance by the maintainer is still
   required before any production claim.
+
+## 8. WP-01S — FINAL ACCEPTANCE GATE CLOSURE (this changeset, baseline 5ac1442)
+
+The independent acceptance audit of the published closure
+(`5ac144295f78d70a28f103899552173a59771c10`) reproduced TWO residual
+defects plus the still-open mandatory CI gate. Both defects were
+reproduced against the REAL production entry point (child processes in
+fixture repositories with mocked provider responses) BEFORE the fix:
+**3/3 defect cases reproduced pre-fix** (the post-commit interrupted-run
+evidence loss, the out-of-range provider row, and the unrelated-wallet
+row) and **0/3 after**. The regression tests live in
+`test/security/wp01s-acceptance-gate.test.js` (15 tests) driving the
+actual script; all accepted Wave 6 improvements are preserved (the
+frozen methodology, attribution predicate, freeze hashes, Window 4 and
+the S1-S5 contracts are untouched and re-proven).
+
+| # | Finding (reproduced) | Fix | Regression tests | Status |
+| --- | --- | --- | --- | --- |
+| A1 | Journal recovery evidence-loss protection: the interrupted-run reconciliation protected only the journal's PRE-RUN counter. In a post-commit interrupted run (state write landed, journal removal lost) the LATEST committed counter exceeds the pre-run snapshot; with buys.jsonl absent (repro: journal.snapshot=0, committed counter=3, cursor=toBlock=200, evidence absent → **exit 0**, counter recomputed 3→0, cursor 200 retained, journal deleted, no receipt) the committed evidence was silently written off | `scripts/oneoff/prospective-collect.js` — the protection floor in `reconcileInterruptedRun` is now MAX(journal pre-run snapshot, latest committed counter): evidence below EITHER (or absent while either commits observations) is historical evidence loss → **exit 2**, the committed state is NOT rewritten (counter + cursor stand), the journal is preserved, and the `historical-evidence-loss` receipt names BOTH counters (`committedLatestCounter` + `committedPreRunCounter`); both legitimate recoveries keep working (pre-commit crash: appends landed, state write did not; post-commit crash: state write landed, journal removal lost, evidence intact) | 5 tests: the reproduced post-commit loss (exit 2, state unchanged, journal preserved, dual-counter diagnostic), reduced-evidence variant, snapshot-floor protection when it exceeds the latest counter, POSITIVE pre-commit recovery, POSITIVE post-commit recovery | **Closed** |
+| A2 | Prospective provider request binding: the S1 row validation checked structure and token but not the REQUEST the page answers. A structurally valid matching buy from block 999 received during a scan of [101..200] was persisted as an observation while the run reported success (repro: **exit 0**, cursor 100→200, evidence row with blockNumber 999); a row for an UNRELATED wallet was likewise accepted (repro: exit 0) | `scripts/oneoff/prospective-collect.js` — new `providerRowBindingFailureReason` validates EVERY provider row against the REQUEST: requested wallet (from or to), requested PEPE token, and the INCLUSIVE requested block range [fromBlock..toBlock]; `providerNonNegativeInteger` now requires SAFELY representable block/timestamp values BEFORE numeric conversion, and the derived millisecond timestamp must also be exactly representable; violations are provider errors → **exit 4**, cursor unchanged, no observation written. The frozen attribution predicate and valid non-buy transfer behavior are unchanged (wallet-associated rows that are not buys are confirmed coverage and simply not recorded) | 10 tests: the reproduced block-999 defect (exit 4, cursor unchanged, no evidence), below-range row, unrelated-wallet row, unsafe block number, unsafe timestamp, safe-alone-but-ms-overflow timestamp, whole-page rejection with in-range rows preceding, POSITIVE inclusive edges (fromBlock and toBlock both collected), POSITIVE non-buy transfer behavior, frozen-predicate byte-identical pin | **Closed** |
+| A3 | Mandatory structural CI (F03): publish the verified workflow patch through a channel possessing workflow permission | Publication attempted through the current channel's primary contents endpoint: **rejected with a fresh `403 refusing to allow a GitHub App to create or update workflow .github/workflows/docs-status-check.yml without workflows permission` on `PUT /repos/ibis01/weaver/contents/.github/workflows/docs-status-check.yml` (2026-12-17, this session)** — a DIFFERENT endpoint from the previously recorded `POST /git/trees` refusal, so the block is now confirmed on both content-write paths. Per the work package, no equivalent API writes were attempted after the refusal. The verified patch remained receipted at `docs/security/f03-correction/docs-status-check-correction.patch` (verified to apply cleanly to the committed workflow and to produce the corrected file byte-for-byte, sha256 67289f11…), the corrected runner copy sat beside it, `scripts/check-status-docs.sh` kept the STATUS_CHECK_STRICT contract, and the ledger recorded the open gate + handoff. **RESOLVED 2026-12-17**: the maintainer provided a publish channel possessing the `workflow` scope (a PAT for this repository); the receipted patch was applied to `.github/workflows/docs-status-check.yml` with `git apply` and the live runner is byte-identical to the receipted corrected file (sha256 67289f11… re-verified); the ledger bump ships in the same commit as the workflow publication (the status-check `SYSTEM_PATHS` contract requires the ledger to move with `.github/workflows/`); the S4 gate test auto-detects the published runner and now asserts the PUBLISHED branch (verified green post-publication) | publication verified locally: patch applies cleanly, byte-identity re-checked (`cmp` + sha256), S4 PUBLISHED-branch assertions green, strict ledger validation re-run — the remaining acceptance step is the actual structural validation in REMOTE CI on PR #78 (handoff item 3) | **Closed (PUBLISHED 2026-12-17)** — published through the maintainer-provided PAT channel; remote CI demonstration on PR #78 is the acceptance step |
+
+Verification at the final tree (Node 22.23.3, the `.nvmrc` version):
+
+| Check | Result |
+| --- | --- |
+| Unit (mocha) | 925 passing / 2 pending (unchanged) |
+| Integration | 30 passing (unchanged) |
+| Security | 277 passing (262 + 15 new wp01s-acceptance-gate tests; S1-S5 suites re-aligned where the A2 binding contract supersedes the superseded S1 positive-control semantics) |
+| Playwright E2E | 36 passing |
+| cf-worker (frozen dir) | 43/43 passing (receipt only; untouched) |
+| Totals | **1,311 passing + 2 pending** (pre-gate receipt 1,296+2; delta +15 security) |
+| Defect reproduction | 3/3 pre-fix (post-commit evidence loss, out-of-range row, unrelated-wallet row), 0/3 post-fix |
+| 49 cache records | compatible: S3 + R5 calibration suites pass over all 49 committed records (2,090 rows) — the trade-history validator and its calibration are untouched by this changeset |
+| Build + bundle identity | pass; `dist/bundle.js` (c2e4d08c…) and `dist/bundle.min.js` (5b62ecd0…) byte-identical after rebuild (sha256 re-verified) |
+| Scoring comparison vs `5ac1442` | 0 decision-field differences (18 fixtures, fresh detached-worktree baseline run; only the runs' own `receivedAt` wall-clock values differ) — `docs/security/evidence/methodology-comparison.json` §acceptanceGateRescan |
+| npm audit | unchanged: root 0; cf-worker 1 moderate (DEP-01 GHSA-rfgr-cjwv-66j6 — deferred under the Worker freeze, NOT resolved) |
+| Gitleaks final changeset | executed scan, 0 findings (see `docs/security/evidence/gitleaks-changeset-scan.json`, scan `wp01s-acceptance-gate-closure`) |
+| CodeQL | no fresh LOCAL scan at the final revision (CLI unavailable in this environment — recorded, not claimed); the remote CodeQL workflow on PR #78 is the authoritative scanner for this revision |
+| Ledger structural validation | pass (0 errors) under the strict contract |
+| S4 CI gate (F03) | **PUBLISHED 2026-12-17**: live `.github/workflows/docs-status-check.yml` byte-identical to the receipted corrected runner (sha256 67289f11…); S4 test auto-flips to the PUBLISHED branch and passes; strict ledger validation re-run (0 errors); remote CI demonstration on PR #78 remains the acceptance step |
+
+Maintainer handoff (A3 — publication status):
+
+1. DONE 2026-12-17: the receipted patch was applied to
+   `.github/workflows/docs-status-check.yml` through a channel
+   possessing the `workflow` scope (maintainer-provided PAT); the live
+   runner is byte-identical to the receipted corrected file
+   `docs/security/f03-correction/docs-status-check.yml`, sha256
+   67289f11a23b29e01f653f800b9f12e7e14129b722be7138aad4a3f062577143
+   (re-verified with `cmp` + sha256 after `git apply`).
+2. DONE 2026-12-17 (same commit as the publication):
+   `docs/status-ledger.yml` records the gate as PUBLISHED (§
+   wp01sAcceptanceGateF03Publication) and `verifiedAt` is bumped; the
+   S4 gate test auto-flips to the published branch and pins the full
+   corrected runner (`[main]` filters, setup-node + `npm ci`,
+   `STATUS_CHECK_STRICT: '1'`) — green locally post-publication.
+3. REMAINING (acceptance, not publication): actual structural
+   validation in remote CI with demonstrated failure on invalid ledger
+   content — the strict contract in `scripts/check-status-docs.sh`
+   (exit 1 invalid data, exit 2 cannot-execute both fail the job) is
+   now published on this branch; the docs-status-check workflow runs
+   on PR #78 (pull_request → main) and on main after merge.
