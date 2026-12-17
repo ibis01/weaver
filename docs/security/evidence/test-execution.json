@@ -161,5 +161,85 @@
     "reproductionEvidence": {
       "note": "all six findings were reproduced pre-fix (14 defect manifestations + 1 control) with the wp01sf2-collectors harness conventions; the PUBLISHED implementation (26c11c9 + bea4b67) was re-verified against the same harness: 15/15 fix-verified (14 defect cases flip to the contracted fail-closed outcomes, the legitimate-empty control stays green); transcripts summarized in the register §6.3"
     }
+  },
+  "finalRevisionRescan": {
+    "generatedAt": "2026-12-17T16:45:00.000Z",
+    "contentBaseline": {
+      "commit": "0a09f70989a4e1a3c747a18430ef1d55faaff2bd",
+      "implementationCommits": [
+        "fdfc1b22dfcd4c20a7bf7e01ef1fe06ad49d6617",
+        "c420f688fa5a2121fb65c113c040ea6e2d129865",
+        "d9461c170d54a10107f085b1e4cc6ed738075831",
+        "7803fa7eb1c087fcad2aaac32681efa89575f30f",
+        "a861a40190dca21ff3c00689cdd91808b9a88ad8"
+      ],
+      "note": "WP-01S final semantic integrity closure changeset (baseline 0a09f70; implementation commits S1+S2 collector, S3 cache, S-suite tests, f2 suite alignment, collectors suite alignment — every published file byte-verified against the working tree via blob-SHA comparison). Suites executed with Node.js 22.23.3 (the .nvmrc version) against the working tree the published blobs were verified against."
+    },
+    "environment": {
+      "node": "v22.23.3",
+      "nvmrc": "22.23.3",
+      "platform": "linux (sandbox); mocha/playwright/vitest run with the pinned Node 22.23.3 binary on PATH"
+    },
+    "suites": [
+      {
+        "name": "unit",
+        "command": "mocha --require test/setup.js --ui bdd 'test/unit/**/*.test.js'",
+        "passing": 925,
+        "pending": 2,
+        "failing": 0,
+        "exitStatus": 0,
+        "note": "unchanged by the wave"
+      },
+      {
+        "name": "integration",
+        "command": "mocha --require test/setup.js --ui bdd 'test/integration/**/*.test.js' --timeout 5000",
+        "passing": 30,
+        "pending": 0,
+        "failing": 0,
+        "exitStatus": 0,
+        "note": "unchanged by the wave"
+      },
+      {
+        "name": "security",
+        "command": "mocha --require test/setup.js --ui bdd 'test/security/**/*.test.js'",
+        "passing": 262,
+        "pending": 0,
+        "failing": 0,
+        "exitStatus": 0,
+        "note": "217 + 44 new wp01s-final-integrity tests (S1-S5, each defect reproduced pre-fix) + 1 net-new counter-drift control; 2 pre-existing tests rewritten from the superseded downward-recompute contract to the S2 evidence-loss contract; on shallow CI clones the strict-mode ledger control skips EXPLICITLY per the EV-03 convention"
+      },
+      {
+        "name": "e2e (playwright chromium)",
+        "command": "playwright test",
+        "passing": 36,
+        "pending": 0,
+        "failing": 0,
+        "exitStatus": 0,
+        "note": "unchanged by the wave"
+      },
+      {
+        "name": "cf-worker (vitest, committed lockfile via npm ci)",
+        "command": "npm test (in cf-worker/)",
+        "passing": 43,
+        "pending": 0,
+        "failing": 0,
+        "exitStatus": 0,
+        "note": "frozen directory — no file changed; suite run as receipt only"
+      }
+    ],
+    "totals": {
+      "unit": 925,
+      "integration": 30,
+      "security": 262,
+      "worker": 43,
+      "e2e": 36,
+      "passing": 1296,
+      "pending": 2,
+      "note": "pre-wave receipt 1,251 passing + 2 pending; delta +45 security tests (44 new S-suite + 1 net-new counter-drift control)"
+    },
+    "reproductionEvidence": {
+      "note": "20/20 defect cases reproduced against the REAL production entry points BEFORE the fix at head 0a09f70 (7 provider rows, 4 evidence loss, 9 cache semantics); every case flips to the contracted fail-closed outcome post-fix (0/20)",
+      "negativeControls": "test/security/wp01s-final-integrity.test.js (44 tests: S1 13, S2 8, S3 19, S4 2, S5 2)"
+    }
   }
 }

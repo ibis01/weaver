@@ -1,48 +1,79 @@
 {
   "schema": "weaver-security-evidence/gitleaks-changeset-scan-v1",
-  "generatedAt": "2026-12-17T00:00:00.000Z",
+  "generatedAt": "2026-12-17T16:45:00.000Z",
   "tool": {
     "name": "gitleaks",
     "version": "8.30.1",
     "mode": "detect --no-git",
     "config": ".gitleaks.toml (repository config, unchanged)"
   },
-  "scope": "all 17 files of the published WP-01S-F2 diff vs the acceptance baseline 64a41f16a2af3b81c90ae301c7a8f7c5b884930a (10 implementation/test files incl. new scripts/oneoff/lib/freeze-record.js, plus the ledger, the security register and 5 evidence receipts; the prepared docs-status-check.yml runner change is NOT part of the published diff — F03 blocked on channel, content receipted in the register §6.1)",
-  "filesScanned": 17,
-  "bytesScanned": 281463,
-  "findings": 0,
-  "result": "no leaks found",
-  "fullHistoryContext": "the 200 historical findings are unchanged and independently re-verified in gitleaks-reconciliation.json (EV-02)",
-  "contentBaseline": {
-    "commit": "f174bfb6e89a932751525a102383387044ea9a5e",
-    "tree": "f0b8b8df2e35ece31ea2c633ea92b2ea531bfc94",
-    "note": "re-scanned at the final published head (supersedes the earlier 10-file/260,495 B scope which covered only the implementation files)"
-  },
-  "f2CorrectionRescan": {
-    "generatedAt": "2026-12-17T12:30:00.000Z",
-    "tool": {
-      "name": "gitleaks",
-      "version": "8.30.1",
-      "mode": "detect --no-git",
-      "config": ".gitleaks.toml (repository config, unchanged)"
+  "scopeNote": "Each entry in scans[] is one scan of ONE changeset. kind:'executed' = the tool was actually run against the pinned content baseline with the per-file byte manifest receipted; kind:'historical' = a receipt PRESERVED from an earlier revision (executed at its own time, NOT re-executed at the final revision). The five evidence receipt JSONs themselves are excluded from every scan scope to avoid a self-referential byte count — they carry structured scan metadata only and are covered by the full-history scan.",
+  "scans": [
+    {
+      "id": "wp01s-f2-changeset",
+      "kind": "historical",
+      "preservedFrom": "2026-12-17T00:00:00.000Z",
+      "note": "the WP-01S-F2 changeset scan vs acceptance baseline 64a41f16a2af3b81c90ae301c7a8f7c5b884930a (10 implementation/test files incl. new scripts/oneoff/lib/freeze-record.js, plus the ledger, the security register and 5 evidence receipts; the prepared docs-status-check.yml runner change was NOT part of that published diff — F03 blocked on channel). PRESERVED as a historical receipt: executed at its own revision, not re-executed at the final revision.",
+      "baseline": "64a41f16a2af3b81c90ae301c7a8f7c5b884930a",
+      "filesScanned": 17,
+      "bytesScanned": 281463,
+      "findings": 0,
+      "result": "no leaks found",
+      "contentBaseline": {
+        "commit": "f174bfb6e89a932751525a102383387044ea9a5e",
+        "tree": "f0b8b8df2e35ece31ea2c633ea92b2ea531bfc94"
+      }
     },
-    "scope": "all 11 files of the WP-01S-F2 independent-acceptance correction changeset vs baseline 922e9a4d73f3c8d75755c7dc5fee98baeb0ec91b (4 implementation/lib files, 3 test files, the corrected runner receipt + patch under docs/security/f03-correction/, the security register and the status ledger); the five evidence receipt JSONs updated by the same changeset are excluded from the scan scope to avoid a self-referential byte count — they carry structured scan metadata only and are covered by the full-history scan",
-    "filesScanned": 11,
-    "bytesScanned": 304722,
-    "findings": 0,
-    "result": "no leaks found",
-    "manifest": [
-      "scripts/oneoff/prospective-collect.js 39077",
-      "scripts/oneoff/pull-treatment-trade-history.js 18173",
-      "scripts/oneoff/lib/atomic-fs.js 16624",
-      "scripts/check-status-docs.sh 5341",
-      "test/security/f2-acceptance-correction.test.js 53185",
-      "test/security/oneoff-hardening.test.js 32948",
-      "test/security/wp01sf2-collectors.test.js 43532",
-      "docs/security/f03-correction/docs-status-check.yml 1597",
-      "docs/security/f03-correction/docs-status-check-correction.patch 1718",
-      "docs/security/wp01s-f-security-register.md 38757",
-      "docs/status-ledger.yml 53770"
-    ]
-  }
+    {
+      "id": "wp01s-f2-correction-changeset",
+      "kind": "historical",
+      "preservedFrom": "2026-12-17T12:30:00.000Z",
+      "note": "the WP-01S-F2 independent-acceptance correction changeset vs baseline 922e9a4d73f3c8d75755c7dc5fee98baeb0ec91b (4 implementation/lib files, 3 test files, the corrected runner receipt + patch under docs/security/f03-correction/, the security register and the status ledger). PRESERVED as a historical receipt: executed at its own revision, not re-executed at the final revision.",
+      "baseline": "922e9a4d73f3c8d75755c7dc5fee98baeb0ec91b",
+      "filesScanned": 11,
+      "bytesScanned": 304722,
+      "findings": 0,
+      "result": "no leaks found",
+      "manifest": [
+        "scripts/oneoff/prospective-collect.js 39077",
+        "scripts/oneoff/pull-treatment-trade-history.js 18173",
+        "scripts/oneoff/lib/atomic-fs.js 16624",
+        "scripts/check-status-docs.sh 5341",
+        "test/security/f2-acceptance-correction.test.js 53185",
+        "test/security/oneoff-hardening.test.js 32948",
+        "test/security/wp01sf2-collectors.test.js 43532",
+        "docs/security/f03-correction/docs-status-check.yml 1597",
+        "docs/security/f03-correction/docs-status-check-correction.patch 1718",
+        "docs/security/wp01s-f-security-register.md 38757",
+        "docs/status-ledger.yml 53770"
+      ]
+    },
+    {
+      "id": "wp01s-final-semantic-integrity",
+      "kind": "executed",
+      "executedAt": "2026-12-17T08:07:09Z",
+      "tool": {
+        "name": "gitleaks",
+        "version": "8.30.1",
+        "mode": "detect --no-git",
+        "config": ".gitleaks.toml (repository config, unchanged)"
+      },
+      "scope": "all 7 files of the WP-01S final semantic integrity closure changeset vs the authoritative audited baseline 0a09f70989a4e1a3c747a18430ef1d55faaff2bd (2 implementation files, 3 test files, the security register, the status ledger); the five evidence receipt JSONs updated by the same changeset are excluded from the scan scope to avoid a self-referential byte count — they carry structured scan metadata only and are covered by the full-history scan",
+      "baseline": "0a09f70989a4e1a3c747a18430ef1d55faaff2bd",
+      "filesScanned": 7,
+      "bytesScanned": 318469,
+      "findings": 0,
+      "result": "no leaks found",
+      "fullHistoryContext": "the 200 historical findings are unchanged and independently re-verified in gitleaks-reconciliation.json (EV-02); a whole-tree scan at the same session surfaced the same 190 pre-classified committed-data matches (192 public-blockchain-address class + localStorage key-name literals), none in the changeset files",
+      "manifest": [
+        "scripts/oneoff/prospective-collect.js 48550",
+        "scripts/oneoff/pull-treatment-trade-history.js 21345",
+        "test/security/f2-acceptance-correction.test.js 54496",
+        "test/security/wp01sf2-collectors.test.js 45548",
+        "test/security/wp01s-final-integrity.test.js 40781",
+        "docs/security/wp01s-f-security-register.md 48972",
+        "docs/status-ledger.yml 58777"
+      ]
+    }
+  ]
 }
