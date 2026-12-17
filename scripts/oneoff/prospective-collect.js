@@ -91,6 +91,43 @@
  *      evidence ahead of the counter is the signature of appends that
  *      landed before a lost state write, and the counter is recomputed
  *      upward from evidence as before.
+ *
+ * WP-01S final ACCEPTANCE GATE closure (this changeset, head after
+ * 5ac1442) — two residual defects independently reproduced against the
+ * published closure:
+ *
+ *   A1 journal recovery evidence-loss protection — the interrupted-run
+ *      reconciliation protected only the journal's PRE-RUN counter
+ *      (stateBefore.buys_collected). In a post-commit interrupted run
+ *      the state write had ALREADY landed (the journal removal was
+ *      lost), so the LATEST committed counter could exceed the pre-run
+ *      snapshot; when the evidence file was then lost, reconciliation
+ *      lowered the committed counter to the absent evidence count,
+ *      retained the advanced cursor, removed the journal and reported
+ *      success (exit 0). The protection floor is now
+ *      MAX(pre-run snapshot, latest committed counter): evidence below
+ *      EITHER is historical evidence loss — exit 2, the committed state
+ *      is left untouched, the journal is preserved, and the diagnostic
+ *      names both counters. Both legitimate recoveries still work: the
+ *      pre-commit crash (appends landed, state write did not) and the
+ *      post-commit crash (state write landed, journal removal lost,
+ *      evidence intact) reconcile exactly as before.
+ *   A2 provider request binding — the S1 row validation checked
+ *      structure and token but not the REQUEST the page answers: a
+ *      structurally valid matching buy from block 999 received during a
+ *      scan of [101..200] was persisted as an observation while the run
+ *      reported success (exit 0, cursor advanced). Every provider row
+ *      is now validated against the REQUESTED wallet (from or to), the
+ *      REQUESTED token and the INCLUSIVE requested block range
+ *      [fromBlock..toBlock]; block and timestamp values must be safely
+ *      representable BEFORE numeric conversion (the derived millisecond
+ *      timestamp too). Rows below or above the requested range,
+ *      unrelated-wallet rows and unsafe-numeric rows are provider
+ *      errors: exit 4, cursor unchanged, no observation written. The
+ *      frozen attribution predicate (to=buyer, from=PAIR,
+ *      contractAddress=PEPE) and the valid non-buy transfer behavior
+ *      (wallet-associated transfers that are not buys are confirmed
+ *      coverage but never recorded as observations) are unchanged.
  */
 
 const fs = require("node:fs");
@@ -248,9 +285,19 @@ const PROVIDER_TX_HASH_RE = /^0x[0-9a-fA-F]{64}$/;
 // Canonical Ethereum address: "0x" + exactly 40 hex characters.
 const PROVIDER_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 
+/**
+ * A2: a non-negative integer that is SAFELY REPRESENTABLE as a JS
+ * number. A decimal string beyond Number.MAX_SAFE_INTEGER loses
+ * precision the moment the collector converts it (Number(v)) — the
+ * CONVERTED value, not the raw string, is what reaches the evidence
+ * file — so an unrepresentable value is rejected BEFORE any numeric
+ * conversion.
+ */
 function providerNonNegativeInteger(v) {
   if (typeof v === "number") return Number.isSafeInteger(v) && v >= 0;
-  return typeof v === "string" && /^\d+$/.test(v) && v.length > 0;
+  if (typeof v !== "string" || !/^\d+$/.test(v) || v.length === 0) return false;
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n >= 0;
 }
 
 function providerUnsignedAmount(v) {
@@ -274,11 +321,47 @@ function validateProviderTransactionRow(row) {
   if (row.contractAddress.toLowerCase() !== PEPE) return "not-the-requested-token";
   if (!providerNonNegativeInteger(row.blockNumber)) return "invalid-block-number";
   if (!providerNonNegativeInteger(row.timeStamp)) return "invalid-timestamp";
+  // A2: the collector persists Number(timeStamp) * 1000 as the
+  // millisecond timestamp — the DERIVED value must also be exactly
+  // representable BEFORE the conversion happens, or the evidence record
+  // would carry an imprecise timestamp and a nonsensical ISO string.
+  if (!Number.isSafeInteger(Number(row.timeStamp) * 1000)) return "invalid-timestamp";
   if (!providerUnsignedAmount(row.value)) return "invalid-amount";
   return null;
 }
 
-function classifyProviderPage(d, page) {
+/**
+ * A2 — provider REQUEST binding: structural validity PLUS the request
+ * semantics. The page answers a specific query (address=<wallet>,
+ * contractaddress=<PEPE>, startblock=<fromBlock>, endblock=<toBlock>);
+ * a row the collector cannot bind to that request is never confirmed
+ * coverage:
+ *   - the row must be ASSOCIATED with the requested wallet (from or
+ *     to) — a row for unrelated addresses cannot be attributed to the
+ *     wallet whose history this scan fetches;
+ *   - the row's block must be INSIDE the requested INCLUSIVE range
+ *     [fromBlock..toBlock] — a matching buy from block 999 received
+ *     while scanning [101..200] is outside the coverage the cursor
+ *     would claim, and advancing past it would certify coverage the
+ *     provider never returned.
+ * Returns null when the row may take part in THIS scan, or a short
+ * reason naming the violation. The frozen attribution predicate
+ * (to=buyer, from=PAIR, contractAddress=PEPE) applied later in the
+ * collection loop is unchanged: wallet-associated rows that are not
+ * buys remain confirmed coverage and are simply not recorded.
+ */
+function providerRowBindingFailureReason(row, wallet, fromBlock, toBlock) {
+  const structural = validateProviderTransactionRow(row);
+  if (structural !== null) return structural;
+  const w = String(wallet || "").toLowerCase();
+  if (row.from.toLowerCase() !== w && row.to.toLowerCase() !== w) return "unrelated-to-requested-wallet";
+  const blockNumber = typeof row.blockNumber === "number" ? row.blockNumber : Number(row.blockNumber);
+  if (blockNumber < fromBlock) return "below-requested-block-range";
+  if (blockNumber > toBlock) return "above-requested-block-range";
+  return null;
+}
+
+function classifyProviderPage(d, page, wallet, fromBlock, toBlock) {
   if (!d || typeof d !== "object" || Array.isArray(d)) {
     return { verdict: "provider-error", reason: "malformed-response-page-" + page };
   }
@@ -287,7 +370,10 @@ function classifyProviderPage(d, page) {
       return { verdict: "provider-error", reason: "missing-or-non-array-result-page-" + page };
     }
     for (let i = 0; i < d.result.length; i++) {
-      const rowError = validateProviderTransactionRow(d.result[i]);
+      // A2: every row is validated against the REQUEST this page
+      // answers (requested wallet, requested token, inclusive requested
+      // block range) in addition to the structural S1 validation.
+      const rowError = providerRowBindingFailureReason(d.result[i], wallet, fromBlock, toBlock);
       if (rowError !== null) {
         return { verdict: "provider-error", reason: "row-" + i + "-" + rowError + "-page-" + page };
       }
@@ -336,7 +422,7 @@ async function fetchBuys(wallet, fromBlock, toBlock) {
       + "&sort=asc&page=" + page + "&offset=1000";
     const d = await fetchJson(url);
     if (!d) return { rows, error: "fetch-failed-page-" + page };
-    const verdict = classifyProviderPage(d, page);
+    const verdict = classifyProviderPage(d, page, wallet, fromBlock, toBlock);
     if (verdict.verdict === "provider-error") return { rows, error: verdict.reason };
     if (verdict.verdict === "empty-confirmed") return { rows, error: null };
     rows.push(...verdict.rows);
@@ -553,6 +639,16 @@ function loadObservationsStrict() {
  * historical evidence was lost or truncated between runs: the run
  * fails closed (exit 2) with a quarantine receipt and the committed
  * counter is NEVER lowered while the cursor is retained.
+ *
+ * WP-01S final acceptance gate closure (A1 — journal recovery
+ * evidence-loss protection): "the committed counter" is BOTH the
+ * journal's pre-run snapshot AND the latest committed counter in
+ * state.json — a post-commit interrupted run leaves the latest counter
+ * AHEAD of the pre-run snapshot (the state write landed, the journal
+ * removal did not), and evidence lost after that commit must never be
+ * reconciled away against the smaller pre-run snapshot. The floor is
+ * MAX(snapshot, latest); both legitimate pre-commit and post-commit
+ * recoveries keep reconciling upward from evidence.
  */
 function reconcileInterruptedRun(journalRaw, state, evidence) {
   let journal;
@@ -595,32 +691,44 @@ function reconcileInterruptedRun(journalRaw, state, evidence) {
   const cursor = state.last_scanned_block;
 
   // S2 — historical evidence loss vs safe interrupted-run recovery.
-  // The committed pre-run counter is the journal's own stateBefore
-  // snapshot. Evidence below it (or absent while it commits
-  // observations) is loss, never recovery.
+  // A1 (WP-01S final acceptance gate closure) — the protection floor is
+  // BOTH committed counters: the journal's PRE-RUN snapshot
+  // (stateBefore.buys_collected) AND the LATEST committed counter
+  // (state.buys_collected). In a post-commit interrupted run the state
+  // write had already landed (only the journal removal was lost), so the
+  // latest committed counter can legitimately EXCEED the pre-run
+  // snapshot — and it must be protected too: evidence below either
+  // counter (or absent while either commits observations) is historical
+  // evidence loss, never recovery.
   const committedBefore = journal.stateBefore.buys_collected;
+  const committedLatest = state.buys_collected;
+  const committedFloor = Math.max(committedBefore, committedLatest);
   const evidenceCount = evidence.records.length;
-  if (committedBefore > 0 && (!evidence.existed || evidenceCount < committedBefore)) {
+  if (committedFloor > 0 && (!evidence.existed || evidenceCount < committedFloor)) {
     quarantineArtifact("historical-evidence-loss",
       evidence.existed
-        ? "(evidence file present but reduced below the committed counter; the ORIGINAL evidence file is left untouched)\n"
+        ? "(evidence file present but reduced below a committed counter; the ORIGINAL evidence file is left untouched)\n"
         : "(evidence file absent; nothing to preserve)\n",
       {
         reason: evidence.existed
-          ? "evidence record count (" + evidenceCount + ") is BELOW the committed pre-run counter (" + committedBefore + ") during interrupted-run reconciliation — historical evidence was lost or truncated, not recovered"
-          : "evidence file " + BUYS_PATH + " is absent while the committed pre-run counter is " + committedBefore + " — historical evidence was lost",
+          ? "evidence record count (" + evidenceCount + ") is BELOW a committed counter (latest committed " + committedLatest + ", pre-run snapshot " + committedBefore + ") during interrupted-run reconciliation — historical evidence was lost or truncated, not recovered"
+          : "evidence file " + BUYS_PATH + " is absent while a committed counter commits observations (latest committed " + committedLatest + ", pre-run snapshot " + committedBefore + ") — historical evidence was lost",
         phase: "interrupted-run-reconciliation",
-        committedCounter: committedBefore,
+        committedCounter: committedFloor,
+        committedLatestCounter: committedLatest,
+        committedPreRunCounter: committedBefore,
         evidenceCount: evidenceCount,
         evidenceExisted: evidence.existed,
       });
     throw new OutcomeError(
       "invalid-research-state",
-      "FATAL: HISTORICAL EVIDENCE LOSS (not a safe interrupted-run recovery). The interrupted run's pre-run snapshot commits " +
-      committedBefore + " observation(s) but the evidence file is " +
+      "FATAL: HISTORICAL EVIDENCE LOSS (not a safe interrupted-run recovery). The latest committed counter is " +
+      committedLatest + " observation(s) and the interrupted run's pre-run snapshot commits " + committedBefore +
+      ", but the evidence file is " +
       (evidence.existed ? "reduced to " + evidenceCount + " record(s)" : "absent") +
       ". The collector only ever appends, so evidence can never legitimately fall behind a committed counter. " +
-      "The committed counter is NOT lowered and the run fails closed; resolve through the research package."
+      "The committed state is NOT rewritten (counter " + committedLatest + " and cursor " + state.last_scanned_block +
+      " stand), the journal is preserved, and the run fails closed; resolve through the research package."
     );
   }
 
@@ -628,7 +736,7 @@ function reconcileInterruptedRun(journalRaw, state, evidence) {
   const counterBefore = state.buys_collected;
   const counterConsistent = counterBefore === evidenceCount;
   if (evidenceCount > committedBefore) {
-    log("RECONCILE: safe interrupted-run recovery — evidence (" + evidenceCount + ") is ahead of the committed pre-run counter (" + committedBefore + "); appends landed before the state write, counter recomputed from evidence");
+    log("RECONCILE: safe interrupted-run recovery — evidence (" + evidenceCount + ") is at or ahead of the committed pre-run counter (" + committedBefore + "); the collector only appends, counter recomputed from evidence");
   }
 
   // Cursor: only two legal post-crash positions.
@@ -881,7 +989,10 @@ async function collectOnce() {
         if (lower(r.from) !== PAIR) continue;
         if (lower(r.contractAddress) !== PEPE) continue;
         const ts = Number(r.timeStamp) * 1000;
-        if (!Number.isFinite(ts)) continue;
+        // A2 defense in depth: validation already guarantees the derived
+        // millisecond timestamp is exactly representable; the write guard
+        // never substitutes a float for the persisted timestamp.
+        if (!Number.isSafeInteger(ts)) continue;
         const txHash = lower(r.hash);
         if (seen.has(txHash)) { dupesSkipped++; continue; }
         seen.add(txHash);
