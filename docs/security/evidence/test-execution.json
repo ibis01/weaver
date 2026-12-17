@@ -35,11 +35,11 @@
     {
       "name": "security",
       "command": "npx mocha --require test/setup.js --ui bdd 'test/security/**/*.test.js'",
-      "passing": 177,
+      "passing": 217,
       "pending": 0,
       "failing": 0,
       "exitStatus": 0,
-      "note": "82 existing + 39 oneoff-hardening (S2-F + acceptance-correction B + WP-01S-F2 B1 multiprocess lock behavior) + 29 canonical-address regression (acceptance correction A) + 27 WP-01S-F2 behavioral/grammar tests (C1 freeze validation, C2 journal reconciliation, C3 outcome contract, C4 evidence quarantine, B2 cache transactions, B3/B4 fail-closed fs behavior, freeze-record grammar)"
+      "note": "177 + 40 new test/security/f2-acceptance-correction.test.js tests (six findings R1-R6, each reproduced pre-fix); 3 pre-existing source-pins updated to pin the corrected implementation; on shallow CI clones (test-and-build depth-1 checkout) the strict-mode ledger control skips EXPLICITLY per the EV-3 convention (217 local full-history / 216 + 1 pending on the shallow checkout)"
     },
     {
       "name": "e2e (playwright chromium)",
@@ -131,7 +131,7 @@
         "pending": 0,
         "failing": 0,
         "exitStatus": 0,
-        "note": "177 + 40 new test/security/f2-acceptance-correction.test.js tests (six findings R1-R6, each reproduced pre-fix); 3 pre-existing source-pins updated to pin the corrected implementation"
+        "note": "177 + 40 new test/security/f2-acceptance-correction.test.js tests (six findings R1-R6, each reproduced pre-fix); 3 pre-existing source-pins updated to pin the corrected implementation; on shallow CI clones (test-and-build depth-1 checkout) the strict-mode ledger control skips EXPLICITLY per the EV-3 convention (217 local full-history / 216 + 1 pending on the shallow checkout)"
       },
       {
         "name": "playwright-e2e",

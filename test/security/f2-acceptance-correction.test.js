@@ -962,6 +962,18 @@ describe('F2 acceptance correction R6 — CI enforcement', function () {
   });
 
   it('the real repository still passes the ledger check in strict mode (control)', function () {
+    // The freshness half of check-status-docs.sh requires FULL git
+    // history (git cat-file/merge-base against the recorded main
+    // commit). On shallow checkouts (e.g. the test-and-build workflow's
+    // depth-1 clone, where historical commits are absent BY DESIGN) this
+    // control skips EXPLICITLY instead of failing for an environment
+    // reason — the same documented convention as the S5 CLI smoke test
+    // (EV-03): an explicit skip, never a silent pass or a weakened gate.
+    // The strict structural half is separately pinned by the fixture
+    // tests above, which build their own full-history git repos.
+    if (fs.existsSync(path.join(ROOT, '.git', 'shallow'))) {
+      this.skip();
+    }
     const r = spawnSync('bash', ['scripts/check-status-docs.sh'], {
       cwd: ROOT, encoding: 'utf8',
       env: Object.assign({}, process.env, { STATUS_CHECK_STRICT: '1' }),
