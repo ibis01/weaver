@@ -3,6 +3,7 @@
 // fetch it during local development without depending on the CF Worker.
 const express = require("express");
 const { createClient } = require("redis");
+const { rateLimit } = require("express-rate-limit");
 
 const PORT = Number(process.env.LOCAL_PROVENANCE_PORT || 3002);
 const INDEX_KEY = "sm.provenance.v1:index";
@@ -22,6 +23,18 @@ app.use((req, res, next) => {
 
 let client = null;
 
+// WP-01S-R: rate-limit every route below (CodeQL js/
+// missing-rate-limiting — the /provenance handler performs Redis
+// reads with an attacker-controlled `symbol` KEYS scan and was
+// entirely unbounded). Fixed window via express-rate-limit.
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 120,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "RATE_LIMITED", message: "Too many requests" },
+});
+
 async function getClient() {
   if (client && client.isOpen) return client;
   client = createClient({ url: "redis://127.0.0.1:6379" });
@@ -31,7 +44,7 @@ async function getClient() {
   return client;
 }
 
-app.get("/provenance", async (req, res) => {
+app.get("/provenance", apiLimiter, async (req, res) => {
   try {
     const limit = Math.min(Number(req.query.limit) || 50, 200);
     const symbol = typeof req.query.symbol === "string" && req.query.symbol.trim()

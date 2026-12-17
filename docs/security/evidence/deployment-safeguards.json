@@ -1,0 +1,22 @@
+{
+ "schema": "weaver-security-evidence/deployment-safeguards-v1",
+ "generatedAt": "2026-12-16T20:59:01.127Z",
+ "mode": "strictly read-only audit (no workflow, configuration, deployment or credential changed)",
+ "wp01sF2Reverification": {
+  "contentBaseline": {
+   "commit": "a509e32230c7557097b87569cb5203ed17a02778",
+   "tree": "616b770d2903fc040ca9ed2c9cb86737e217b8d0"
+  },
+  "mode": "strictly read-only (no Cloudflare setting, workflow, credential or deployment touched)",
+  "observations": {
+   "workersBuildsConnector": "PR #78 check runs include \"Workers Builds: weaver-proxy\" (conclusion success at the audited baseline 64a41f16) — the automatic Cloudflare build channel remains ACTIVE on non-main branches, outside the deploy-production environment gate; residual risk unchanged and documented (requires Cloudflare dashboard access to change — not held here)",
+   "previewIsolation": "root wrangler.jsonc pins preview bindings to separate preview KV/D1 resources (branch builds cannot contaminate production data) — config re-read at the final tree, unchanged",
+   "deployAuthorization": "deploy-worker.yml still fails closed without CLOUDFLARE_API_TOKEN (absent); deploy-production environment gate in place; no deploy executed",
+   "rollbackReadiness": "rollback-worker.yml unchanged (environment gate + credential gate + audited reason + version-id validation); restore drill remains NOT executed (lastRestoreDrill null) — readiness NOT claimed",
+   "monitoring": "probe.yml 15-min content-gated probe + two-failure alert policy unchanged; observability-plan doc-consistency note unchanged",
+   "workerFreeze": "cf-worker/ untouched by WP-01S-F2 (published diff scope: scripts/oneoff + lib, tests, docs/security, docs/status-ledger.yml)",
+   "window4": "trialWindows.window-4 remains frozen-not-started; no preregistered methodology field modified"
+  },
+  "verdict": "no deployment-safeguard claim upgraded; all previously recorded operational blockers remain open and operator-verifiable"
+ }
+}

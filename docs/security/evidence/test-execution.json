@@ -1,0 +1,339 @@
+{
+ "schema": "weaver-security-evidence/test-execution-v1",
+ "generatedAt": "2026-12-16T20:59:01.122Z",
+ "contentBaseline": {
+  "commit": "e995fbe911f9d5843c88a4dd9f46c7da8df28e01",
+  "tree": "f74dc8d3509113d7f9bcd8e5b367bd89c6fc86ac",
+  "note": "WP-01S-F2 final implementation tree; suites executed with Node.js 22.23.3 (the .nvmrc version); re-run at the published head \u2014 analyzed source identical (docs-only commits after e995fbe)."
+ },
+ "environment": {
+  "node": "v22.23.3",
+  "npm": "11.21.3",
+  "nvmrc": "22.23.3",
+  "privilegedExecution": false,
+  "platform": "linux (sandbox); mocha via npx",
+  "note": "executed with the exact .nvmrc version (Node 22)"
+ },
+ "suites": [
+  {
+   "name": "unit",
+   "command": "npx mocha --require test/setup.js --ui bdd 'test/unit/**/*.test.js'",
+   "passing": 925,
+   "pending": 2,
+   "failing": 0,
+   "exitStatus": 0,
+   "note": "914 + 11 WP-01S-F2 D3 negative controls; 2 pending are long-standing declared placeholders"
+  },
+  {
+   "name": "integration",
+   "command": "npx mocha --require test/setup.js --ui bdd 'test/integration/**/*.test.js' --timeout 5000",
+   "passing": 30,
+   "pending": 0,
+   "failing": 0,
+   "exitStatus": 0
+  },
+  {
+   "name": "security",
+   "command": "npx mocha --require test/setup.js --ui bdd 'test/security/**/*.test.js'",
+   "passing": 217,
+   "pending": 0,
+   "failing": 0,
+   "exitStatus": 0,
+   "note": "177 + 40 new test/security/f2-acceptance-correction.test.js tests (six findings R1-R6, each reproduced pre-fix); 3 pre-existing source-pins updated to pin the corrected implementation; on shallow CI clones (test-and-build depth-1 checkout) the strict-mode ledger control skips EXPLICITLY per the EV-3 convention (217 local full-history / 216 + 1 pending on the shallow checkout)"
+  },
+  {
+   "name": "e2e (playwright chromium)",
+   "command": "npx playwright test",
+   "passing": 36,
+   "pending": 0,
+   "failing": 0,
+   "exitStatus": 0
+  },
+  {
+   "name": "cf-worker (vitest, committed lockfile via npm ci)",
+   "command": "npm test (in cf-worker/)",
+   "passing": 43,
+   "pending": 0,
+   "failing": 0,
+   "exitStatus": 0,
+   "note": "frozen directory \u2014 no file changed; suite run as receipt only"
+  }
+ ],
+ "totals": {
+  "unit": 925,
+  "integration": 30,
+  "security": 177,
+  "worker": 43,
+  "e2e": 36,
+  "passing": 1211,
+  "pending": 2,
+  "note": "pre-WP-01S-F2 published receipt: 1,166 passing + 2 pending"
+ },
+ "comparisonToBaseline": {
+  "independentlyObservedRemoteBaseline": {
+   "unit": 913,
+   "integration": 30,
+   "security": 143,
+   "worker": 43,
+   "playwright": 36,
+   "passing": 1165,
+   "pending": 3
+  },
+  "earlierLocalReceipt": {
+   "unit": 914,
+   "passing": 1166,
+   "pending": 2
+  },
+  "reconciliation": {
+   "deltaPassing": 1,
+   "deltaPending": 1,
+   "explanation": "EXACTLY one unit test differs between the local full-history checkout and the remote shallow clone: the S5 CLI smoke test (test/unit/status-ledger-validator.test.js) requires FULL git history for commit-membership assertions and skips EXPLICITLY (this.skip() on the presence of .git/shallow) on the test-and-build workflow's depth-1 clone \u2014 an explicit, documented skip (pending), never a silent pass or a weakened gate. No tests were added/removed/superseded between the two counts; the WP-01S-F2 wave ADDS 27 security tests, 11 unit D3 negative controls and 6 oneoff-hardening tests, all included in the current receipts. Counts are not inflated by counting targeted subsets twice."
+  }
+ },
+ "artifacts": {
+  "distByteIdentity": "build + minify re-run: dist/bundle.js fe0f5a5\u2026, dist/bundle.min.js e45b26e\u2026 \u2014 byte-identical to committed artifacts (sha1)"
+ },
+ "f2CorrectionRescan": {
+  "generatedAt": "2026-12-17T12:30:00.000Z",
+  "contentBaseline": {
+   "tree": "a69c079b39e601b925a9e6534ea8f1526261e6f0",
+   "note": "WP-01S-F2 independent-acceptance correction changeset (implementation commits 26c11c9 + bea4b67 + tests 0c41c1a/b7bdc07 + docs/ledger); suites executed with Node.js 22.23.3 (the .nvmrc version) against the published correction tree (byte-verified remotely)."
+  },
+  "environment": {
+   "node": "v22.23.3",
+   "npm": "11.21.3",
+   "nvmrc": "22.23.3",
+   "platform": "linux (sandbox); mocha/playwright/vitest run with the pinned Node 22.23.3 binary on PATH"
+  },
+  "suites": [
+   {
+    "name": "unit",
+    "command": "mocha --require test/setup.js --ui bdd 'test/unit/**/*.test.js'",
+    "passing": 925,
+    "pending": 2,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "unchanged by the correction"
+   },
+   {
+    "name": "integration",
+    "command": "mocha --require test/setup.js --ui bdd 'test/integration/**/*.test.js' --timeout 5000",
+    "passing": 30,
+    "pending": 0,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "unchanged by the correction"
+   },
+   {
+    "name": "security",
+    "command": "mocha --require test/setup.js --ui bdd 'test/security/**/*.test.js'",
+    "passing": 217,
+    "pending": 0,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "177 + 40 new test/security/f2-acceptance-correction.test.js tests (six findings R1-R6, each reproduced pre-fix); 3 pre-existing source-pins updated to pin the corrected implementation; on shallow CI clones (test-and-build depth-1 checkout) the strict-mode ledger control skips EXPLICITLY per the EV-3 convention (217 local full-history / 216 + 1 pending on the shallow checkout)"
+   },
+   {
+    "name": "playwright-e2e",
+    "command": "playwright test",
+    "passing": 36,
+    "pending": 0,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "unchanged by the correction"
+   },
+   {
+    "name": "cf-worker",
+    "command": "vitest run (cf-worker/)",
+    "passing": 43,
+    "pending": 0,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "frozen directory \u2014 receipt only"
+   }
+  ],
+  "totals": {
+   "passing": 1251,
+   "pending": 2,
+   "failing": 0
+  },
+  "comparisonToBaseline": "pre-correction receipt 1,211 passing + 2 pending; delta +40 security tests",
+  "reproductionEvidence": {
+   "note": "all six findings were reproduced pre-fix (14 defect manifestations + 1 control) with the wp01sf2-collectors harness conventions; the PUBLISHED implementation (26c11c9 + bea4b67) was re-verified against the same harness: 15/15 fix-verified (14 defect cases flip to the contracted fail-closed outcomes, the legitimate-empty control stays green); transcripts summarized in the register \u00a76.3"
+  }
+ },
+ "finalRevisionRescan": {
+  "generatedAt": "2026-12-17T16:45:00.000Z",
+  "contentBaseline": {
+   "commit": "0a09f70989a4e1a3c747a18430ef1d55faaff2bd",
+   "implementationCommits": [
+    "fdfc1b22dfcd4c20a7bf7e01ef1fe06ad49d6617",
+    "c420f688fa5a2121fb65c113c040ea6e2d129865",
+    "d9461c170d54a10107f085b1e4cc6ed738075831",
+    "7803fa7eb1c087fcad2aaac32681efa89575f30f",
+    "a861a40190dca21ff3c00689cdd91808b9a88ad8"
+   ],
+   "note": "WP-01S final semantic integrity closure changeset (baseline 0a09f70; implementation commits S1+S2 collector, S3 cache, S-suite tests, f2 suite alignment, collectors suite alignment \u2014 every published file byte-verified against the working tree via blob-SHA comparison). Suites executed with Node.js 22.23.3 (the .nvmrc version) against the working tree the published blobs were verified against."
+  },
+  "environment": {
+   "node": "v22.23.3",
+   "nvmrc": "22.23.3",
+   "platform": "linux (sandbox); mocha/playwright/vitest run with the pinned Node 22.23.3 binary on PATH"
+  },
+  "suites": [
+   {
+    "name": "unit",
+    "command": "mocha --require test/setup.js --ui bdd 'test/unit/**/*.test.js'",
+    "passing": 925,
+    "pending": 2,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "unchanged by the wave"
+   },
+   {
+    "name": "integration",
+    "command": "mocha --require test/setup.js --ui bdd 'test/integration/**/*.test.js' --timeout 5000",
+    "passing": 30,
+    "pending": 0,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "unchanged by the wave"
+   },
+   {
+    "name": "security",
+    "command": "mocha --require test/setup.js --ui bdd 'test/security/**/*.test.js'",
+    "passing": 262,
+    "pending": 0,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "217 + 44 new wp01s-final-integrity tests (S1-S5, each defect reproduced pre-fix) + 1 net-new counter-drift control; 2 pre-existing tests rewritten from the superseded downward-recompute contract to the S2 evidence-loss contract; on shallow CI clones the strict-mode ledger control skips EXPLICITLY per the EV-03 convention"
+   },
+   {
+    "name": "e2e (playwright chromium)",
+    "command": "playwright test",
+    "passing": 36,
+    "pending": 0,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "unchanged by the wave"
+   },
+   {
+    "name": "cf-worker (vitest, committed lockfile via npm ci)",
+    "command": "npm test (in cf-worker/)",
+    "passing": 43,
+    "pending": 0,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "frozen directory \u2014 no file changed; suite run as receipt only"
+   }
+  ],
+  "totals": {
+   "unit": 925,
+   "integration": 30,
+   "security": 262,
+   "worker": 43,
+   "e2e": 36,
+   "passing": 1296,
+   "pending": 2,
+   "note": "pre-wave receipt 1,251 passing + 2 pending; delta +45 security tests (44 new S-suite + 1 net-new counter-drift control)"
+  },
+  "reproductionEvidence": {
+   "note": "20/20 defect cases reproduced against the REAL production entry points BEFORE the fix at head 0a09f70 (7 provider rows, 4 evidence loss, 9 cache semantics); every case flips to the contracted fail-closed outcome post-fix (0/20)",
+   "negativeControls": "test/security/wp01s-final-integrity.test.js (44 tests: S1 13, S2 8, S3 19, S4 2, S5 2)"
+  }
+ },
+ "acceptanceGateRescan": {
+  "generatedAt": "2026-12-17T16:15:00.000Z",
+  "contentBaseline": {
+   "commit": "5ac144295f78d70a28f103899552173a59771c10",
+   "note": "WP-01S final ACCEPTANCE GATE closure changeset prepared on top of the audited baseline 5ac1442 (the published WP-01S final semantic integrity closure head); suites executed with Node.js 22.23.3 (the .nvmrc version) against the working tree containing the two collector corrections and their regression suites."
+  },
+  "environment": {
+   "node": "v22.23.3",
+   "nvmrc": "22.23.3",
+   "platform": "linux (sandbox); mocha/playwright/vitest run with the pinned Node 22.23.3 binary on PATH (downloaded from nodejs.org dist, exact .nvmrc version)"
+  },
+  "suites": [
+   {
+    "name": "unit",
+    "command": "mocha --require test/setup.js --ui bdd 'test/unit/**/*.test.js'",
+    "passing": 925,
+    "pending": 2,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "unchanged by the wave"
+   },
+   {
+    "name": "integration",
+    "command": "mocha --require test/setup.js --ui bdd 'test/integration/**/*.test.js' --timeout 5000",
+    "passing": 30,
+    "pending": 0,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "unchanged by the wave"
+   },
+   {
+    "name": "security",
+    "command": "mocha --require test/setup.js --ui bdd 'test/security/**/*.test.js'",
+    "passing": 277,
+    "pending": 0,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "262 + 15 new test/security/wp01s-acceptance-gate.test.js tests (A1 journal recovery evidence-loss protection + A2 provider request binding, each defect reproduced pre-fix); the superseded S1 positive-control row (unrelated-recipient row treated as confirmed coverage) was re-aligned to the A2 wallet-binding contract (wallet-associated non-buy transfers remain confirmed coverage and are still not recorded); all S1-S5 suites pass"
+   },
+   {
+    "name": "e2e (playwright chromium)",
+    "command": "playwright test",
+    "passing": 36,
+    "pending": 0,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "unchanged by the wave; chromium headless shell refreshed to the pinned build"
+   },
+   {
+    "name": "cf-worker (vitest, committed lockfile via npm ci)",
+    "command": "npm test (in cf-worker/)",
+    "passing": 43,
+    "pending": 0,
+    "failing": 0,
+    "exitStatus": 0,
+    "note": "frozen directory \u2014 no file changed; suite run as receipt only"
+   }
+  ],
+  "totals": {
+   "unit": 925,
+   "integration": 30,
+   "security": 277,
+   "worker": 43,
+   "e2e": 36,
+   "passing": 1311,
+   "pending": 2,
+   "note": "pre-gate receipt: 1,296 passing + 2 pending; delta +15 security"
+  },
+  "defectReproduction": {
+   "preFix": 3,
+   "postFix": 0,
+   "cases": [
+    "post-commit interrupted-run evidence loss (journal snapshot 0, committed counter 3, cursor at toBlock, buys.jsonl absent): exit 0 with counter 3->0, cursor retained, journal deleted",
+    "out-of-range provider row (matching buy from block 999 during a scan of [101..200]): exit 0 with the observation persisted and the cursor advanced",
+    "unrelated-wallet provider row during a wallet scan: exit 0"
+   ],
+   "note": "all three reproduced against the REAL production entry point (child process, mocked provider) BEFORE the fix; every case flips to the contracted fail-closed outcome post-fix"
+  },
+  "cacheCompatibility": {
+   "committedCacheRecords": 49,
+   "calibration": "S3 + R5 calibration suites pass over all 49 committed trade-history cache records (2,090 rows) \u2014 the trade-history validator and its calibration are untouched by this changeset; no committed evidence invalidated"
+  },
+  "bundleIdentity": {
+   "distBundleSha256": "c2e4d08c692b17429633fb6213273926566acfd134581cc422f81f807bc525dc",
+   "distBundleMinSha256": "5b62ecd01d5220d9aa66fefdfe72d5456f5382a1c4a07568c78b7c9934f5720b",
+   "note": "build + minify re-run; both artifacts byte-identical to the committed revision"
+  },
+  "scoringComparison": {
+   "baseline": "5ac144295f78d70a28f103899552173a59771c10",
+   "fixtureCount": 18,
+   "decisionFieldDifferences": 0,
+   "receipt": "docs/security/evidence/methodology-comparison.json \u00a7acceptanceGateRescan"
+  }
+ }
+}

@@ -1,0 +1,73 @@
+{
+ "schema": "weaver-security-evidence/methodology-comparison-v1",
+ "generatedAt": "2026-12-16T20:59:01.127Z",
+ "tool": "wp01c_scoring_comparison.js",
+ "baseline": {
+  "commit": "10ed3d94282159737f640462038c7d487cae29ad",
+  "sourceReceipt": "scoring-baseline-10ed3d9.json (fresh detached-worktree scan this wave)",
+  "checkoutRoot": "<BASELINE-CHECKOUT>"
+ },
+ "branch": {
+  "commit": "a509e32230c7557097b87569cb5203ed17a02778",
+  "tree": "616b770d2903fc040ca9ed2c9cb86737e217b8d0",
+  "sourceReceipt": "scoring-wp01sf2-branch.json (final published tree scan this wave)",
+  "checkoutRoot": "<CHECKOUT>"
+ },
+ "fixtureCount": 18,
+ "decisionFieldsIdentical": true,
+ "differences": {
+  "nondeterministicTimestamps": {
+   "count": 1,
+   "paths": [
+    "/eventWithoutProviderTime/detail/receivedAt"
+   ],
+   "explanation": "receipt timestamps (receivedAt) are wall-clock values of the comparison runs themselves"
+  },
+  "decisionDifferences": []
+ },
+ "conclusion": "scoring methodology (weights, thresholds, Window 4, admission/confidence/calibration fixtures) is byte-identical between baseline 10ed3d9 and the WP-01S-F2 published tree (18 fixtures; the only differing field is the comparison run's own receivedAt); frozen surfaces js/, cf-worker/, dist/ untouched (dist rebuild byte-identical)",
+ "f2CorrectionRescan": {
+  "generatedAt": "2026-12-17T12:30:00.000Z",
+  "tool": "wp01c_scoring_comparison.js",
+  "baseline": {
+   "commit": "10ed3d94282159737f640462038c7d487cae29ad",
+   "sourceReceipt": "fresh detached git worktree run this correction (scoring-cmp/baseline.json)"
+  },
+  "branch": {
+   "tree": "a69c079b39e601b925a9e6534ea8f1526261e6f0",
+   "sourceReceipt": "scoring-cmp/branch.json (published correction tree)"
+  },
+  "fixtureCount": 18,
+  "decisionFieldsIdentical": true,
+  "differences": {
+   "nondeterministicTimestamps": {
+    "count": 0,
+    "note": "the deep-diff ignores receivedAt (the comparison run wall-clock value written by the run itself); all other fields byte-equal per fixture"
+   },
+   "decisionDifferences": []
+  },
+  "conclusion": "WP-01 scoring decisions are unchanged by the independent-acceptance correction (18 fixtures, 0 decision-field differences vs baseline 10ed3d9)."
+ },
+ "acceptanceGateRescan": {
+  "generatedAt": "2026-12-17T16:05:00.000Z",
+  "tool": "wp01c_scoring_comparison.js",
+  "baseline": {
+   "commit": "5ac144295f78d70a28f103899552173a59771c10",
+   "sourceReceipt": "fresh detached git worktree run at the audited acceptance-gate baseline (scoring-cmp/baseline.json)"
+  },
+  "branch": {
+   "tree": "working tree of the WP-01S final acceptance gate closure changeset (head 5ac1442 + the two collector corrections and their regression suites)",
+   "sourceReceipt": "scoring-cmp/branch.json (working-tree run this closure)"
+  },
+  "fixtureCount": 18,
+  "decisionFieldsIdentical": true,
+  "differences": {
+   "nondeterministicTimestamps": {
+    "count": 0,
+    "note": "the deep-diff ignores receivedAt (the comparison run wall-clock value written by the run itself); all other fields byte-equal per fixture"
+   },
+   "decisionDifferences": []
+  },
+  "conclusion": "WP-01 scoring decisions are unchanged by the WP-01S final acceptance gate closure (18 fixtures, 0 decision-field differences vs the audited baseline 5ac1442). Bundle identity unchanged: dist/bundle.js c2e4d08c... and dist/bundle.min.js 5b62ecd0... rebuild byte-identical."
+ }
+}

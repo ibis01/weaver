@@ -10,13 +10,19 @@
 const express = require("express");
 const axios = require("axios");
 const cors = require("cors");
-const dns = require("dns").promises;
-const net = require("net");
-const http = require("http");
-const https = require("https");
 const { createState } = require("./server/redis-state");
 const { Telemetry } = require("./server/telemetry");
 const { loadConfig } = require("./server/config");
+const {
+  REASONS,
+  OutboundPolicyError,
+  PROVIDER_REGISTRY,
+  MAX_REDIRECTS,
+  OUTBOUND_TOTAL_DEADLINE_MS,
+  isPrivateAddress,
+  evaluateOutboundDestination,
+  buildUpstreamRequest,
+} = require("./server/outbound-policy");
 
 const app = express();
 const config = loadConfig();
@@ -44,22 +50,17 @@ if (!isProduction && !allowedOrigins.length)
 // integer hop count still works as Express expects.
 app.set("trust proxy", config.trustProxyHops || false);
 
-const ALLOWED_DOMAINS = [
-  "api.coingecko.com",
-  "api.binance.com",
-  "api.alternative.me",
-  "eth.blockscout.com",
-  "api.mainnet-beta.solana.com",
-  "api.bscscan.com",
-  "api.polygonscan.com",
-  "api.arbiscan.io",
-  "api.snowtrace.io",
-  "mempool.space",
-  "api.gopluslabs.io",
-  "api.dexscreener.com",
-  "api.solscan.io",
-  "api.etherscan.io",
-];
+// ── Outbound destination policy (WP-01S / S1) ──────────────────
+//
+// Every outbound request decision is made by the centralized policy
+// module (server/outbound-policy.js): closed provider registry
+// (PROVIDER_REGISTRY — the exact pre-WP-01S destination set), HTTPS
+// only, parsed-URL component checks, embedded-credential and port
+// rejection, private/reserved address classification (IPv4 and all
+// IPv6 textual representations), one-shot DNS resolution with every
+// returned record required public, and connection pinning so the HTTP
+// client cannot re-resolve to an unauthorized address. proxy-server.js
+// contains no destination policy of its own.
 
 // Populated in start(). Never read before then.
 let redisState = null;
@@ -74,96 +75,77 @@ const telemetry = new Telemetry({
 const memoryRateLimit = new Map();
 const memoryCircuits = new Map();
 
-function ipv4ToNumber(ip) {
-  return ip.split(".").reduce((n, octet) => n * 256 + Number(octet), 0);
+// ── Fail-closed shared-state gate (WP-01S-R) ──────────────────
+//
+// A Redis-backed state that is disconnected — or that fails
+// mid-flight — must never silently degrade to an unshared in-process
+// fallback in production. The old code treated "not connected" the
+// same as "memory backend", so a Redis outage silently replaced the
+// SHARED rate limiter with a per-instance bucket: every horizontally
+// scaled instance granted a fresh full budget and the distributed
+// circuit-breaker state evaporated. Fail-closed rule:
+//
+//   - production + redis backend + unavailable → 503, no fallback
+//   - development → memory fallback permitted (local runs need no
+//     shared infrastructure)
+//   - memory backend → unchanged behavior (nothing to fail from)
+//   - circuit RECORDING (upstreamSuccess/upstreamFailure) never fails
+//     the response — no security decision rides on it; it degrades to
+//     memory recording and logs
+class RedisUnavailableError extends Error {
+  constructor(message = "Shared state backend unavailable") {
+    super(message);
+    this.name = "RedisUnavailableError";
+    this.code = "STATE_BACKEND_UNAVAILABLE";
+  }
 }
 
-function isPrivateAddress(address) {
-  const value = String(address)
-    .toLowerCase()
-    .replace(/^\[|\]$/g, "");
-  if (net.isIPv4(value)) {
-    const n = ipv4ToNumber(value);
-    return [
-      ["0.0.0.0", "0.255.255.255"],
-      ["10.0.0.0", "10.255.255.255"],
-      ["100.64.0.0", "100.127.255.255"],
-      ["127.0.0.0", "127.255.255.255"],
-      ["169.254.0.0", "169.254.255.255"],
-      ["172.16.0.0", "172.31.255.255"],
-      ["192.0.0.0", "192.0.0.255"],
-      ["192.168.0.0", "192.168.255.255"],
-      ["198.18.0.0", "198.19.255.255"],
-      ["224.0.0.0", "255.255.255.255"],
-    ].some(([a, b]) => n >= ipv4ToNumber(a) && n <= ipv4ToNumber(b));
-  }
-  if (net.isIPv6(value))
-    return (
-      value === "::1" ||
-      value === "::" ||
-      /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(value) ||
-      value.startsWith("::ffff:")
+// Decides whether a redis-backed operation may proceed. Returns
+// "redis" when the backend is usable, "memory" when the in-process
+// fallback is permitted, and THROWS when production must fail closed.
+function stateMode(state, { production = isProduction } = {}) {
+  if (!state || state.backend !== "redis") return "memory";
+  if (state.connected) return "redis";
+  if (production)
+    throw new RedisUnavailableError(
+      "Redis-backed state is disconnected (fail closed)",
     );
-  return true;
+  return "memory";
 }
 
-async function resolvePublicAddresses(hostname) {
-  if (net.isIP(hostname)) {
-    if (isPrivateAddress(hostname)) throw new Error("Private IP not allowed");
-    return [{ address: hostname, family: net.isIPv6(hostname) ? 6 : 4 }];
-  }
-  const records = await dns.lookup(hostname, { all: true, verbatim: true });
-  if (
-    !records.length ||
-    records.some((record) => isPrivateAddress(record.address))
-  )
-    throw new Error("Private or unresolved address not allowed");
-  return records;
-}
-
-async function validateUrl(urlString) {
-  if (!urlString || typeof urlString !== "string")
-    throw new Error("Missing URL");
-  let url;
+// Runs a redis operation, converting mid-flight failures into the
+// fail-closed decision in production. Errors on the memory path are
+// not routed through here — memory cannot disconnect.
+async function guardRedisOperation(state, op, { production = isProduction } = {}) {
   try {
-    url = new URL(urlString);
-  } catch {
-    throw new Error("Invalid URL format");
+    return await op();
+  } catch (error) {
+    if (error instanceof RedisUnavailableError) throw error;
+    if (production)
+      throw new RedisUnavailableError(
+        `Redis state operation failed: ${error.message}`,
+      );
+    throw error;
   }
-  if (!["http:", "https:"].includes(url.protocol))
-    throw new Error("Only HTTP/HTTPS allowed");
-  const hostname = url.hostname.toLowerCase();
-  if (
-    !ALLOWED_DOMAINS.some(
-      (domain) => hostname === domain || hostname.endsWith(`.${domain}`),
-    )
-  )
-    throw new Error(`Domain "${hostname}" is not permitted`);
-  return { url, addresses: await resolvePublicAddresses(hostname) };
 }
 
-function makePinnedAgent(url, addresses) {
-  const Agent = url.protocol === "https:" ? https.Agent : http.Agent;
-  const selected = addresses[0];
-  return new Agent({
-    keepAlive: false,
-    lookup: (_host, options, callback) => {
-      // Node 22 may request all addresses for autoSelectFamily. Honor that
-      // callback contract while still returning only the DNS-pinned address.
-      if (options?.all) return callback(null, [selected]);
-      return callback(null, selected.address, selected.family);
-    },
-  });
-}
-
-async function checkRateLimit(identity) {
-  // redisState is guaranteed non-null after start(). MemoryState also
-  // reports connected=true, so this branch covers both backends.
-  if (redisState && redisState.connected) {
-    const result = await redisState.consumeRateLimit(identity, {
-      windowMs: config.rateLimitWindowMs,
-      maxRequests: config.rateLimitMaxRequests,
-    });
+async function checkRateLimit(
+  identity,
+  stateOverride = null,
+  { production = isProduction } = {},
+) {
+  const state = stateOverride || redisState;
+  const mode = stateMode(state, { production });
+  if (mode === "redis") {
+    const result = await guardRedisOperation(
+      state,
+      () =>
+        state.consumeRateLimit(identity, {
+          windowMs: config.rateLimitWindowMs,
+          maxRequests: config.rateLimitMaxRequests,
+        }),
+      { production },
+    );
     if (!result.allowed) throw new Error("Rate limit exceeded");
     return;
   }
@@ -182,9 +164,20 @@ async function checkRateLimit(identity) {
   memoryRateLimit.set(identity, entry);
 }
 
-async function beforeUpstream(hostname) {
-  if (redisState && redisState.connected) {
-    if ((await redisState.circuitOpen(hostname)).open)
+async function beforeUpstream(
+  hostname,
+  stateOverride = null,
+  { production = isProduction } = {},
+) {
+  const state = stateOverride || redisState;
+  const mode = stateMode(state, { production });
+  if (mode === "redis") {
+    const result = await guardRedisOperation(
+      state,
+      () => state.circuitOpen(hostname),
+      { production },
+    );
+    if (result.open)
       throw new Error(`Upstream circuit open for ${hostname}`);
     return;
   }
@@ -195,15 +188,56 @@ async function beforeUpstream(hostname) {
 }
 
 async function upstreamSuccess(hostname) {
-  if (redisState && redisState.connected)
-    await redisState.recordCircuitSuccess(hostname);
-  else memoryCircuits.delete(hostname);
+  const state = redisState;
+  if (stateMode(state) === "redis") {
+    // Recording only — never fails the response over a bookkeeping
+    // write.
+    try {
+      await state.recordCircuitSuccess(hostname);
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "circuit_record_failed",
+          hostname,
+          message: error.message,
+        }),
+      );
+    }
+    return;
+  }
+  memoryCircuits.delete(hostname);
 }
 
 async function upstreamFailure(hostname, status) {
+  const state = redisState;
   let result;
-  if (redisState && redisState.connected) {
-    result = await redisState.recordCircuitFailure(hostname);
+  if (stateMode(state) === "redis") {
+    try {
+      result = await state.recordCircuitFailure(hostname);
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "circuit_record_failed",
+          hostname,
+          message: error.message,
+        }),
+      );
+      // Degrade recording to the in-memory circuit so repeated
+      // failures during a Redis outage still trip a LOCAL breaker
+      // for this instance.
+      const circuit = memoryCircuits.get(hostname) || {
+        failures: 0,
+        openUntil: 0,
+      };
+      circuit.failures += 1;
+      if (circuit.failures >= 5) circuit.openUntil = Date.now() + 30000;
+      memoryCircuits.set(hostname, circuit);
+      result = {
+        failures: circuit.failures,
+        opened: circuit.failures === 5,
+        openUntil: circuit.openUntil,
+      };
+    }
   } else {
     const circuit = memoryCircuits.get(hostname) || {
       failures: 0,
@@ -218,9 +252,33 @@ async function upstreamFailure(hostname, status) {
       openUntil: circuit.openUntil,
     };
   }
-  await telemetry.recordApiFailure(hostname, status || 0, redisState);
-  if (result.opened)
-    await telemetry.circuitOpened(hostname, result.failures, result.openUntil);
+  // Recording only — telemetry and circuit bookkeeping must never
+  // fail the response path, whatever the state shape (null state in
+  // tests, missing metric backend, etc.).
+  try {
+    await telemetry.recordApiFailure(hostname, status || 0, redisState);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "circuit_record_failed",
+        hostname,
+        message: error.message,
+      }),
+    );
+  }
+  if (result.opened) {
+    try {
+      await telemetry.circuitOpened(hostname, result.failures, result.openUntil);
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "circuit_record_failed",
+          hostname,
+          message: error.message,
+        }),
+      );
+    }
+  }
 }
 
 app.use(
@@ -244,36 +302,25 @@ app.use((_req, res, next) => {
 app.get("/proxy", async (req, res) => {
   try {
     await checkRateLimit(req.ip || req.connection.remoteAddress || "unknown");
-    let current = await validateUrl(req.query.url);
+    // WP-01S-R: ONE absolute deadline bounds the entire outbound
+    // operation — DNS, every redirect re-evaluation and every upstream
+    // request. Without it the worst case was additive across the
+    // redirect chain ((MAX_REDIRECTS + 1) × 15s ≈ 90s per request).
+    const deadlineAt = Date.now() + OUTBOUND_TOTAL_DEADLINE_MS;
+    // The initial destination AND every redirect Location must pass
+    // through the same centralized policy evaluation. Both calls are
+    // fail-closed: any policy violation or uncertainty rejects before
+    // any connection is attempted.
+    let current = await evaluateOutboundDestination(req.query.url, {
+      deadlineAt,
+    });
     let redirects = 0;
 
     while (true) {
       await beforeUpstream(current.url.hostname);
       let response;
       try {
-        response = await axios({
-          method: "GET",
-          url: current.url.href,
-          headers: {
-            "User-Agent": "Weaver/1.0",
-            Accept: "application/json, application/xml, text/*;q=0.9",
-          },
-          timeout: 10000,
-          maxRedirects: 0,
-          validateStatus: (status) =>
-            status < 400 || [301, 302, 307, 308].includes(status),
-          responseType: "text",
-          maxContentLength: 1048576,
-          maxBodyLength: 1048576,
-          httpAgent:
-            current.url.protocol === "http:"
-              ? makePinnedAgent(current.url, current.addresses)
-              : undefined,
-          httpsAgent:
-            current.url.protocol === "https:"
-              ? makePinnedAgent(current.url, current.addresses)
-              : undefined,
-        });
+        response = await axios(buildUpstreamRequest(current, { deadlineAt }));
 
         if (response.status >= 500 || response.status === 429)
           await upstreamFailure(current.url.hostname, response.status);
@@ -291,11 +338,12 @@ app.get("/proxy", async (req, res) => {
         return res.status(response.status).send(response.data);
       }
 
-      if (++redirects > 5 || !response.headers.location)
+      if (++redirects > MAX_REDIRECTS || !response.headers.location)
         throw new Error("Too many redirects");
 
-      current = await validateUrl(
+      current = await evaluateOutboundDestination(
         new URL(response.headers.location, current.url).href,
+        { deadlineAt },
       );
     }
   } catch (error) {
@@ -304,7 +352,44 @@ app.get("/proxy", async (req, res) => {
     let code = "PROXY_REQUEST_FAILED";
     let retryable = false;
 
-    if (error.message.includes("Rate limit"))
+    if (error instanceof OutboundPolicyError) {
+      // Typed policy decision — mapped by reason, not by message text.
+      // Every violation was determined BEFORE any network access.
+      switch (error.reason) {
+        case REASONS.MISSING_URL:
+        case REASONS.INVALID_URL:
+          [status, message, code] = [400, "Bad request", "INVALID_REQUEST"];
+          break;
+        case REASONS.DNS_RESOLUTION_FAILED:
+        case REASONS.DEADLINE_EXCEEDED:
+          [status, message, code, retryable] = [
+            504,
+            "Upstream provider unavailable",
+            "UPSTREAM_UNAVAILABLE",
+            true,
+          ];
+          break;
+        default:
+          // PROTOCOL_NOT_PERMITTED, EMBEDDED_CREDENTIALS,
+          // PORT_NOT_PERMITTED, DOMAIN_NOT_PERMITTED,
+          // PATH_NOT_PERMITTED, PRIVATE_ADDRESS, UNRESOLVED — all
+          // access denials.
+          [status, message, code] = [403, "Access denied", "REQUEST_BLOCKED"];
+      }
+    } else if (
+      error &&
+      error.code === "STATE_BACKEND_UNAVAILABLE"
+    ) {
+      // WP-01S-R: production shared-state (Redis) unavailable → fail
+      // closed. Not retryable: retrying against a dead backend only
+      // amplifies load; the /ready endpoint exposes recovery.
+      [status, message, code, retryable] = [
+        503,
+        "State backend unavailable",
+        "STATE_UNAVAILABLE",
+        false,
+      ];
+    } else if (error.message.includes("Rate limit"))
       [status, message, code, retryable] = [
         429,
         "Too many requests",
@@ -420,11 +505,29 @@ if (require.main === module)
     process.exit(1);
   });
 
+// Compatibility exports: isPrivateAddress remains available (now the
+// hardened policy-module classification). validateUrl is preserved as
+// a thin throwing wrapper over the centralized policy for any legacy
+// consumers; new code must use evaluateOutboundDestination directly.
+async function validateUrl(urlString) {
+  return evaluateOutboundDestination(urlString);
+}
+
 module.exports = {
   app,
   start,
   isPrivateAddress,
-  resolvePublicAddresses,
   validateUrl,
   getRedisState: () => redisState,
+  // WP-01S-R exports: fail-closed shared-state gate, exported with an
+  // injectable production flag so regression tests can exercise the
+  // production fail-closed branch without process-level NODE_ENV
+  // pollution (see test/security/redis-failclosed.test.js).
+  RedisUnavailableError,
+  stateMode,
+  guardRedisOperation,
+  checkRateLimit,
+  beforeUpstream,
+  upstreamSuccess,
+  upstreamFailure,
 };
