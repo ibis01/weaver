@@ -116,22 +116,62 @@ async function fetchJson(url, tries = 4) {
  * contractAddress, value) must be present and well-formed. This
  * validator is applied to provider responses before they may be cached
  * as complete AND to cached complete records before they are reused.
+ *
+ * WP-01S final semantic integrity closure (S3 — cache row semantics):
+ * the validator is strengthened from presence checks to full
+ * structural + semantic validation, calibrated against all 49
+ * committed cache records (they satisfy every rule):
+ *   - hash: "0x" + exactly 64 hex characters;
+ *   - from/to/contractAddress: canonical "0x" + 40 hex addresses;
+ *   - blockNumber/timeStamp: non-negative integers (number or
+ *     decimal string — no signs, no fractions);
+ *   - value: an UNSIGNED token amount (uint256 decimal string —
+ *     no sign, no fraction, no exponent);
+ * plus, per row, the request semantics (rowFailureReason):
+ *   - the row's token is the REQUESTED PEPE contract;
+ *   - the row is ASSOCIATED with the fetched wallet (from or to);
+ *   - the row's block is INSIDE the scan range 17000000..26200000.
+ * A provider page or cached complete record containing an unrelated
+ * or malformed row can no longer be classified (or reused) as a
+ * complete history.
  */
-function isNumericOrNumericString(v) {
-  if (typeof v === "number") return Number.isFinite(v);
+function nonNegativeIntegerValue(v) {
+  if (typeof v === "number") return Number.isSafeInteger(v) && v >= 0;
   return typeof v === "string" && /^\d+$/.test(v) && v.length > 0;
 }
 
 function validateTransactionRow(row) {
+  // Self-contained by design: the calibration test extracts THIS
+  // function (+ nonNegativeIntegerValue) from the production source and
+  // runs it against the committed cache records, so it must not depend
+  // on module-level constants.
   if (!row || typeof row !== "object" || Array.isArray(row)) return false;
-  if (typeof row.hash !== "string" || row.hash.length === 0) return false;
-  if (!isNumericOrNumericString(row.timeStamp)) return false;
-  if (!isNumericOrNumericString(row.blockNumber)) return false;
-  if (typeof row.from !== "string" || row.from.length === 0) return false;
-  if (typeof row.to !== "string" || row.to.length === 0) return false;
-  if (typeof row.contractAddress !== "string" || row.contractAddress.length === 0) return false;
-  if (row.value === undefined || row.value === null || String(row.value).length === 0) return false;
+  if (typeof row.hash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(row.hash)) return false;
+  if (typeof row.from !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(row.from)) return false;
+  if (typeof row.to !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(row.to)) return false;
+  if (typeof row.contractAddress !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(row.contractAddress)) return false;
+  if (!nonNegativeIntegerValue(row.timeStamp)) return false;
+  if (!nonNegativeIntegerValue(row.blockNumber)) return false;
+  // Unsigned token amount: a uint256 decimal string (or a non-negative
+  // safe integer). Signed values, fractions and exponents are rejected.
+  if (typeof row.value === "number") { if (!(Number.isSafeInteger(row.value) && row.value >= 0)) return false; }
+  else if (typeof row.value !== "string" || !/^\d+$/.test(row.value)) return false;
   return true;
+}
+
+/**
+ * S3: structural validity PLUS the request semantics. Returns null
+ * when the row may be part of THIS wallet's requested PEPE history
+ * over the scan range, or a short reason naming the violation.
+ */
+function rowFailureReason(row, wallet) {
+  if (!validateTransactionRow(row)) return "not-a-valid-transaction-row";
+  if (row.contractAddress.toLowerCase() !== PEPE) return "not-the-requested-token";
+  const w = String(wallet || "").toLowerCase();
+  if (row.from.toLowerCase() !== w && row.to.toLowerCase() !== w) return "unrelated-to-wallet";
+  const blockNumber = typeof row.blockNumber === "number" ? row.blockNumber : Number(row.blockNumber);
+  if (!(blockNumber >= START_BLOCK && blockNumber <= END_BLOCK)) return "outside-scan-range";
+  return null;
 }
 
 // WP-01S-F2 independent-acceptance correction (finding R5, aligned with
@@ -146,7 +186,10 @@ const CONFIRMED_EMPTY_MESSAGES = [
   "no txs found",
 ];
 
-function classifyProviderPage(d, page) {
+// S3: the page classifier receives the queried wallet so every row can
+// be validated against the request semantics (token, association, scan
+// range) BEFORE the page may be classified as coverage.
+function classifyProviderPage(d, page, wallet) {
   if (!d || typeof d !== "object" || Array.isArray(d)) {
     return { verdict: "provider-error", reason: "malformed-response-page-" + page };
   }
@@ -155,8 +198,9 @@ function classifyProviderPage(d, page) {
       return { verdict: "provider-error", reason: "missing-or-non-array-result-page-" + page };
     }
     for (let i = 0; i < d.result.length; i++) {
-      if (!validateTransactionRow(d.result[i])) {
-        return { verdict: "provider-error", reason: "row-" + i + "-not-a-valid-transaction-row-page-" + page };
+      const rowReason = rowFailureReason(d.result[i], wallet);
+      if (rowReason !== null) {
+        return { verdict: "provider-error", reason: "row-" + i + "-" + rowReason + "-page-" + page };
       }
     }
     return { verdict: "rows", rows: d.result };
@@ -222,11 +266,19 @@ function loadValidatedCache(outPath, addr) {
     if (record.startBlock !== START_BLOCK || record.endBlock !== END_BLOCK) {
       problems.push("cached record covers a different block range (" + record.startBlock + ".." + record.endBlock + ") than the current fetch range (" + START_BLOCK + ".." + END_BLOCK + ")");
     }
-    // R5 continued: a COMPLETE record may only be reused when every row
-    // is a valid transaction row.
+    // R5 continued + S3: a COMPLETE record may only be reused when every
+    // row is a valid transaction row of the REQUESTED token, associated
+    // with THIS wallet, INSIDE the scan range. Unrelated or malformed
+    // rows invalidate the record (quarantined, never reused).
     if (record.complete === true && Array.isArray(record.rows)) {
-      const badIndex = record.rows.findIndex((r) => !validateTransactionRow(r));
-      if (badIndex >= 0) problems.push("cached row " + badIndex + " is not a valid transaction row");
+      for (let i = 0; i < record.rows.length; i++) {
+        const rowReason = rowFailureReason(record.rows[i], addr);
+        if (rowReason === "not-a-valid-transaction-row") {
+          problems.push("cached row " + i + " is not a valid transaction row");
+        } else if (rowReason !== null) {
+          problems.push("cached row " + i + " " + rowReason + " (not part of this wallet's requested history)");
+        }
+      }
     }
   }
   if (problems.length > 0) return { state: "invalid", record: record, problems, rawBytes: cachedRaw };
@@ -267,10 +319,12 @@ async function fetchAllTransfers(wallet) {
       + "&sort=asc&page=" + page + "&offset=1000";
     const d = await fetchJson(url);
     if (!d) return { rows, complete: false, reason: "fetch-failed-page-" + page };
-    // R5: strict page classification — only explicitly confirmed
-    // coverage (valid rows, or an empty array with a no-transfers
-    // message) may be classified complete.
-    const verdict = classifyProviderPage(d, page);
+    // R5 + S3: strict page classification — only explicitly confirmed
+    // coverage (structurally and semantically valid rows of the
+    // requested token, associated with this wallet, inside the scan
+    // range; or an empty array with a no-transfers message) may be
+    // classified complete.
+    const verdict = classifyProviderPage(d, page, wallet);
     if (verdict.verdict === "provider-error") return { rows, complete: false, reason: verdict.reason };
     if (verdict.verdict === "empty-confirmed") return { rows, complete: true, reason: null };
     rows.push(...verdict.rows);
@@ -342,10 +396,10 @@ async function main() {
 
       log("[" + (i+1) + "/" + buyers.length + "] " + addr.slice(0, 10));
       const res = await fetchAllTransfers(addr);
-      // R5 defense in depth: fetchAllTransfers already rejects invalid
-      // pages; every row is re-validated before the record may be
-      // classified complete.
-      const rowsValid = Array.isArray(res.rows) && res.rows.every((r) => validateTransactionRow(r));
+      // R5 + S3 defense in depth: fetchAllTransfers already rejects
+      // invalid pages; every row is re-validated (structure + request
+      // semantics) before the record may be classified complete.
+      const rowsValid = Array.isArray(res.rows) && res.rows.every((r) => rowFailureReason(r, addr) === null);
       const complete = res.complete && rowsValid;
 
       // B2 evidence-preserving write policy: COMPLETE evidence is never
@@ -366,7 +420,7 @@ async function main() {
         startBlock: START_BLOCK,
         endBlock: END_BLOCK,
         complete: complete,
-        reason: rowsValid ? res.reason : "row-not-a-valid-transaction-row",
+        reason: rowsValid ? res.reason : "row-not-part-of-the-requested-history",
         rowCount: res.rows.length,
         rows: res.rows,
       };
