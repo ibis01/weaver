@@ -308,3 +308,64 @@ Remaining limitations (honest):
 - No production claim is made: this changeset is `built` + locally
   verified only; independent acceptance of THIS correction by the
   maintainer is still required before any production claim.
+
+## 7. WP-01S — FINAL SEMANTIC INTEGRITY CLOSURE (this changeset, baseline 0a09f70)
+
+An independent audit of the published implementation
+(`0a09f70989a4e1a3c747a18430ef1d55faaff2bd`) reproduced five remaining
+issues. Every code defect below was reproduced against the REAL
+production entry points (child processes in fixture repositories with
+mocked provider responses — the established harness conventions)
+BEFORE its fix: **20/20 defect cases reproduced pre-fix** (7 provider
+rows, 4 evidence loss, 9 cache semantics) and every case flips to the
+contracted fail-closed outcome post-fix. The regression tests live in
+`test/security/wp01s-final-integrity.test.js` (44 tests) driving the
+actual scripts; committed research datasets are only READ, never
+modified; the frozen methodology (PEPE/PAIR, freeze date, cohort,
+attribution predicate, windows, thresholds, weights, Window 4) is
+untouched and re-proven by the scoring comparison.
+
+| # | Finding (reproduced) | Fix | Regression tests | Status |
+| --- | --- | --- | --- | --- |
+| S1 | Prospective provider rows: a page containing an EMPTY OBJECT row was treated as confirmed coverage (repro: exit 0, cursor 100→200, valid rows collected); a predicate-MATCHING transaction with a MISSING hash was written to the evidence file as `txHash: ""` (repro: exit 0, garbage record appended); missing block/amount/timestamp variants wrote `blockNumber: null`, omitted `pepAmount`, or silently dropped the matching row while still confirming coverage (repro: exit 0 each); non-canonical hashes and negative amounts were accepted | `scripts/oneoff/prospective-collect.js` — `classifyProviderPage` now validates EVERY row with `validateProviderTransactionRow` (canonical `0x`+64-hex hash, canonical `0x`+40-hex from/to/contractAddress, the requested PEPE token, non-negative integer block and timestamp, unsigned decimal amount); any invalid row is a provider error → exit 4, cursor NOT advanced, no malformed record written | 13 tests: 11 negative controls (empty object, missing hash/block/amount/timestamp, non-canonical hash, negative amount, fractional amount, negative block, non-canonical address, wrong token), whole-page rejection with valid rows preceding the invalid one, positive control (valid rows still collect and advance the cursor) | **Closed** |
+| S2 | Historical evidence loss: a committed counter ABOVE the evidence record count was silently reconciled DOWNWARD while the advanced cursor was retained — buys.jsonl MISSING (repro: counter 2→0, exit 0), EMPTY 0-byte file (repro: 2→0, exit 0), reduced to 2 records (repro: 3→2, exit 0), and the interrupted-run RECOVERY path recomputed 2→1 (repro: exit 0) — evidence loss was indistinguishable from recovery | `scripts/oneoff/prospective-collect.js` — missing/empty/reduced evidence against a committed counter (state counter on the no-journal path, the journal's `stateBefore.buys_collected` on the interrupted-run path) fails closed (exit 2, `historical-evidence-loss` quarantine receipt with phase/committedCounter/evidenceCount) and the committed counter is NEVER lowered; SAFE interrupted-run recovery is explicitly distinguished (the collector only appends, so evidence AT OR AHEAD of the committed pre-run counter is the signature of appends that landed before a lost state write and still reconciles upward); the journal schema additionally requires a non-negative pre-run counter | 8 tests: missing evidence, empty evidence, reduced evidence, journal-path loss (journal preserved, counter intact), journal-path missing evidence, SAFE upward recovery still reconciles, journal missing pre-run counter → exit 2, zero-byte evidence with counter 0 stays legitimate (control) | **Closed** |
+| S3 | Cache row semantics: `validateTransactionRow` checked presence only — a provider row with a NON-CANONICAL hash (`0xdeadbeef`) was CACHED as a complete history (repro: complete=true); negative block numbers (-5), fractional timestamps (1.5), negative/decimal amounts (-100 / "1000000000.5") were accepted (repro: complete=true each); rows for a DIFFERENT token, rows UNRELATED to the fetched wallet and rows OUTSIDE the scan range were cached as complete (repro: complete=true each); a cached COMPLETE record containing such rows was REUSED as trusted evidence (repro: "cached (validated complete)", no quarantine) | `scripts/oneoff/pull-treatment-trade-history.js` — `validateTransactionRow` strengthened to full structural validation (self-contained by design so the calibration test extracts the REAL production predicate); new `rowFailureReason` adds the request semantics — requested token, wallet association (from or to), scan range 17000000..26200000 — applied to every provider page before complete classification AND to every row of a cached COMPLETE record before reuse (unrelated/malformed rows invalidate the record: quarantined byte-exact and re-fetched, never reused) | 19 tests: 13 provider-page negative controls (each with its exact rejection reason), 3 cached-record negative controls (non-canonical hash, unrelated wallet, out-of-range → quarantine + refetch), 2 positive controls (trusted complete cache still reused byte-identically; valid provider page cached complete), S3 CALIBRATION over all 49 committed cache records (2,090 rows satisfy every strengthened rule — no committed evidence invalidated) | **Closed** |
+| S4 | CI enforcement gate (F03, previously blocked on the channel): structural ledger validation still did not execute in CI — the published status-ledger check ran the freshness checks only, with the validator's exit-2 loud-skip contract swallowing the missing js-yaml | Activation attempted through the current channel: `push_files` with a workflow file in the tree was rejected with a fresh `403 Resource not accessible by integration` on `POST /git/trees` (2026-12-17, this session) — the integration still lacks the workflow scope. **The gate stays EXPLICITLY OPEN**: the corrected runner content remains receipted at `docs/security/f03-correction/` (byte-verified chain: register §6.1 yaml block == receipted file == patch output, sha256 67289f11…), `scripts/check-status-docs.sh` keeps the STATUS_CHECK_STRICT contract (exit 2 fails the job in strict mode; exit 1 always fails), and the ledger records the open gate. A regression test now pins the gate's NON-SILENT invariant: the corrected runner is published, OR the register and the ledger explicitly record the open gate — a silent intermediate state fails the suite | 2 tests: published-or-explicitly-open gate invariant (both branches asserted), strict-contract wiring pin on check-status-docs.sh | **BLOCKED (channel)** — honest open-gate state, re-confirmed this session |
+| S5 | Evidence receipts: the changeset scan receipt mixed executed scans and preserved receipts without distinguishing them, and its manifest stopped at the previous revision | `docs/security/evidence/gitleaks-changeset-scan.json` restructured into an explicit `scans` array in which every entry carries `kind: "executed"` or `kind: "historical"`; the final-revision scan is EXECUTED (gitleaks 8.30.1, `detect --no-git`, repository config) against baseline `0a09f70…` with a per-file byte manifest; the earlier F2-era scans are preserved as `kind: "historical"` receipts; a regression test verifies the kind discipline AND every manifest byte size against the repository | 2 tests: receipt semantics (kinds, executed metadata, final-scan manifest coverage), manifest byte-size verification against the repository | **Closed** |
+
+Verification at the final tree (Node 22.23.3, the `.nvmrc` version):
+
+| Check | Result |
+| --- | --- |
+| Unit (mocha) | 925 passing / 2 pending (unchanged) |
+| Integration | 30 passing (unchanged) |
+| Security | 262 passing (217 + 44 new wp01s-final-integrity tests + 1 net-new counter-drift control; 2 pre-existing tests rewritten from the superseded downward-recompute contract to the S2 evidence-loss contract) |
+| Playwright E2E | 36 passing |
+| cf-worker (frozen dir) | 43/43 passing (receipt only; untouched) |
+| Totals | **1,296 passing + 2 pending** (pre-wave receipt 1,251+2; delta +45 security) |
+| Defect reproduction | 20/20 pre-fix, 0/20 post-fix (fail-closed) |
+| Build + minify | pass; `dist/bundle.js` + `dist/bundle.min.js` byte-identical after rebuild (sha256 re-verified) |
+| Scoring comparison vs `10ed3d9` | 0 decision-field differences (18 fixtures, fresh detached-worktree baseline run; only the runs' own `receivedAt` wall-clock values differ) |
+| npm audit | root 0; cf-worker 1 moderate (DEP-01 GHSA-rfgr-cjwv-66j6 — deferred under the Worker freeze, NOT resolved) |
+| Gitleaks final changeset | executed scan, 0 findings (see `docs/security/evidence/gitleaks-changeset-scan.json`, scan `wp01s-final-semantic-integrity`) |
+| CodeQL | no fresh LOCAL scan at the final revision (CLI unavailable in this environment — recorded, not claimed); the receipt's prior scans remain pinned to their analyzed trees as historical receipts; the remote CodeQL workflow on PR #78 is the authoritative scanner for this revision |
+| Ledger structural validation | pass (0 errors) under the strict contract |
+
+Remaining limitations (honest):
+
+- **S4/F03 is still BLOCKED on the publishing channel** — the current
+  GitHub App integration lacks the workflow scope (fresh 403 on
+  `POST /git/trees` with a workflow file in the tree, 2026-12-17). The
+  gate is left EXPLICITLY OPEN with the corrected runner receipted for
+  byte-identical publication; the ledger carries the same state. No
+  publication is claimed.
+- **DEP-01 is still OPEN** (cf-worker semver GHSA-rfgr-cjwv-66j6,
+  deferred under the Worker freeze) — explicitly tracked, NOT resolved.
+- **RI-05 (`freeze-record-input-drift`) is still OPEN** — owned by the
+  research package; the collector fails closed on it by design.
+- No fresh local CodeQL scan at the final revision (CLI unavailable) —
+  the remote CodeQL workflow on PR #78 is authoritative; this is
+  recorded rather than papered over.
+- No production claim is made: this changeset is `built` + locally
+  verified only; independent acceptance by the maintainer is still
+  required before any production claim.
