@@ -410,7 +410,13 @@ describe('prospective-collect.js — WP-01S-F2 behavioral contract', function ()
       expect(quarantineEntries(d, 'journal-irreconcilable').length).to.equal(1);
     });
 
-    it('detects and reconciles explicit counter drift even without an interrupted-run journal', function () {
+    it('detects REDUCED evidence as historical evidence loss without a journal: exit 2, committed counter NEVER lowered', function () {
+      // S2 (WP-01S final semantic integrity closure): the previous
+      // contract recomputed the committed counter DOWNWARD from evidence
+      // while retaining the advanced cursor — silently accepting the
+      // loss of historical observations. Evidence below the committed
+      // counter is now historical evidence loss: fail closed, counter
+      // and cursor intact.
       const d = makeFixture({
         state: Object.assign(baseState(), { buys_collected: 5, last_scanned_block: 200 }),
         freezeRecord: null,
@@ -420,8 +426,31 @@ describe('prospective-collect.js — WP-01S-F2 behavioral contract', function ()
       fs.writeFileSync(path.join(d, 'data', 'prospective', 'freeze-hashes.txt'), buildFreezeRecord(d));
       writeScenario(d, DEFAULT_SCENARIO);
       const r = runFixture(d, COLLECTOR);
+      expect(r.status).to.equal(2, 'stderr: ' + r.stderr);
+      expect(r.stderr).to.include('HISTORICAL EVIDENCE LOSS');
+      expect(r.stderr).to.include('OUTCOME: invalid-research-state exit=2');
+      expect(quarantineEntries(d, 'historical-evidence-loss').length).to.equal(1);
+      // The committed counter and the advanced cursor are both untouched.
+      const state = JSON.parse(fs.readFileSync(path.join(d, 'data', 'prospective', 'state.json'), 'utf8'));
+      expect(state.buys_collected).to.equal(5);
+      expect(state.last_scanned_block).to.equal(200);
+    });
+
+    it('reconciles an UPWARD counter drift without a journal (evidence ahead of the counter; safe recovery)', function () {
+      // The safe direction: evidence AHEAD of the committed counter
+      // means records were appended before a lost state write —
+      // evidence is authoritative and the counter is recomputed upward.
+      const d = makeFixture({
+        state: Object.assign(baseState(), { buys_collected: 1, last_scanned_block: 200 }),
+        freezeRecord: null,
+        buys: observation(WALLET_A, '0x' + '1'.repeat(64), 105, 1699999000000) + '\n' +
+              observation(WALLET_B, '0x' + '3'.repeat(64), 130, 1699999700000) + '\n',
+      });
+      fs.writeFileSync(path.join(d, 'data', 'prospective', 'freeze-hashes.txt'), buildFreezeRecord(d));
+      writeScenario(d, DEFAULT_SCENARIO);
+      const r = runFixture(d, COLLECTOR);
       expect(r.status).to.equal(0, 'stderr: ' + r.stderr);
-      expect(r.stderr).to.include('counter drift detected (state 5 vs evidence 2)');
+      expect(r.stderr).to.include('counter drift detected (state 1 vs evidence 2)');
       const state = JSON.parse(fs.readFileSync(path.join(d, 'data', 'prospective', 'state.json'), 'utf8'));
       expect(state.buys_collected).to.equal(2);
       expect(state.last_run_reconciliation.counterWasConsistent).to.equal(false);
@@ -598,14 +627,16 @@ describe('pull-treatment-trade-history.js — WP-01S-F2 B2 cache-transaction con
   });
 
   it('validated complete cache is reused without refetch (evidence kept, provider not re-called)', function () {
-    const completeRows = [buyRow('0x' + 'c'.repeat(64), WALLET_A, 100, 1600000000000)];
+    // Blocks are inside the scan range 17000000..26200000 (S3 validates
+    // every row against the requested scan range).
+    const completeRows = [buyRow('0x' + 'c'.repeat(64), WALLET_A, 23000000, 1600000000000)];
     fs.mkdirSync(path.join(dir, 'data', 'trade-history'), { recursive: true });
     const original = cacheRecord(WALLET_A, completeRows, true);
     fs.writeFileSync(cachePathFor(WALLET_A), original);
     // The provider would return DIFFERENT rows — they must never be fetched.
     writeScenario(dir, {
       latestBlock: 200,
-      wallets: { [WALLET_A]: { rows: [buyRow('0x' + 'd'.repeat(64), WALLET_A, 200, 1700000000000)] }, [WALLET_B]: { rows: [buyRow('0x' + 'e'.repeat(64), WALLET_B, 200, 1700000000000)] } },
+      wallets: { [WALLET_A]: { rows: [buyRow('0x' + 'd'.repeat(64), WALLET_A, 23500000, 1700000000000)] }, [WALLET_B]: { rows: [buyRow('0x' + 'e'.repeat(64), WALLET_B, 23500000, 1700000000000)] } },
     });
     const r = runFixture(dir, TRADE_HISTORY);
     expect(r.status).to.equal(0, 'stderr: ' + r.stderr);
@@ -626,7 +657,7 @@ describe('pull-treatment-trade-history.js — WP-01S-F2 B2 cache-transaction con
     writeScenario(dir, {
       latestBlock: 200,
       wallets: {
-        [WALLET_A]: { rows: [buyRow('0x' + 'c'.repeat(64), WALLET_A, 100, 1600000000000)] },
+        [WALLET_A]: { rows: [buyRow('0x' + 'c'.repeat(64), WALLET_A, 23000000, 1600000000000)] },
         [WALLET_B]: { httpStatus: 500 },
       },
     });
@@ -646,8 +677,8 @@ describe('pull-treatment-trade-history.js — WP-01S-F2 B2 cache-transaction con
     writeScenario(dir, {
       latestBlock: 200,
       wallets: {
-        [WALLET_A]: { rows: [buyRow('0x' + 'c'.repeat(64), WALLET_A, 100, 1600000000000)] },
-        [WALLET_B]: { rows: [buyRow('0x' + 'f'.repeat(64), WALLET_B, 150, 1699999300000)] },
+        [WALLET_A]: { rows: [buyRow('0x' + 'c'.repeat(64), WALLET_A, 23000000, 1600000000000)] },
+        [WALLET_B]: { rows: [buyRow('0x' + 'f'.repeat(64), WALLET_B, 23500000, 1699999300000)] },
       },
     });
     const r3 = runFixture(dir, TRADE_HISTORY);
@@ -662,7 +693,7 @@ describe('pull-treatment-trade-history.js — WP-01S-F2 B2 cache-transaction con
 
   it('a wallet lock held elsewhere fails closed: the transaction is skipped, the cache untouched', function () {
     fs.mkdirSync(path.join(dir, 'data', 'trade-history'), { recursive: true });
-    const completeRows = [buyRow('0x' + 'c'.repeat(64), WALLET_A, 100, 1600000000000)];
+    const completeRows = [buyRow('0x' + 'c'.repeat(64), WALLET_A, 23000000, 1600000000000)];
     const original = cacheRecord(WALLET_A, completeRows, true);
     fs.writeFileSync(cachePathFor(WALLET_A), original);
     // Hold A's transaction lock as a foreign run.
@@ -670,7 +701,7 @@ describe('pull-treatment-trade-history.js — WP-01S-F2 B2 cache-transaction con
       JSON.stringify({ token: 'foreign-tx', pid: 424242, host: 'elsewhere', acquiredAt: '2026-12-16T00:00:00Z' }) + '\n');
     writeScenario(dir, {
       latestBlock: 200,
-      wallets: { [WALLET_A]: { rows: [buyRow('0x' + 'd'.repeat(64), WALLET_A, 200, 1700000000000)] }, [WALLET_B]: { rows: [] } },
+      wallets: { [WALLET_A]: { rows: [buyRow('0x' + 'd'.repeat(64), WALLET_A, 23500000, 1700000000000)] }, [WALLET_B]: { rows: [] } },
     });
     const r = runFixture(dir, TRADE_HISTORY);
     expect(r.status).to.equal(0, 'stderr: ' + r.stderr);
@@ -690,12 +721,12 @@ describe('pull-treatment-trade-history.js — WP-01S-F2 B2 cache-transaction con
       complete: true,
       reason: null,
       rowCount: 3,      // rows actually has 1 → inconsistent
-      rows: [buyRow('0x' + 'c'.repeat(64), WALLET_A, 100, 1600000000000)],
+      rows: [buyRow('0x' + 'c'.repeat(64), WALLET_A, 23000000, 1600000000000)],
     });
     fs.writeFileSync(cachePathFor(WALLET_A), inconsistent);
     writeScenario(dir, {
       latestBlock: 200,
-      wallets: { [WALLET_A]: { rows: [buyRow('0x' + 'd'.repeat(64), WALLET_A, 200, 1700000000000)] }, [WALLET_B]: { rows: [] } },
+      wallets: { [WALLET_A]: { rows: [buyRow('0x' + 'd'.repeat(64), WALLET_A, 23500000, 1700000000000)] }, [WALLET_B]: { rows: [] } },
     });
     const r = runFixture(dir, TRADE_HISTORY);
     expect(r.status).to.equal(0, 'stderr: ' + r.stderr);
