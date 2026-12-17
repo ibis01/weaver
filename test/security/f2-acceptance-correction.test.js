@@ -491,19 +491,24 @@ describe('F2 acceptance correction R3 — persistence integrity (prospective-col
   });
 
   it('REAL interrupted-process regression: the reconciled state survives a SIGKILL in the post-unlink window (reconciliation is durable)', function () {
-    // Seed: state counter DRIFTED (5) vs evidence (1 record); an
-    // interrupted-run journal whose range is consistent with its
-    // snapshot. The provider delays the block call 4s so the child sits
-    // right after reconciliation.
+    // Seed: a legitimate interrupted run — evidence AHEAD of the
+    // committed counter (2 records appended, the state write lost; S2
+    // classifies evidence at or ahead of the pre-run counter as SAFE
+    // interrupted-run recovery, while evidence BEHIND the counter is
+    // historical evidence loss and is rejected). The on-disk state still
+    // carries the pre-run committed counter (1), matching the journal's
+    // own stateBefore snapshot. The provider delays the block call 4s so
+    // the child sits right after reconciliation.
     const state = STATE_OK();
-    state.buys_collected = 5;
+    state.buys_collected = 1;
     fs.writeFileSync(path.join(dir, 'data', 'prospective', 'state.json'), JSON.stringify(state, null, 2));
     fs.writeFileSync(path.join(dir, 'data', 'prospective', 'buys.jsonl'),
-      observation(WALLET_A, '0x' + '1'.repeat(64), 105, 1699999000000) + '\n');
+      observation(WALLET_A, '0x' + '1'.repeat(64), 105, 1699999000000) + '\n' +
+      observation(WALLET_B, '0x' + '7'.repeat(64), 130, 1699999700000) + '\n');
     fs.writeFileSync(path.join(dir, 'data', 'prospective', 'journal.json'), JSON.stringify({
       schema: 'weaver-collect-journal/v1', runId: 'crashed.abc', openedAt: '2026-11-01T01:00:00Z',
       fromBlock: 101, toBlock: 200,
-      stateBefore: { last_scanned_block: 100, buys_collected: 5 }, status: 'open',
+      stateBefore: { last_scanned_block: 100, buys_collected: 1 }, status: 'open',
     }, null, 2) + '\n');
     writeScenario(dir, { latestBlock: 200, blockDelayMs: 4000, wallets: {} });
 
@@ -528,12 +533,13 @@ describe('F2 acceptance correction R3 — persistence integrity (prospective-col
     }
     expect(killed, 'journal must be observed disappearing (reconciliation reached) within 8s').to.equal(true);
     // The reconciled state must ALREADY be durable: counter recomputed
-    // from evidence, reconciliation record persisted.
+    // from evidence (upward: 2 evidence records vs committed 1),
+    // reconciliation record persisted.
     const persisted = readFixtureJson(dir, 'data/prospective/state.json');
-    expect(persisted.buys_collected, 'recomputed counter must be persisted before the journal is removed').to.equal(1);
+    expect(persisted.buys_collected, 'recomputed counter must be persisted before the journal is removed').to.equal(2);
     expect(persisted.last_run_reconciliation, 'reconciliation record must be persisted before the journal is removed').to.be.an('object');
-    expect(persisted.last_run_reconciliation.counterBefore).to.equal(5);
-    expect(persisted.last_run_reconciliation.counterAfter).to.equal(1);
+    expect(persisted.last_run_reconciliation.counterBefore).to.equal(1);
+    expect(persisted.last_run_reconciliation.counterAfter).to.equal(2);
     // B1 invariant: the SIGKILLed owner's run lock SURVIVES (fail-closed,
     // never auto-broken). The next run fails closed with the documented
     // operator-assisted recovery, which this test then performs.
@@ -553,7 +559,7 @@ describe('F2 acceptance correction R3 — persistence integrity (prospective-col
     expect(r2.stderr).to.include('OUTCOME: complete-success exit=0');
     const state2 = readFixtureJson(dir, 'data/prospective/state.json');
     expect(state2.last_scanned_block).to.equal(200);
-    expect(state2.buys_collected).to.equal(1);
+    expect(state2.buys_collected).to.equal(2);
   });
 
   it('a journal range inconsistent with its pre-run snapshot is invalid research state: exit 2, journal quarantined', function () {
@@ -854,7 +860,9 @@ describe('F2 acceptance correction R5 — cache integrity (pull-treatment-trade-
 
 // Extract the REAL validateTransactionRow (+ its helper) from the
 // production script source so the calibration test exercises the actual
-// production predicate, not a test-local copy.
+// production predicate, not a test-local copy. The production function
+// is self-contained by design (it must not reference module-level
+// constants) precisely so this extraction stays faithful.
 function extractProductionValidator() {
   const src = fs.readFileSync(TRADE_HISTORY, 'utf8');
   function extractFn(name) {
@@ -867,7 +875,7 @@ function extractProductionValidator() {
     }
     throw new Error('unbalanced source for ' + name);
   }
-  const body = extractFn('isNumericOrNumericString') + '\n' + extractFn('validateTransactionRow');
+  const body = extractFn('nonNegativeIntegerValue') + '\n' + extractFn('validateTransactionRow');
   return new Function(body + '\nreturn validateTransactionRow;')();
 }
 function validateRowShape(row) {
