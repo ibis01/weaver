@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-16T17:05:00Z'
+verifiedAt: '2026-12-17T12:30:00Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -719,6 +719,85 @@ evidence:
       security PR, the collector fails closed on it by design; CodeQL
       re-scan receipt updated in docs/security/evidence/codeql-scans.json
       for the WP-01S-F2 tree; cf-worker/ untouched (DEP-01 deferred).
+  wp01sF2AcceptanceCorrection:
+    at: '2026-12-17T12:30:00Z'
+    source: >-
+      WP-01S-F2 INDEPENDENT ACCEPTANCE CORRECTION (baseline 922e9a4):
+      six material findings independently reproduced against the
+      published implementation, each fixed with regression tests
+      against the real production entry points
+      (docs/security/wp01s-f-security-register.md §6.3).
+    state: >-
+      R1 provider coverage: every provider page must be explicitly
+      confirmed coverage (status "1" + array result + object rows) or an
+      EXPLICIT empty result (empty array AND a no-transfers message);
+      rate-limit responses carrying empty arrays and missing/non-array
+      results on status-"1" responses are provider errors — the wallet
+      fetch fails (exit 4) and the cursor never advances past
+      unconfirmed range; malformed/ambiguous block responses are
+      provider failures. R2 JSONL integrity: evidence is read
+      byte-exactly, a legitimate ZERO-BYTE buys.jsonl is accepted,
+      invalid UTF-8 fails closed (TextDecoder fatal) instead of being
+      silently laundered to U+FFFD, and quarantine copies preserve the
+      ORIGINAL bytes byte-for-byte. R3 persistence: appended evidence is
+      fsynced BEFORE the cursor advance (+ directory-entry fsync guard
+      when the evidence file is created this run); the interrupted-run
+      journal's scan range must be consistent with its own pre-run
+      snapshot and ordered; state relationships are validated (safe
+      integers, counter >= 0, cursor >= freeze_block); the reconciled
+      state is persisted BEFORE the journal is removed — proven by a
+      REAL interrupted-process test (SIGKILL in the post-unlink window;
+      reconciled counter + reconciliation record already durable; B1
+      lock survives the kill; operator-assisted recovery reruns
+      cleanly). R4 freeze integrity: first-run initialization is
+      PROHIBITED whenever ANY historical research evidence exists
+      (buys.jsonl at any size incl. zero-byte, journal.json,
+      outcomes.jsonl, quarantine or archive entries) — not only when
+      state.json is missing; nothing (freeze record or state) is
+      fabricated for a blocked run; RI-05 stays an explicit research
+      blocker (fail-closed by design). R5 cache integrity: a cached
+      COMPLETE record must bind the correct wallet address, cover the
+      CURRENT block range, and contain only valid transaction rows;
+      provider responses with missing/ambiguous results or invalid rows
+      are never cached as complete; all 49 committed cache records are
+      calibration-tested against the strengthened validator. R6 CI
+      enforcement: the previously receipted workflow content was
+      CORRUPTED (branches: ain] — the [m of [main] lost upstream) and is
+      replaced by a corrected receipt with fixed filters, npm ci of
+      locked dependencies and STATUS_CHECK_STRICT=1;
+      scripts/check-status-docs.sh gains the strict contract (validator
+      exit 2 FAILS the job in strict mode — missing dependencies never
+      skip structural enforcement; exit 1 always fails); a ready-to-apply
+      unified diff is receipted at
+      docs/security/f03-correction/docs-status-check-correction.patch
+      (verified to apply cleanly). Workflow publication remains BLOCKED
+      on the channel (no workflow scope — re-confirmed at the correction
+      head); CI therefore still runs freshness checks with the exit-2
+      loud-skip contract in non-strict mode until the maintainer applies
+      the patch through an authorized channel. Verification (Node
+      22.23.3): unit 925+2p, integration 30, security 217 (+40
+      correction tests), e2e 36, cf-worker 43/43 (receipt only) =
+      1,251 passing + 2 pending; bundle rebuild byte-identical; scoring
+      comparison vs 10ed3d9: 0 decision-field differences (18 fixtures);
+      npm audit root 0 / cf-worker 1 moderate (DEP-01 deferred, NOT
+      resolved); gitleaks correction changeset 0 findings.
+    claimClass: built
+    evidenceRef:
+      - scripts/oneoff/prospective-collect.js
+      - scripts/oneoff/pull-treatment-trade-history.js
+      - scripts/oneoff/lib/atomic-fs.js
+      - scripts/check-status-docs.sh
+      - test/security/f2-acceptance-correction.test.js
+      - docs/security/wp01s-f-security-register.md
+      - docs/security/f03-correction/docs-status-check-correction.patch
+    note: >-
+      Remaining limitations unchanged: workflow publication still
+      blocked on the channel's missing workflow scope (patch receipted
+      for the maintainer); DEP-01 (cf-worker semver GHSA-rfgr-cjwv-66j6)
+      deferred under the Worker freeze, NOT resolved;
+      freeze-record-input-drift (RI-05) owned by the research package.
+      Claim class: built — independent acceptance of this correction by
+      the maintainer is required before any production claim.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
     source: probe.yml snapshot content + bundle + headers checks (probe workflow change, NOT a cf-worker change)
