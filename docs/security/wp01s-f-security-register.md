@@ -137,25 +137,48 @@ behavioral claims).
 
 DEP-01 remains explicitly tracked (deferred Worker semver GHSA-rfgr-cjwv-66j6 — NOT resolved, Worker freeze respected).
 
-### 6.1 F03 prepared runner change — exact content (blocked on channel)
+### 6.1 F03 runner change — CORRECTED receipt (publication still blocked on the channel; supersedes the earlier receipt)
 
-The following is the complete prepared content of
-`.github/workflows/docs-status-check.yml`. Publish it byte-identically
-through any channel that holds the workflow scope (GitHub App
-re-authorization with the `workflow` permission, or a PAT with the
-`workflow` scope). It closes the F03 structural-validation bypass:
-CI installs Node 22 (`.nvmrc`), installs the locked dependencies, and
-runs the freshness + structural ledger check explicitly — a validator
-that cannot execute (exit 2) or reports invalid data fails the job.
+The WP-01S-F2 independent acceptance audit found that the previously
+receipted content was CORRUPTED: its two `branches:` values read
+`ain]` — the `[m` of `[main]` was lost upstream — and the receipt even
+asserted this was "the same masked form committed at baseline", which
+is false: the committed workflow carries full `[main]` (byte-verified).
+Publishing that receipt byte-identically would have produced a runner
+that never triggers on any branch, silently disabling even the
+freshness checks. The corrected content below supersedes it, and a
+regression test now pins the receipt against that corruption class
+(test/security/f2-acceptance-correction.test.js — "the corrected
+docs-status-check runner receipt ...").
+
+Beyond the filter fix, the corrected content closes the remaining
+F03/R6 gaps the audit called out:
+
+- it installs the LOCKED dependencies (`npm ci`) so the structural
+  validator can actually execute (Node pinned by `.nvmrc` = 22.23.3);
+- it sets `STATUS_CHECK_STRICT=1`, the new contract in
+  `scripts/check-status-docs.sh` published with this correction: a
+  validator that CANNOT execute (exit 2, e.g. js-yaml missing) FAILS
+  the job instead of loudly skipping — missing dependencies and
+  invalid ledger data must fail CI, never skip structural enforcement.
+
+Publication remains BLOCKED on this channel (the integration lacks the
+`workflow` scope — `403 Resource not accessible by integration` on
+`POST /git/trees` with a workflow file in the tree; re-confirmed at the
+correction head). A ready-to-apply unified diff is receipted at
+`docs/security/f03-correction/docs-status-check-correction.patch`
+(verified to apply cleanly to the committed workflow and to produce the
+corrected file byte-for-byte), with a copy of the corrected file beside
+it at `docs/security/f03-correction/docs-status-check.yml`.
 
 ```yaml
 name: Docs Status Check
 
 on:
   push:
-    branches: ain]
+    branches: [main]
   pull_request:
-    branches: ain]
+    branches: [main]
 
 permissions:
   contents: read
@@ -170,25 +193,38 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Node + dev dependencies are required by the structural ledger
-      # validator (scripts/validate-status-ledger.js, js-yaml) that
-      # check-status-docs.sh runs after the freshness checks.
-      - name: Setup Node
+      # Node + the locked dev dependencies (js-yaml 5.4.2) are REQUIRED
+      # by the structural ledger validator
+      # (scripts/validate-status-ledger.js) that check-status-docs.sh
+      # runs after the freshness checks. The WP-01S-F2 independent
+      # acceptance audit (finding R6 — CI enforcement) requires:
+      # locked dependencies installed, and a validator that cannot
+      # execute must FAIL the job, never silently skip structural
+      # enforcement.
+      - name: Setup Node (pinned by .nvmrc)
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: '.nvmrc'
           cache: 'npm'
 
-      - name: Install dependencies
+      - name: Install locked dependencies
         run: npm ci
 
       - name: Verify status ledger freshness and structure
+        env:
+          # Strict contract (scripts/check-status-docs.sh): the
+          # validator's exit 2 (cannot execute — e.g. js-yaml missing)
+          # FAILS the job instead of loudly skipping. Invalid ledger
+          # data (exit 1) always fails. Missing dependencies and
+          # invalid ledger data must fail CI.
+          STATUS_CHECK_STRICT: '1'
         run: bash scripts/check-status-docs.sh
 ```
 
-(The two `branches:` values are the repository's existing pin — the same
-masked form committed at baseline; the freshness check treats this file
-as a system path, so its landing commit must also carry the ledger bump.)
+(The `branches:` values are the repository's existing pin, byte-verified
+against the committed workflow at the correction head; the freshness
+check treats this file as a system path, so its landing commit must also
+carry the ledger bump.)
 
 ### 6.2 WP-01S-F2 verification receipts (update to §2)
 
@@ -208,3 +244,67 @@ as a system path, so its landing commit must also carry the ledger bump.)
 | Scoring comparison vs `10ed3d9` | 0 decision-field differences (18 fixtures; only the run's own `receivedAt`) |
 
 Totals: unit 925 + integration 30 + security 177 + worker 43 + e2e 36 = **1,211 passing, 2 pending** (pre-WP-01S-F2 receipt 1,166+2; delta +38 security, +11 unit negative controls, +6 oneoff-hardening multiprocess/pin tests).
+
+### 6.3 WP-01S-F2 INDEPENDENT ACCEPTANCE CORRECTION — six material findings (this changeset, baseline 922e9a4)
+
+An independent acceptance audit reproduced six material findings against
+the published implementation (head 922e9a4). Every finding was
+reproduced against the REAL production entry points (child processes in
+fixture repositories with mocked provider responses) BEFORE its fix was
+implemented; the reproduction transcripts are summarized below and the
+regression tests live in `test/security/f2-acceptance-correction.test.js`
+(40 tests) driving the actual scripts. Findings R1-R5 are implementation
+corrections; finding R6 is CI enforcement with an honest publication
+limitation.
+
+| # | Finding (reproduced) | Fix | Regression tests |
+| --- | --- | --- | --- |
+| R1 | Provider coverage integrity: `fetchBuys` accepted a rate-limit response carrying an EMPTY result array as confirmed empty coverage (repro: exit 0, cursor advanced 100→200); a status-"1" response with a MISSING/non-array result was classified as a confirmed empty page (repro: exit 0, cursor advanced) | `classifyProviderPage`: every page must be explicitly confirmed coverage — status "1" + array result + every row an object — or an EXPLICIT empty result (empty array AND a no-transfers message); anything else is a provider error → exit 4, cursor NOT advanced. `getLatestBlock` likewise rejects malformed/ambiguous block responses | 8 tests: rate-limit-empty-array, missing-result, non-array-result, non-object-row, ambiguous-empty, confirmed-empty control, partial-observations-kept, malformed-block |
+| R2 | JSONL integrity: a legitimate ZERO-BYTE `buys.jsonl` was rejected as torn evidence (repro: exit 5 on a zero-byte file); invalid UTF-8 was silently decoded to U+FFFD and ACCEPTED as an evidence record (repro: exit 0); the quarantine copy was written from the DECODED STRING, not the original bytes (repro: `ff` → `efbfbd` in the quarantine file) | `loadObservationsStrict` reads the evidence BYTE-EXACTLY, accepts zero-byte files as zero records, decodes with `strictUtf8Decode` (TextDecoder fatal:true) and quarantines the ORIGINAL buffer byte-for-byte | 5 tests: zero-byte acceptance (2), invalid-UTF-8 fail-closed + byte-exact quarantine, no-U+FFFD-laundering, malformed-JSON byte-exact quarantine |
+| R3 | Persistence integrity: appended evidence was NEVER fsynced before the cursor-advance state write (repro: preload shim observed 0 fsyncs on the append fd before the state write); the interrupted-run journal was UNLINKED before the reconciled state was durable (repro: SIGKILL after the unlink destroyed the reconciliation audit trail); journal scan ranges were accepted inconsistent with their own pre-run snapshot (repro: fromBlock=500/toBlock=200 accepted); a negative counter was accepted | `fs.fsyncSync(outFh)` after the append loop and before any cursor advance (+ directory-entry fsync guard when the evidence file was created this run, fail-closed); reconciliation persists the reconciled state BEFORE removing the journal (the same invariant as the main loop); journal ranges validated (`fromBlock == stateBefore.cursor+1`, ordered); state relationships validated (safe-integer freeze_block/cursor/counter, counter >= 0, cursor >= freeze_block) | 6 tests incl. a REAL interrupted-process regression (SIGKILL in the post-unlink window: reconciled counter + reconciliation record must already be durable; B1 lock survives the kill; operator-assisted recovery then reruns cleanly) |
+| R4 | Freeze integrity: first-run initialization keyed ONLY on `state.json` absence — with historical evidence present (buys.jsonl records) and state.json missing, the collector re-recorded the freeze from CURRENT files and orphaned the evidence behind a fresh cursor (repro: exit 0, freeze + state created, counter reset) | `historicalEvidenceExists()` gate BEFORE any first-run initialization: buys.jsonl (any size, incl. zero-byte), journal.json, outcomes.jsonl, quarantine or archive entries — any of them blocks with exit 2, quarantine receipt, and nothing (freeze record or state) is fabricated. RI-05 remains an explicit research blocker (unchanged, collector fails closed by design) | 8 tests: evidence kinds (buys non-zero/zero-byte, journal, outcomes, quarantine, archive), true-first-run control, RI-05 fail-closed control |
+| R5 | Cache integrity: a cached COMPLETE record with a MISSING wallet address was reused as trusted evidence (repro: "cached (validated complete)"); garbage-object rows passed; a stale block range was reused; a status-"1" response with a MISSING result array was CACHED as complete history with rowCount 0 (repro: complete=true) | `loadValidatedCache` requires the record to BIND the wallet address (string, matching), cover the CURRENT block range (17000000..26200000), and — for complete records — contain only rows that are valid transaction rows (hash/timeStamp/blockNumber/from/to/contractAddress/value); `classifyProviderPage` mirrors R1 for the cache fetcher; strict UTF-8 on cache reads; quarantine copies are byte-exact buffers | 8 tests incl. a CALIBRATION test proving all 49 committed cache records satisfy the strengthened validator (no committed evidence is invalidated) |
+| R6 | CI enforcement: the receipted prepared workflow content was CORRUPTED — `branches: ain]` (the `[m` of `[main]` lost upstream) — while claiming to be published "byte-identically"; CI's published status-ledger check reports SUCCESS while its own annotations prove the structural validator was SKIPPED (js-yaml unavailable, exit-2 loud skip) | Register §6.1 replaced by the CORRECTED receipt (fixed `[main]` filters, `npm ci` of locked dependencies, `STATUS_CHECK_STRICT=1`); `scripts/check-status-docs.sh` gains the STATUS_CHECK_STRICT contract (exit 2 fails the job in strict mode — missing dependencies never skip structural enforcement; exit 1 always fails); a ready-to-apply unified diff is receipted at `docs/security/f03-correction/docs-status-check-correction.patch` (verified to apply cleanly to the committed workflow). Workflow publication remains BLOCKED on the channel (no workflow scope) — honestly recorded, not claimed closed | 5 tests: receipt integrity (YAML parse + filters + npm ci + strict env), strict-mode exit-2 failure, non-strict loud-skip preserved, exit-1 propagation (invalid ledger fails in both modes), strict-mode control on the real repository |
+
+Reproduction evidence: all six findings were reproduced pre-fix with the
+harness conventions of `wp01sf2-collectors.test.js` — 14 defect
+manifestations + 1 control (R1c legitimate empty still succeeds). The
+published implementation (`26c11c9` + `bea4b67`) was then re-verified
+against the same harness: all 14 defect cases flip to the contracted
+fail-closed outcomes and the control stays green
+(15/15 fix-verified against the published blobs).
+
+Verification at the correction tree (Node 22.23.3, the `.nvmrc`
+version):
+
+| Check | Result |
+| --- | --- |
+| Unit (mocha) | 925 passing / 2 pending (unchanged) |
+| Integration | 30 passing (unchanged) |
+| Security | 217 passing (177 + 40 new f2-acceptance-correction tests; 3 pre-existing source-pins updated to pin the corrected implementation) |
+| Playwright E2E | 36 passing |
+| cf-worker (frozen dir) | 43/43 passing (receipt only) |
+| Totals | **1,251 passing + 2 pending** (pre-correction receipt 1,211+2; delta +40 security) |
+| Build + minify | pass; `dist/bundle.js` + `dist/bundle.min.js` byte-identical to the committed artifacts (SHA-256 re-verified after rebuild) |
+| Scoring comparison vs `10ed3d9` | 0 decision-field differences (18 fixtures, fresh detached-worktree baseline run) |
+| npm audit | root 0; cf-worker 1 moderate (DEP-01 GHSA-rfgr-cjwv-66j6 — deferred, Worker freeze respected, NOT resolved) |
+| Gitleaks correction changeset | 0 findings (no-git scan of the correction diff files vs 922e9a4 — see `docs/security/evidence/gitleaks-changeset-scan.json`) |
+| CodeQL (fresh DB, correction tree) | default 0 findings; extended 11 findings — identical rule\|file multiset to the accepted-baseline receipt, 0 at severity >= 7.0 (one line-number drift only) |
+| Ledger structural validation | pass (0 errors / 0 warnings); strict-mode control passes |
+
+Remaining limitations (honest):
+
+- **R6 workflow publication is still BLOCKED on the channel** — the
+  integration lacks the `workflow` scope, so the corrected runner
+  content cannot be committed through it (re-confirmed at the
+  correction head). The corrected patch is receipted for the maintainer
+  (`docs/security/f03-correction/`); until it is applied through an
+  authorized channel, CI continues to run freshness checks with the
+  exit-2 loud-skip contract in non-strict mode.
+- **DEP-01 is still OPEN** (cf-worker semver GHSA-rfgr-cjwv-66j6,
+  deferred under the Worker freeze) — explicitly tracked, NOT resolved.
+- **RI-05 (`freeze-record-input-drift`) is still OPEN** — owned by the
+  research package; the collector fails closed on it by design.
+- No production claim is made: this changeset is `built` + locally
+  verified only; independent acceptance of THIS correction by the
+  maintainer is still required before any production claim.
