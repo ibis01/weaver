@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-17T12:30:00Z'
+verifiedAt: '2026-12-17T16:45:00Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -798,6 +798,87 @@ evidence:
       freeze-record-input-drift (RI-05) owned by the research package.
       Claim class: built — independent acceptance of this correction by
       the maintainer is required before any production claim.
+  wp01sFinalSemanticIntegrity:
+    at: '2026-12-17T16:30:00Z'
+    source: >-
+      WP-01S FINAL SEMANTIC INTEGRITY CLOSURE (baseline 0a09f70):
+      five remaining issues independently reproduced against the
+      published implementation, each closed with fail-closed semantics
+      and independently reproducible negative controls
+      (docs/security/wp01s-f-security-register.md §7).
+    state: >-
+      S1 provider row integrity: a provider page is confirmed coverage
+      ONLY when every row is a structurally and semantically valid
+      transaction object (canonical 0x+64-hex hash, canonical
+      addresses, the requested PEPE token, non-negative integer block
+      and timestamp, unsigned decimal amount) — empty objects and
+      matching transactions with missing hashes/blocks/amounts are
+      provider errors: exit 4, cursor NOT advanced, no malformed record
+      written (previously an empty object was silently skipped and a
+      matching row with a missing hash/block/amount was written to the
+      evidence file as a malformed record while the run reported
+      success). S2 historical evidence loss: missing, empty or reduced
+      evidence against a committed counter (state counter on the
+      no-journal path; the journal's committed pre-run counter on the
+      interrupted-run path) fails closed (exit 2, historical-evidence-
+      loss quarantine receipt) and the committed counter is NEVER
+      lowered while the cursor is retained; SAFE interrupted-run
+      recovery (evidence at or ahead of the committed pre-run counter —
+      the collector only appends) is explicitly distinguished and still
+      reconciles upward from evidence; the journal schema now requires
+      a non-negative pre-run counter. S3 cache row semantics:
+      validateTransactionRow strengthened from presence checks to full
+      structural validation (canonical hash, canonical addresses,
+      non-negative integer block/timestamp, unsigned token amount) plus
+      the request semantics (requested token, wallet association, scan
+      range 17000000..26200000) applied to provider pages before
+      complete classification AND to every row of a cached COMPLETE
+      record before reuse (unrelated or malformed rows invalidate the
+      record: quarantined byte-exact, re-fetched, never reused); all 49
+      committed cache records (2,090 rows) calibration-tested against
+      the strengthened validator — no committed evidence invalidated.
+      S4/F03 CI enforcement: activation attempted through the current
+      channel and rejected with a fresh 403 Resource not accessible by
+      integration on POST /git/trees with a workflow file in the tree
+      (2026-12-17) — the gate stays EXPLICITLY OPEN: corrected runner
+      content remains receipted (byte-verified chain register §6.1 ==
+      receipted file == patch output), check-status-docs.sh keeps the
+      STATUS_CHECK_STRICT contract, and a regression test pins the
+      NON-SILENT invariant (published runner OR explicitly recorded
+      open gate). S5 evidence receipts: the changeset scan receipt is
+      restructured into an explicit scans array distinguishing EXECUTED
+      scans (tool run at a pinned content baseline with a per-file byte
+      manifest) from HISTORICAL receipts preserved from earlier
+      revisions; the final-revision scan is executed (gitleaks 8.30.1,
+      detect --no-git) against baseline 0a09f70 with 0 findings.
+      Reproduction: 20/20 defect cases reproduced against the REAL
+      production entry points BEFORE the fix (7 provider rows, 4
+      evidence loss, 9 cache semantics), 0/20 after; 44 new regression
+      tests in test/security/wp01s-final-integrity.test.js + 2
+      pre-existing tests rewritten from the superseded
+      downward-recompute contract to the S2 evidence-loss contract.
+    claimClass: built
+    evidenceRef:
+      - scripts/oneoff/prospective-collect.js
+      - scripts/oneoff/pull-treatment-trade-history.js
+      - test/security/wp01s-final-integrity.test.js
+      - test/security/f2-acceptance-correction.test.js
+      - test/security/wp01sf2-collectors.test.js
+      - docs/security/wp01s-f-security-register.md
+      - docs/security/evidence/gitleaks-changeset-scan.json
+      - docs/security/f03-correction/docs-status-check-correction.patch
+    note: >-
+      Remaining limitations: S4/F03 remains BLOCKED on the publishing
+      channel's missing workflow scope (fresh 403 re-confirmed
+      2026-12-17; gate explicitly open, corrected runner receipted — no
+      publication claimed); DEP-01 (cf-worker semver
+      GHSA-rfgr-cjwv-66j6) deferred under the Worker freeze, NOT
+      resolved; freeze-record-input-drift (RI-05) owned by the research
+      package; no fresh LOCAL CodeQL scan at the final revision (CLI
+      unavailable — the remote CodeQL workflow on PR #78 is
+      authoritative). Claim class: built — independent acceptance of
+      this closure by the maintainer is required before any production
+      claim.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
     source: probe.yml snapshot content + bundle + headers checks (probe workflow change, NOT a cf-worker change)
