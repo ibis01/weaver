@@ -280,6 +280,26 @@ function readBufferOrNull(file) {
   }
 }
 
+/**
+ * STRICT UTF-8 decode (WP-01S-F2 independent-acceptance correction,
+ * finding R2 — JSONL integrity).
+ *
+ * Buffer.prototype.toString('utf8') silently replaces every invalid
+ * byte sequence with U+FFFD: corrupt evidence would be (a) accepted as
+ * if it were text and (b) permanently mangled by any subsequent
+ * round-trip — including the quarantine copy that must preserve the
+ * original bytes. TextDecoder with fatal:true rejects the FIRST invalid
+ * sequence instead, so callers can fail closed while still holding the
+ * untouched Buffer for byte-exact preservation.
+ *
+ * Throws a TypeError on invalid UTF-8; returns the decoded string on
+ * success.
+ */
+function strictUtf8Decode(buf) {
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  return decoder.decode(buf);
+}
+
 function lockPayload(token) {
   // Ownership identity = cryptographic token; pid/host/time are DIAGNOSTIC
   // metadata only. They are never used to decide liveness: PID reuse and
@@ -403,4 +423,5 @@ module.exports = {
   validateRealDirectorySync,
   readTextFileOrNull,
   readBufferOrNull,
+  strictUtf8Decode,
 };

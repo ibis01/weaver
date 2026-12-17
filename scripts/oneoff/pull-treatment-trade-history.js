@@ -27,16 +27,20 @@
  *     the last writer can no longer silently win a lost update.
  *   - Cached records are VALIDATED before reuse (schema + internal
  *     consistency: complete is boolean, rows is an array, rowCount
- *     matches rows.length, address matches the wallet). An inconsistent
- *     or malformed cache file is quarantined (original bytes preserved)
- *     and re-fetched instead of being trusted.
+ *     matches rows.length, the record BINDS THE CORRECT WALLET ADDRESS,
+ *     covers the CURRENT block range, and — for complete records — every
+ *     row is a valid transaction row). An inconsistent or malformed
+ *     cache file is quarantined (original bytes preserved) and
+ *     re-fetched instead of being trusted.
  *   - COMPLETE cached evidence is never replaced by an INCOMPLETE
  *     fetch: an incomplete provider response cannot overwrite a
  *     complete history (atomic replacement alone did not prevent this
  *     lost-update/evidence-regression).
  *   - Provider responses are validated before being represented as
- *     complete history: a response containing non-object rows is
- *     classified incomplete, never complete.
+ *     complete history: a response containing rows that are not valid
+ *     transaction rows, a missing or non-array result on a status-"1"
+ *     response, or an ambiguous empty result (e.g. a rate-limit response
+ *     carrying an empty array) is classified incomplete, never complete.
  */
 
 const fs = require("node:fs");
@@ -47,9 +51,10 @@ const path = require("node:path");
 // output-directory trust validation.
 const {
   atomicWriteFileSync,
-  readTextFileOrNull,
+  readBufferOrNull,
   acquireFileLockSync,
   validateRealDirectorySync,
+  strictUtf8Decode,
 } = require("./lib/atomic-fs.js");
 // WP-01S-F acceptance correction A (P0 regression): canonical Ethereum
 // address validation — the S2-F inline guard (/^[0-9a-f]{40}$/) rejected
@@ -104,19 +109,65 @@ async function fetchJson(url, tries = 4) {
 }
 
 /**
- * Validate a provider response before it may be represented as
- * complete history (B2): every row must be a non-null object. Anything
- * else marks the response incomplete — a corrupted/partial provider
- * payload can never be cached as complete.
+ * WP-01S-F2 independent-acceptance correction (finding R5 — cache
+ * integrity): a row may be represented as part of a COMPLETE history
+ * only when it is a valid transaction row — the fields the research
+ * consumers actually read (hash, timeStamp, blockNumber, from, to,
+ * contractAddress, value) must be present and well-formed. This
+ * validator is applied to provider responses before they may be cached
+ * as complete AND to cached complete records before they are reused.
  */
-function validateProviderRows(rows) {
-  if (!Array.isArray(rows)) return { ok: false, reason: "rows-not-an-array" };
-  for (let i = 0; i < rows.length; i++) {
-    if (!rows[i] || typeof rows[i] !== "object" || Array.isArray(rows[i])) {
-      return { ok: false, reason: "row-" + i + "-not-an-object" };
+function isNumericOrNumericString(v) {
+  if (typeof v === "number") return Number.isFinite(v);
+  return typeof v === "string" && /^\d+$/.test(v) && v.length > 0;
+}
+
+function validateTransactionRow(row) {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return false;
+  if (typeof row.hash !== "string" || row.hash.length === 0) return false;
+  if (!isNumericOrNumericString(row.timeStamp)) return false;
+  if (!isNumericOrNumericString(row.blockNumber)) return false;
+  if (typeof row.from !== "string" || row.from.length === 0) return false;
+  if (typeof row.to !== "string" || row.to.length === 0) return false;
+  if (typeof row.contractAddress !== "string" || row.contractAddress.length === 0) return false;
+  if (row.value === undefined || row.value === null || String(row.value).length === 0) return false;
+  return true;
+}
+
+// WP-01S-F2 independent-acceptance correction (finding R5, aligned with
+// the collector's R1 rule): only an EXPLICITLY confirmed empty result
+// (empty array AND a no-transfers message) may be treated as complete
+// coverage. A rate-limit response carrying an empty array is ambiguous —
+// it is classified incomplete and the fetch is retried/reported.
+const CONFIRMED_EMPTY_MESSAGES = [
+  "no transactions found",
+  "no token transfers found",
+  "no transfers found",
+  "no txs found",
+];
+
+function classifyProviderPage(d, page) {
+  if (!d || typeof d !== "object" || Array.isArray(d)) {
+    return { verdict: "provider-error", reason: "malformed-response-page-" + page };
+  }
+  if (d.status === "1") {
+    if (!Array.isArray(d.result)) {
+      return { verdict: "provider-error", reason: "missing-or-non-array-result-page-" + page };
+    }
+    for (let i = 0; i < d.result.length; i++) {
+      if (!validateTransactionRow(d.result[i])) {
+        return { verdict: "provider-error", reason: "row-" + i + "-not-a-valid-transaction-row-page-" + page };
+      }
+    }
+    return { verdict: "rows", rows: d.result };
+  }
+  if (Array.isArray(d.result) && d.result.length === 0) {
+    const msg = String(d.message || "").toLowerCase();
+    if (CONFIRMED_EMPTY_MESSAGES.some((m) => msg.includes(m))) {
+      return { verdict: "empty-confirmed" };
     }
   }
-  return { ok: true };
+  return { verdict: "provider-error", reason: "api-status-" + d.status + "-page-" + page };
 }
 
 /**
@@ -127,17 +178,27 @@ function validateProviderRows(rows) {
  *   { state: "incomplete", record }      — parseable but not complete
  *   { state: "invalid", record }         — inconsistent record (quarantined)
  * Validation rejects records where `complete` is not a boolean, `rows`
- * is not an array, `rowCount` disagrees with `rows.length`, or the
- * recorded `address` does not match the wallet.
+ * is not an array, `rowCount` disagrees with `rows.length`, the record
+ * does not bind the wallet address (missing/non-string/mismatched), the
+ * record covers a different block range than the current fetch range,
+ * or — for complete records — any row is not a valid transaction row.
  */
 function loadValidatedCache(outPath, addr) {
-  const cachedRaw = readTextFileOrNull(outPath);
+  const cachedRaw = readBufferOrNull(outPath);
   if (cachedRaw === null) return { state: "absent" };
+  let cachedText;
+  try {
+    // R2-aligned strict UTF-8: a cache file with invalid byte sequences
+    // is corrupt evidence, not reusable text.
+    cachedText = strictUtf8Decode(cachedRaw);
+  } catch (e) {
+    return { state: "invalid", record: null, parseError: true, rawBytes: cachedRaw };
+  }
   let record;
   try {
-    record = JSON.parse(cachedRaw);
+    record = JSON.parse(cachedText);
   } catch (e) {
-    return { state: "invalid", record: null, parseError: true };
+    return { state: "invalid", record: null, parseError: true, rawBytes: cachedRaw };
   }
   const problems = [];
   if (!record || typeof record !== "object" || Array.isArray(record)) {
@@ -146,14 +207,32 @@ function loadValidatedCache(outPath, addr) {
     if (typeof record.complete !== "boolean") problems.push("complete is not a boolean");
     if (!Array.isArray(record.rows)) problems.push("rows is not an array");
     else if (record.rowCount !== record.rows.length) problems.push("rowCount (" + record.rowCount + ") disagrees with rows.length (" + record.rows.length + ")");
-    if (record.address !== undefined && typeof record.address === "string" && record.address !== addr) {
+    // WP-01S-F2 independent-acceptance correction (finding R5 — cache
+    // integrity): the cached record MUST bind the correct wallet
+    // address. A record with a missing or non-string address was
+    // previously accepted; it is now invalid.
+    if (typeof record.address !== "string") {
+      problems.push("cached record does not bind the wallet address (missing or non-string address)");
+    } else if (record.address.toLowerCase() !== addr) {
       problems.push("cached address " + record.address + " does not match wallet " + addr);
     }
+    // R5 continued: the cached record must cover the SAME block range
+    // the current fetch would use — a complete history over a stale or
+    // different range is not complete coverage of this range.
+    if (record.startBlock !== START_BLOCK || record.endBlock !== END_BLOCK) {
+      problems.push("cached record covers a different block range (" + record.startBlock + ".." + record.endBlock + ") than the current fetch range (" + START_BLOCK + ".." + END_BLOCK + ")");
+    }
+    // R5 continued: a COMPLETE record may only be reused when every row
+    // is a valid transaction row.
+    if (record.complete === true && Array.isArray(record.rows)) {
+      const badIndex = record.rows.findIndex((r) => !validateTransactionRow(r));
+      if (badIndex >= 0) problems.push("cached row " + badIndex + " is not a valid transaction row");
+    }
   }
-  if (problems.length > 0) return { state: "invalid", record: record, problems };
+  if (problems.length > 0) return { state: "invalid", record: record, problems, rawBytes: cachedRaw };
   return record.complete === true
     ? { state: "complete", record }
-    : { state: "incomplete", record };
+    : { state: "incomplete", record, rawBytes: cachedRaw };
 }
 
 function quarantineCache(addr, outPath, cachedRaw, problems) {
@@ -163,6 +242,8 @@ function quarantineCache(addr, outPath, cachedRaw, problems) {
   const safeAddr = addr.replace(/[^0-9a-z]/g, "");
   const rawPath = QUARANTINE_DIR + "/cache-" + safeAddr + "-" + stamp + ".quarantined";
   const metaPath = QUARANTINE_DIR + "/cache-" + safeAddr + "-" + stamp + ".meta.json";
+  // Byte-for-byte preservation: cachedRaw is the ORIGINAL buffer read
+  // from the cache file (R2/R5 correction) — never a re-encoded string.
   atomicWriteFileSync(rawPath, cachedRaw);
   atomicWriteFileSync(metaPath, JSON.stringify({
     kind: "trade-history-cache-invalid",
@@ -186,14 +267,14 @@ async function fetchAllTransfers(wallet) {
       + "&sort=asc&page=" + page + "&offset=1000";
     const d = await fetchJson(url);
     if (!d) return { rows, complete: false, reason: "fetch-failed-page-" + page };
-    if (d.status !== "1") {
-      const msg = String(d.message || "").toLowerCase();
-      if (msg.includes("no") && msg.includes("transaction")) return { rows, complete: true, reason: null };
-      return { rows, complete: false, reason: "api-status-" + d.status };
-    }
-    const pageRows = d.result || [];
-    rows.push(...pageRows);
-    if (pageRows.length < 1000) return { rows, complete: true, reason: null };
+    // R5: strict page classification — only explicitly confirmed
+    // coverage (valid rows, or an empty array with a no-transfers
+    // message) may be classified complete.
+    const verdict = classifyProviderPage(d, page);
+    if (verdict.verdict === "provider-error") return { rows, complete: false, reason: verdict.reason };
+    if (verdict.verdict === "empty-confirmed") return { rows, complete: true, reason: null };
+    rows.push(...verdict.rows);
+    if (verdict.rows.length < 1000) return { rows, complete: true, reason: null };
     await sleep(SLEEP_MS);
   }
   return { rows, complete: false, reason: "page-cap" };
@@ -250,10 +331,9 @@ async function main() {
       // inconsistent cache is quarantined (bytes preserved) and
       // re-fetched instead of trusted; a trusted complete cache short-
       // circuits the fetch entirely.
-      const cachedRaw = readTextFileOrNull(outPath);
       const cached = loadValidatedCache(outPath, addr);
       if (cached.state === "invalid") {
-        quarantineCache(addr, outPath, cachedRaw, cached.problems);
+        quarantineCache(addr, outPath, cached.rawBytes, cached.problems);
       } else if (cached.state === "complete") {
         log("[" + (i+1) + "/" + buyers.length + "] " + addr.slice(0, 10) + "  cached (validated complete, " + cached.record.rows.length + " rows)");
         skipped++;
@@ -262,8 +342,11 @@ async function main() {
 
       log("[" + (i+1) + "/" + buyers.length + "] " + addr.slice(0, 10));
       const res = await fetchAllTransfers(addr);
-      const rowVerdict = validateProviderRows(res.rows);
-      const complete = res.complete && rowVerdict.ok;
+      // R5 defense in depth: fetchAllTransfers already rejects invalid
+      // pages; every row is re-validated before the record may be
+      // classified complete.
+      const rowsValid = Array.isArray(res.rows) && res.rows.every((r) => validateTransactionRow(r));
+      const complete = res.complete && rowsValid;
 
       // B2 evidence-preserving write policy: COMPLETE evidence is never
       // replaced by an INCOMPLETE fetch. (loadValidatedCache already
@@ -283,7 +366,7 @@ async function main() {
         startBlock: START_BLOCK,
         endBlock: END_BLOCK,
         complete: complete,
-        reason: rowVerdict.ok ? res.reason : rowVerdict.reason,
+        reason: rowsValid ? res.reason : "row-not-a-valid-transaction-row",
         rowCount: res.rows.length,
         rows: res.rows,
       };
