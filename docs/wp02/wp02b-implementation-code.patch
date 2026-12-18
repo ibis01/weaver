@@ -625,7 +625,7 @@ index 4800766..af27e34 100644
 +    let providerOutages = 0;
 +
 +    // Per-provider outcome classification for the run receipt (Phase
-n+    // D). The delegation entry points throw Error("<kind>:<detail>")
++    // D). The delegation entry points throw Error("<kind>:<detail>")
 +    // on failure, so the kind is recovered from the message prefix.
 +    const kindFromError = (e) => {
 +      const k = String((e && e.message) || "").split(":")[0];
