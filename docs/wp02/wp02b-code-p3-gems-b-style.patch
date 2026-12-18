@@ -531,8 +531,10 @@ index 4800766..af27e34 100644
 +          statsEl.appendChild(card);
 +        }
 +      }
+-    }
 +    }
-   }
+-  }
++  }
  
 @@ -2680,6 +3126,7 @@ W.gems = (() => {
            </div>
