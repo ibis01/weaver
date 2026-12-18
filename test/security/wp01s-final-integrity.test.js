@@ -362,7 +362,7 @@ describe('WP-01S final closure S2 — historical evidence loss (prospective-coll
     expect(meta.committedCounter).to.equal(3);
   });
 
-  it("evidence reduced below the journal's committed pre-run counter is NOT a safe interrupted-run recovery: exit 2", function () {
+  it('evidence reduced below the journal\'s committed pre-run counter is NOT a safe interrupted-run recovery: exit 2', function () {
     const { r, st } = runWithSeeds({
       state: COLLECTOR_STATE(2, 100),
       buysBytes: observation(WALLET_A, '0x' + '1'.repeat(64), 105, 1699999000000) + '\n',
@@ -387,7 +387,7 @@ describe('WP-01S final closure S2 — historical evidence loss (prospective-coll
     expect(st.last_scanned_block).to.equal(100);
   });
 
-  it("evidence MISSING while the journal's pre-run counter commits observations is loss: exit 2", function () {
+  it('evidence MISSING while the journal\'s pre-run counter commits observations is loss: exit 2', function () {
     const { r } = runWithSeeds({
       state: COLLECTOR_STATE(2, 100),
       journal: {
@@ -401,7 +401,7 @@ describe('WP-01S final closure S2 — historical evidence loss (prospective-coll
     expect(quarantineEntries(dir, 'historical-evidence-loss').length).to.equal(1);
   });
 
-  it("SAFE interrupted-run recovery: evidence AHEAD of the journal's committed counter still reconciles from evidence", function () {
+  it('SAFE interrupted-run recovery: evidence AHEAD of the journal\'s committed counter still reconciles from evidence', function () {
     const { r, st } = runWithSeeds({
       state: COLLECTOR_STATE(1, 100),
       buysBytes: observation(WALLET_A, '0x' + '1'.repeat(64), 105, 1699999000000) + '\n' +
