@@ -231,3 +231,134 @@ touched a pinned file).
    201,568 bytes after the outcome line landed, both recorded verbatim
    in the receipt entry; no allowlist change was made (the three
    pre-existing specific-address entries remain the only suppressions).
+
+## 8. WP-02A — integration, verification and publication (2026-12-18)
+
+WP-02A closes the gap between the implemented components and the actual
+application runtime. It was executed against PR #80 head
+`788686e471609cd3f9c360142c043663d84a556f` (verified: PR #78 merged at
+`c873ca328a5691fd9ed9268fed6dafe6eefdf312` and that merge commit is an
+ancestor of `main`; all 7 CI checks green on the PR head before any
+change). The receipted gems-wiring patch was applied **cleanly**
+(`git apply --check` + `git apply`) on top of the verified head, and the
+WP-02A integration closures were implemented on top of it.
+
+### 8.1 Findings matrix (Phase A additions beyond the receipted patch)
+
+| ID | Severity | Location | Defect (reproduced) | Correction | Test |
+| --- | --- | --- | --- | --- | --- |
+| A1 | high | `js/features/gems.js` `computeRiskAssessment` | `Number.isFinite(analysis.ageH) ? analysis.ageH : 0` zero-substituted an unknown age into the `liquidityUnlockedNew` branch, fabricating "🚩 Liquidity unlocked on a **<24h pair**" for any gem whose age was unknown (reproduced: shield present, unlocked LP, missing `pairCreatedAt` → +25 with the age claim) | measured-age branch preserved byte-identically; unknown age yields the honest "🚩 Liquidity unlocked — pair age unverified" flag at the SAME weight (the unlocked-liquidity evidence is measured; the age claim is not fabricated) | `wp02a-integration.test.js` (risk fixture) |
+| A2 | high | `js/features/gems.js` `_scanImpl` dedup | candidates keyed by `baseToken.address` ALONE — the same contract deployed on two supported chains collided and one valid distinct asset was silently discarded (reproduced with an identical address on `ethereum` + `base`) | chain-aware canonical key `chainId + ":" + address` (EVM lower-cased, Solana verbatim); cross-chain duplicates are distinct assets, same-chain duplicates dedup with sources merged | `identical addresses on DIFFERENT chains…`, `duplicate candidates on the SAME chain…` |
+| A3 | high | `js/features/gems.js` `_scanImpl` / run metrics | `W.runMetrics` was never connected to actual scans: no run was created, no `run` was passed to any provider call, no receipt was taken — Phase D existed as a module but recorded nothing in production | one `createRun("gems-scan")` per scan; `run` threaded through every provider call (DEX endpoints, Worker snapshot, shield adapters); full pipeline counters; frozen receipt exposed via `W.gems.lastRunMetrics()`; rendered "Run coverage (measured)" card | `a healthy scan records the full measured pipeline…`, `repeated scans do not contaminate…` |
+| A4 | high | `js/features/gems.js` `fetchDexScreener` call sites | response-schema validation existed as a capability but was enforced at NO gems call site (`dexPairs` covers only the `{pairs}` object shape; the array shape had no schema) | new schemas `dexPairList` (array OR `{pairs}` shape; identity fields required, market fields optional), `dexBoosts`, `discoverySnapshot`; enforced at all five DEX call sites + the Worker snapshot fetch | `a pair without baseToken.address…`, `…chainId fails the provider schema`, `provider schema rejection at the tokens call site…` |
+| A5 | high | `js/features/gems.js` `_scanImpl` Worker snapshot | `/discovery/snapshot` was fetched with raw `fetch` — no timeout, no retries, no outcome classification, no schema, no metrics (the only discovery request outside the Phase B boundary) | routed through `W.providerFetch.fetchJson` (timeout, bounded retries, four-outcome classification, `discoverySnapshot` schema, run metrics); invalid/unavailable outcomes fall back to the live scan exactly as before, now measured | `worker snapshot … INVALID … falls back`, `…unavailable… falls back` |
+| A6 | medium | `js/features/gems.js` `score()` (gem-v1→gem-v2 lineage) | a future `pairCreatedAt` scored a MEASURED negative age → +5 "Brand new" fabricated from an invalid timestamp (reproduced: `pairCreatedAt = now + 1h` → 65) | future timestamps are invalid observations → age unknown + `age` dataGap; measured behavior unchanged for valid timestamps | `a FUTURE pairCreatedAt is invalid…`, fixture §8.4 row 7 |
+| A7 | medium | `js/features/gems.js` `score()` provenance | the WP-01C `worker-normalized` provenance (Worker zero-fills missing liquidity with `Number(x) || 0`, `cf-worker/index.js` :443/:454) was carried on the pair but CONSUMED BY NOTHING — a worker-fabricated zero drove the −20 "micro liquidity rug risk" penalty and the +20 risk flag | a zero with `provenance: "worker-normalized"` is a data gap (`liquidity:worker-normalized-zero`), never a measured micro-liquidity reading; a provider-reported zero keeps its real meaning | `a worker-normalized zero liquidity is a GAP…`, `a provider-reported zero…`, §8.4 rows 5-6 |
+| A8 | medium | `js/features/gems.js` `persistMemeAlert` | the alert evidence payload persisted a worker-normalized zero as `market.liquidityUsd: 0` — a fabricated reading written into the cohort-evidence record | worker-normalized zeros persist as `null` (unknown) | containment covered by the provenance mapper tests |
+| A9 | medium | `js/features/gems.js` `_scanImpl` completion semantics | providers answering with confirmed-empty data threw "No candidates" → the scan reported a CONFIRMED ABSENCE as a failure | providers answered + zero candidates = completed scan (`scan:completed-zero-candidates`), rendered "confirmed absence of candidates"; only a total outage is a failed scan | `a completed scan with providers answering and zero candidates…`, `a complete provider outage is a FAILED scan…` |
+| A10 | low | `js/features/gems.js` `_renderGemCard` | presentation zero-fills: unknown liquidity/vol rendered "$0" via `kfmt(null)`, unknown percentages rendered "+0.00%" via `W.fmt.pct(null)`, missing price rendered "$" | explicit em-dash rendering for unmeasured fields (`moneyOrDash`/`pctOrDash`); measured zeros keep their "0" rendering; `dataGaps` are rendered on the card | `the rendered card distinguishes unknown values…` |
+| A11 | low | `js/api/provider-fetch.js` | timeouts were only distinguishable inside error strings | separate `provider-fetch:timeouts` counter on the run receipt | `a timeout is measured as a timeout…` |
+
+Verified non-defects (checked, no change): per-attempt timeout bounds the
+body read too (an in-flight `resp.json()` is cancelled by the same abort
+signal, so the per-request deadline holds); the delegation
+`Error("<kind>:<detail>")` contract preserves the caller-facing behavior
+of the receipted patch (existing suites green).
+
+### 8.2 Production integration map (as wired)
+
+`concat.js` order: `js/intelligence/run-metrics.js` → `js/api/provider-fetch.js` (registered by the receipted patch, verified in the rebuilt bundle). `gems.js` discovery flow: Worker snapshot (providerFetch + `discoverySnapshot` schema) → fallback live providers (boosts/profiles/trending/search/pairs, each with schema + run) → chain-aware dedup → `score()` (gem-v2) → shield enrichment (run-threaded) → risk → ranking (deterministic) → render (honest nulls + dataGaps + coverage card) → `lastRunMetrics()` receipt.
+
+### 8.3 Phase E — Worker integrity assessment (read-only, freeze respected)
+
+Audited every normalization path in the frozen `cf-worker/` subsystem
+that feeds discovery (`cf-worker/index.js` discovery snapshot builder;
+the browser-side counterpart `mapWorkerSnapshotToken`):
+
+- Zero-filled into the payload: **`liquidity` only** (`Number(pair.liquidity && pair.liquidity.usd) || 0`, `cf-worker/index.js` :443/:454 — the WP-01C-documented defect). Every other market field (`priceUsd`, `volume24h`, `priceChange.h1/h6/h24`, `pairCreatedAt`, `txns24h`) is honest-null via the local `finite()` helper; the D1 snapshot insert is gated on a finite price.
+- Provenance downstream: the browser marks ANY zero arriving from the snapshot `worker-normalized`/`unverified` (WP-01C containment, regression-pinned). With WP-02A A7, the scoring/risk/alert paths now HONOR that provenance, so no irreversible fabricated value reaches a score, a risk flag or the alert evidence record.
+- Production consumers: `score()` (liquidity component), `computeRiskAssessment` (`microLiquidity`), `persistMemeAlert` (`market.liquidityUsd`), market-structure display (already unverified-aware).
+- **WP-02 can honestly complete WITHOUT a Worker correction**: with the client-side provenance containment active, the worker zero-fill no longer produces any fabricated conclusion in the browser. The upstream repair (emit `null` + explicit normalization flag instead of `|| 0`) remains BLOCKED on the Worker freeze and stays owned by the existing ledger blocker — it is a payload-level irreversibility, not a scoring integrity defect.
+- Minimal proposed correction (receipted, NOT applied): in `cf-worker/index.js` replace both zero-fill sites with the existing `finite()` helper (`liquidity: finite(pair.liquidity && pair.liquidity.usd)`) and emit an explicit `liquidityKnown: false` companion field; regression cases: (1) snapshot token with missing liquidity → `liquidity: null, liquidityKnown: false`; (2) genuinely zero provider liquidity → `liquidity: 0` (value unchanged, flag true); (3) browser `mapWorkerSnapshotToken` maps a `null` liquidity to an explicit dataGap (no `worker-normalized` ambiguity left). Deployment would additionally require the standard Worker release gates — out of scope here.
+
+### 8.4 Before/after fixtures (executed against BOTH real implementations)
+
+Executed with the pinned toolchain (Node 22.23.3): the BEFORE side is the
+pre-patch production `score()` (exposed via a disclosed one-line
+`score,` addition to a TEMPORARY COPY of the `788686e` gems.js — no
+logic modified); the AFTER side is the wired tree's exported
+`W.gems.score`.
+
+| Fixture | gem-v1 (before) | gem-v2 (after) | Why the corrected outcome is valid |
+| --- | --- | --- | --- |
+| complete measured inputs | score 80, liq 500000, ageH 48, h24 30 | **score 80, liq 500000, ageH 48, h24 30 — IDENTICAL** | MEASURED-input identity: points for measured inputs are unchanged |
+| missing liquidity | score 35, liq **0**, reason "⚠️ Micro liquidity — rug risk" | score 55, liq null, gaps `liquidity`, `volume-ratio:liquidity-unmeasured` | a MISSING liquidity no longer fabricates the −20 rug penalty; only measured components score |
+| missing age | score 65, ageH **0** (→ +5 "Brand new") | score 60, ageH null, gap `age` | a MISSING age no longer fabricates the brand-new reward |
+| missing h24 | score 68, h24 **0** (→ +8 neutral) | score 60, h24 null, gap `momentum-h24` | MISSING momentum no longer collects the neutral default |
+| worker-normalized zero liquidity | score 35 (worker zero → −20 rug) | score 55, gaps incl. `liquidity:worker-normalized-zero` | the frozen Worker's zero-fill is a gap, not a measured reading (A7) |
+| provider-reported zero liquidity | score 35 | **score 35 — IDENTICAL**, liq 0, gap-free | a VERIFIED zero keeps its legitimate meaning |
+| future pairCreatedAt | score 65, ageH **−1** (→ +5 "Brand new") | score 60, ageH null, gap `age` | an invalid timestamp is not a measured age (A6) |
+
+### 8.5 Regression and verification receipts (pinned toolchain Node 22.23.3)
+
+| Check | Result |
+| --- | --- |
+| Unit (wired tree, full suite) | **999 passing / 2 pending** (baseline 925+2 → +27 active WP-02 → +12 receipted Phase C → +35 WP-02A) |
+| Integration | 30 passing (zero regressions) |
+| Security | 276 passing + 1 receipt-lineage failure resolved by the superseding executed scan (§8.7) — re-verified green after the receipt update |
+| Playwright E2E (chromium headless shell 159.0.8154.6) | 36 passing |
+| cf-worker (vitest, frozen dir, receipt only) | 43/43 passing; audit 1 moderate (DEP-01, unchanged, deferred) |
+| npm audit (root) | 0 vulnerabilities at --audit-level=high |
+| Bundle build | `npm run build && npm run minify` pass; **two consecutive builds byte-identical** (reproducibility under the pinned toolchain) |
+| bundle.js | sha256 `1684d4b12f15a5ad650f6581bab222e4462999474a2db4bb912efa4d50873b33` (94 files, 1548.6 KB) |
+| bundle.min.js | sha256 `8dfc25387792abad9cfd286cea2a6b94025185773634701e4e84dce39fe5787a` (766.0 KB) |
+| Bundle execution | the shipped `dist/bundle.js` executes in a browser realm (isolated child process): provider-fetch/run-metrics versions live, gem-v2 heuristic scores the measured fixture at 80, `fetchJson` classifies `ok` — test `the shipped bundle executes in a browser realm…` |
+| WP-01 methodology comparison (`scripts/wp01c_scoring_comparison.js`) | main `c873ca3` vs wired tree: 18 fixtures, 48 decision fields, **0 methodology differences** (only the runs' own `receivedAt` wall-clock values differ — the WP-01S precedent) |
+| Gitleaks (changeset, 8.30.1 `detect --no-git`) | superseding EXECUTED scan receipted in `docs/security/evidence/gitleaks-changeset-scan.json` §8.7; 0 findings |
+| Ledger structural validation | re-run after the ledger bump (see §8.6) |
+| Playwright / Worker receipts | local runs on the wired tree; frozen dirs untouched |
+
+### 8.6 Status ledger
+
+`docs/status-ledger.yml` entry `wp02DiscoveryReliability` is updated in
+the same push as the last system-path commit (freshness contract):
+WP-02A state, suite counts, bundle hashes, the methodology-comparison
+result and the publication state below. Claim class remains **built**.
+The status-ledger entry on THIS branch (the PR-branch tree) intentionally
+remains the §0 receipted-shape record — accurate for this branch tree; the
+WP-02A ledger record with the full evidenceRef (including
+`js/api/schemas.js` and `test/unit/wp02a-integration.test.js`) lives on
+the wired tree, where strict structural validation passes (exit 0,
+0 warnings).
+
+### 8.7 S5 receipt lineage — superseding executed scan
+
+WP-02A legitimately changes files pinned by the `wp02-discovery-reliability`
+executed manifest (`js/api/provider-fetch.js` 19537 → 19815 bytes; plus
+the newly wired files). Per the receipt-lineage contract, a superseding
+EXECUTED scan (`wp02a-discovery-integration`, gitleaks 8.30.1,
+`detect --no-git`, 0 findings) pins the full WP-02A changeset at its
+content baseline; the receipt JSON excludes itself from its own scan
+scope per the established convention.
+
+### 8.8 Publication state (precise)
+
+The wired tree (receipted patch applied + §8.1 closures) is fully
+implemented, verified and committed locally, including the rebuilt
+`dist/` artifacts, and is preserved as a complete recoverable Git bundle (incremental over
+the accepted main baseline `c873ca3`, carrying the full wired tree
+INCLUDING the rebuilt dist/ artifacts; recovery: `git fetch <bundle>
+wp02a-wired-tree:wp02a-wired-tree` on any clone that has the baseline).
+**GitHub publication of the wired PR-branch state is genuinely blocked
+on the available publishing channel**: the only authenticated write
+channel (inline file content via the GitHub contents API) cannot carry
+the 2.4 MB rebuilt `dist/` (bundle.js 1.58 MB + bundle.min.js 0.77 MB),
+and without those artifacts the `test-and-build` freshness gate
+(`git diff --exit-code dist/` after a Node-22.23.3 rebuild) would fail
+on the PR head. Pushing wired sources without the rebuilt bundles would
+trade the current GREEN, gate-explicit state for a failing CI head that
+cannot be resolved within the authorized scope — the receipted open-gate
+state is therefore preserved on the PR branch, exactly as the delivery
+shape in §0 requires, with the wired implementation recoverable via the
+recoverable Git bundle for independent acceptance through any
+dist-capable channel.
