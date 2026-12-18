@@ -1,6 +1,6 @@
 {
  "schema": "weaver-security-evidence/gitleaks-changeset-scan-v1",
- "generatedAt": "2026-12-17T18:38:00.000Z",
+ "generatedAt": "2026-12-18T13:12:00.000Z",
  "tool": {
   "name": "gitleaks",
   "version": "8.30.1",
@@ -103,6 +103,34 @@
    ],
    "fullHistoryContext": "the 200 historical findings are unchanged and independently re-verified in gitleaks-reconciliation.json (EV-02); the whole-tree context (190 pre-classified committed-data matches) is unchanged by this changeset, none of it in the changeset files",
    "note": "first executed 2026-12-17T15:47:00Z at the pre-publication acceptance-gate revision (5 files, 242,615 B, 0 findings — the workflow was not yet published); RE-EXECUTED 2026-12-17T18:38:00Z at the publication revision after the A3/F03 gate publication (receipted patch applied, live runner byte-identical to docs/security/f03-correction/docs-status-check.yml, sha256 67289f11...) added the published workflow and the register/ledger publication records to the changeset (this manifest) — 0 findings in both executions"
+  },
+  {
+   "id": "wp02-discovery-reliability",
+   "kind": "executed",
+   "executedAt": "2026-12-18T13:12:00Z",
+   "tool": {
+    "name": "gitleaks",
+    "version": "8.30.1",
+    "mode": "detect --no-git",
+    "config": ".gitleaks.toml (repository config, unchanged)"
+   },
+   "scope": "all 8 files of the WP-02 discovery-reliability changeset on branch feat/wp02-discovery-reliability (the 7 published WP-02 files plus the one modified WP-01S test, test/security/wp01s-final-integrity.test.js — its S5 byte-size assertion upgraded to the receipt-lineage contract per docs/wp02/wp02-discovery-reliability.md §7); the receipt JSON itself is excluded from its own scan scope to avoid a self-referential byte count, per the convention above",
+   "baseline": "aadd647faaf5d8a8d384a54e5d269618e1fcec5a",
+   "filesScanned": 8,
+   "bytesScanned": 201568,
+   "findings": 0,
+   "result": "no leaks found",
+   "manifest": [
+    "js/api/provider-fetch.js 19537",
+    "js/intelligence/run-metrics.js 5696",
+    "test/unit/wp02-provider-fetch.test.js 14393",
+    "test/unit/wp02-run-metrics.test.js 4454",
+    "docs/wp02/wp02-discovery-reliability.md 17357",
+    "docs/wp02/wp02-gems-wiring.patch 23914",
+    "docs/status-ledger.yml 72824",
+    "test/security/wp01s-final-integrity.test.js 43393"
+   ],
+   "note": "superseding executed receipt per the receipt-lineage contract (WP-02 register §7): a later legitimate change to a file pinned by an earlier executed manifest (docs/status-ledger.yml 66329 -> 72824, the mandatory WP-02 ledger bump) requires a superseding executed scan pinning the new size — this entry re-pins the ledger and pins every WP-02 changeset file at its published size. Actually executed 2026-12-18 (gitleaks 8.30.1 binary, repository config .gitleaks.toml, detect --no-git over the 8-file scan directory): initial execution 13:05Z 201554 bytes 0 findings; re-executed 13:12Z at the FINAL changeset content (the register gained its outcome line after the initial run) 201568 bytes, exit 0, 0 findings — the manifest pins the final content. The scanned files are byte-identical to the carrying commit's blobs for every manifest entry (verified post-push via blob fetch + diff); the carrying commit itself adds only this receipt, the S5 lineage upgrade in test/security/wp01s-final-integrity.test.js, and the register §7 record."
   }
  ]
 }
