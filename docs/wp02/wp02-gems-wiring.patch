@@ -461,7 +461,7 @@ index 0000000..c77f230
 +    const pair = {
 +      chainId: "ethereum",
 +      liquidity: { usd: 0 }, // provider genuinely reported zero
-n+      volume: { h24: 0 },
++      volume: { h24: 0 },
 +      pairCreatedAt: Date.now() - 48 * 3600 * 1000,
 +      priceChange: { h1: 3, h6: 5, h24: 30 },
 +    };
