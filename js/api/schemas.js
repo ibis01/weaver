@@ -355,76 +355,6 @@ W.schemas = (() => {
     return value;
   }
 
-  // WP-02A Phase B: provider-specific schema for the discovery pair
-  // endpoints. DEX Screener answers /latest/dex/tokens/... with a
-  // top-level array and /latest/dex/search with {pairs:[...]}; both
-  // shapes are accepted. Every admitted pair must carry the identity
-  // the discovery pipeline requires (chain + base token address).
-  // Numeric market fields stay OPTIONAL — the gem-v2 scorer treats
-  // missing numbers as unknown, never as zero, so a schema that
-  // demanded them would convert legitimate thin responses into
-  // fabricated "invalid" outcomes.
-  function dexPairList(value) {
-    const checkPair = (pair, label) => {
-      assert(label, isObject(pair), "pair must be an object");
-      assert(label, requiredString(pair.chainId), "pair.chainId is required");
-      assert(
-        label,
-        isObject(pair.baseToken) && requiredString(pair.baseToken.address),
-        "pair.baseToken.address is required",
-      );
-    };
-    if (Array.isArray(value)) {
-      value.forEach((pair, index) => checkPair(pair, `dex pair list[${index}]`));
-      return value;
-    }
-    assert(
-      "dex pair list",
-      isObject(value) && Array.isArray(value.pairs),
-      "expected an array of pairs or {pairs:[...]}",
-    );
-    value.pairs.forEach((pair, index) => checkPair(pair, `dex pair list[${index}]`));
-    return value;
-  }
-
-  // WP-02A Phase B: boost/profile listings share one shape (an array
-  // of objects keyed by tokenAddress). An empty array is a legitimate
-  // confirmed-empty answer and passes here; provider-fetch's isEmpty
-  // predicate classifies it before this schema matters.
-  function dexBoosts(value) {
-    assert("DEX boosts", Array.isArray(value), "expected an array");
-    value.forEach((item, index) =>
-      assert(
-        "DEX boosts",
-        isObject(item) && requiredString(item.tokenAddress),
-        `boosts[${index}].tokenAddress is required`,
-      ),
-    );
-    return value;
-  }
-
-  // WP-02A Phase B: the Worker discovery snapshot. Structural fields
-  // are validated here (a token without identity is unusable — the
-  // whole response is "invalid" and the scan falls back to the live
-  // path); per-token market fields stay optional and are parsed
-  // honestly by the browser-side ingestion mapper.
-  function discoverySnapshot(value) {
-    assert("Discovery snapshot", isObject(value), "expected an object");
-    assert(
-      "Discovery snapshot",
-      Array.isArray(value.tokens),
-      "tokens must be an array",
-    );
-    value.tokens.forEach((t, index) => {
-      assert(
-        "Discovery snapshot",
-        isObject(t) && requiredString(t.address) && requiredString(t.chainId),
-        `tokens[${index}] must carry address and chainId`,
-      );
-    });
-    return value;
-  }
-
   function categories(value) {
     assert("categories", Array.isArray(value), "expected an array");
     value.forEach((item, index) =>
@@ -481,9 +411,6 @@ W.schemas = (() => {
       telegram,
       llm,
       dexPairs,
-      dexPairList,
-      dexBoosts,
-      discoverySnapshot,
       categories,
       bscscan,
       newsSnapshot,
@@ -512,9 +439,6 @@ W.schemas = (() => {
     telegram,
     llm,
     dexPairs,
-    dexPairList,
-    dexBoosts,
-    discoverySnapshot,
     categories,
     bscscan,
     newsSnapshot,
