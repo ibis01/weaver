@@ -624,7 +624,7 @@ describe("WP-02A Phase F — scanner integration with the reliability layer", ()
     installScanFetch({
       snapshot: { tokens: [] },
       boosts: 503, // outage
-+      profiles: [{ tokenAddress: ADDR, totalBoosts: 0 }],
+      profiles: [{ tokenAddress: ADDR, totalBoosts: 0 }],
       tokens: { pairs: [mockPair("ethereum", ADDR)] },
     });
     const view = buildScanDom();
