@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-17T18:30:00Z'
+verifiedAt: '2026-12-18T06:30:00Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -1005,6 +1005,111 @@ evidence:
       owned by the research package. Claim class: built — independent
       acceptance by the maintainer is required before any production
       claim.
+  wp02DiscoveryReliability:
+    at: '2026-12-18T06:30:00Z'
+    source: >-
+      WP-02 discovery reliability on branch feat/wp02-discovery-reliability,
+      based on main c873ca3 (post-WP-01S merge). Client-side discovery
+      pipeline only; cf-worker/, scoring weights/thresholds, confidence
+      methodology (types.js), Window 4, freeze records and committed
+      research observations untouched. Phase A audit matrix and register:
+      docs/wp02/wp02-discovery-reliability.md.
+    state: >-
+      DELIVERY SPLIT (publishing-channel constraint): the contents-API
+      channel publishes inline text content only and cannot carry the
+      2.4MB deterministic dist/ rebuild that any concat.js-registered
+      change requires (CI gate: rebuild then git diff --exit-code dist/,
+      on push AND pull_request; minified output is Node-version-dependent
+      per the gate's own determinism caveat, .nvmrc 22.23.3). WP-02 is
+      therefore delivered in the established receipted-patch pattern
+      (WP-01S S4/F03 precedent): ACTIVE code publishes on this branch;
+      the bundle-affecting wiring ships as a verified receipted patch
+      with an EXPLICITLY OPEN publication gate - never silently
+      intermediate.
+      ACTIVE on this branch (verified): Phase B - new
+      js/api/provider-fetch.js (weaver-provider-fetch-v1), the resilient
+      discovery ingestion boundary: four outcome kinds (ok /
+      confirmed-empty / invalid / unavailable) so a provider's explicit
+      "no data" is never conflated with a transport failure; bounded
+      DETERMINISTIC retries (no jitter), Retry-After honored on 429/503
+      with a 30s cap, per-attempt timeout, per-origin in-flight cap
+      (default 4), W.schemas validation hook, OPT-IN requestGuard circuit
+      integration, run metrics on every attempt/retry/outcome; exercised
+      by 19 regression tests (test/unit/wp02-provider-fetch.test.js).
+      Phase D - new js/intelligence/run-metrics.js
+      (weaver-run-metrics-v1): measured values recorded as numbers,
+      unmeasurable values reported in snapshot().unknown (NEVER
+      substituted with 0), receipts frozen and deterministic; 8
+      regression tests. Phase A - full-pipeline audit matrix with
+      source-referenced gaps (docs/wp02/wp02-discovery-reliability.md).
+      RECEIPTED (gate explicitly open, patch applies cleanly to main):
+      gems.js wiring (fetchJson/fetchDexScreener delegate to
+      provider-fetch; scanner score gem-v1 -> gem-v2 honest
+      missing-input semantics - a MISSING liquidity no longer scores the
+      fabricated -20 "micro liquidity rug risk", a MISSING age no longer
+      scores +5 "brand new", a MISSING h24 no longer collects the
+      neutral +8; skipped components listed in the new dataGaps field;
+      points for MEASURED inputs byte-identical to gem-v1; a MEASURED
+      zero keeps its real evidence; strong-momentum requires h24 AND h6
+      measured), mergeRecentGems deterministic ordering (measured scores
+      first, missing scores LAST never coerced to 0, newer first,
+      canonical-key ascending final tie-break), concat.js bundle
+      registration of both modules, test/setup.js module requires, and
+      12 further correctness tests (heuristic-path score honesty,
+      deterministic ordering, WP-01C containment preserved, CAIP-19
+      identity pinned) - all receipted at
+      docs/wp02/wp02-gems-wiring.patch (verified git apply --check on
+      pristine main) for byte-identical application by any channel that
+      can carry the dist/ rebuild. The frozen surfaces (cf-worker/,
+      scoring weights/thresholds, confidence methodology, Window 4,
+      freeze records, committed research observations) are untouched by
+      both the active and the receipted change sets. Local receipts on
+      this branch (Node 24.23.0 sandbox): unit 952 passing + 2 pending
+      (baseline 925+2; +27 active WP-02 tests) with the wired
+      implementation verified pre-split at 964 passing + 2 pending
+      (925+2 + 39 tests: provider-fetch x19, run-metrics x8,
+      discovery-correctness x12); integration 30; security 277;
+      Playwright E2E 36 (chromium headless shell 159.0.8154.6); frozen
+      cf-worker vitest 43/43; unminified bundle rebuild from the
+      pre-split wired tree verified deterministic (two consecutive
+      builds byte-identical, bundle.js sha256
+      38aef3e72196efd23443125220916ea92f39dda93ff4c7c6beb64b4a63aef0f0);
+      the published unwired tree leaves dist/ byte-identical to main
+      (bundle.js sha256
+      c2e4d08c692b17429633fb6213273926566acfd134581cc422f81f807bc525dc
+      re-verified after rebuild). Ledger structural validation re-run.
+    claimClass: built
+    evidenceRef:
+      - docs/wp02/wp02-discovery-reliability.md
+      - js/api/provider-fetch.js
+      - js/intelligence/run-metrics.js
+      - js/features/gems.js
+      - test/unit/wp02-provider-fetch.test.js
+      - docs/wp02/wp02-gems-wiring.patch
+      - test/unit/wp02-run-metrics.test.js
+    note: >-
+      Honest limitations: (1) the gems wiring + bundle registration are
+      NOT active on this branch - they are receipted at
+      docs/wp02/wp02-gems-wiring.patch (git apply --check verified on
+      pristine main) and remain an EXPLICITLY OPEN publication gate:
+      closing it requires a channel that can carry the deterministic
+      dist/ rebuild (2.4MB of generated artifacts exceeds the inline
+      contents channel; minified output is Node-version-dependent per
+      the CI gate's own caveat - build under .nvmrc 22.23.3, then
+      commit dist/ together with the applied patch); until then the
+      scanner's zero-substitution behaviors remain in production, the
+      WP-01C Worker zero-fill repair remains BLOCKED on the frozen
+      Worker directory, schema validation ships as a tested capability
+      but is not enforced on gems call sites, and circuit-breaker
+      integration ships opt-in (the 12 req/10s client bucket is tighter
+      than legitimate scan parallelism - server-side WP-01S circuits
+      remain the authoritative availability protection). (2) The
+      unminified bundle rebuild receipt was produced on Node 24.23.0;
+      minified-output byte identity is Node-version-dependent (CI builds
+      under .nvmrc 22.23.3 and enforces the freshness gate on every run).
+      (3) Worker and E2E receipts are local runs plus CI runs on this
+      branch (frozen dirs untouched). Claim class: built - independent
+      acceptance required before any production claim.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
     source: probe.yml snapshot content + bundle + headers checks (probe workflow change, NOT a cf-worker change)

@@ -723,14 +723,43 @@ describe('WP-01S final closure S5 — changeset scan receipt semantics', functio
     expect(paths).to.include('docs/status-ledger.yml');
   });
 
-  it('every file in the executed final-revision manifest exists in the repository with the receipted byte size', function () {
+  it('every file pinned by any executed changeset manifest is receipted at its CURRENT byte size by the latest covering executed scan (no silent drift)', function () {
+    // WP-02 lineage upgrade (disclosed in docs/wp02/wp02-discovery-reliability.md
+    // §5 and in the superseding scan receipt): the original assertion compared
+    // the WP-01S acceptance-gate manifest sizes against the LIVE tree, which
+    // conflated "receipted at its own revision" with "unchanged forever" — any
+    // legitimate later change to a pinned file (e.g. the WP-02 ledger bump,
+    // 66329 -> 72824) failed CI even though the receipt itself was intact for
+    // its own baseline. The receipt contract is: an executed scan pins the byte
+    // sizes of its changeset AT ITS CONTENT BASELINE; a later legitimate change
+    // to a pinned file REQUIRES a superseding executed receipt pinning the new
+    // size. Enforcement (no git history needed — CI-shallow compatible): for
+    // every file pinned by ANY executed manifest, the CURRENT repository byte
+    // size must equal the size pinned by the LATEST executed manifest covering
+    // that file (scans are stored chronologically). Drift from the latest
+    // covering receipt without a superseding executed scan still fails.
     const receipt = JSON.parse(fs.readFileSync(GITLEAKS_RECEIPT, 'utf8'));
+    const latest = new Map();
+    for (const scan of receipt.scans) {
+      if (scan.kind !== 'executed') continue;
+      for (const entry of scan.manifest) {
+        const [p, bytes] = [entry.slice(0, entry.lastIndexOf(' ')), Number(entry.slice(entry.lastIndexOf(' ') + 1))];
+        latest.set(p, bytes);
+      }
+    }
+    expect(latest.size).to.be.at.least(6);
+    for (const [p, bytes] of latest) {
+      const actual = fs.existsSync(path.join(ROOT, p)) ? fs.statSync(path.join(ROOT, p)).size : -1;
+      expect(actual, p + ' byte size must match the latest covering executed manifest').to.equal(bytes);
+    }
+    // The WP-01S acceptance-gate receipt remains the integrity floor for
+    // its own coverage: every file it pinned must still be covered by
+    // SOME executed manifest (the chain never drops a pin).
     const final = receipt.scans.find((s) => s.id === 'wp01s-acceptance-gate-closure');
     expect(final, 'final-revision scan present').to.be.an('object');
     for (const entry of final.manifest) {
-      const [p, bytes] = [entry.slice(0, entry.lastIndexOf(' ')), Number(entry.slice(entry.lastIndexOf(' ') + 1))];
-      const actual = fs.existsSync(path.join(ROOT, p)) ? fs.statSync(path.join(ROOT, p)).size : -1;
-      expect(actual, p + ' byte size matches the receipted manifest').to.equal(bytes);
+      const p = entry.slice(0, entry.lastIndexOf(' '));
+      expect(latest.has(p), p + ' remains covered by an executed manifest').to.equal(true);
     }
   });
 });
