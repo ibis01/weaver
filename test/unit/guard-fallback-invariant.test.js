@@ -33,7 +33,9 @@ const ALLOWED = new Set([
   "js/features/news.js", // RSS, public
   "js/features/gems.js", // DexScreener + own worker
   "js/features/smart.js", // guard-fallback
-  "js/features/shield.js", // GoPlus/RugCheck, public
+  // js/features/shield.js removed from ALLOWED by WP-02C F4 part 2:
+  // its GoPlus hops now go through W.providerFetch.fetchJson (the
+  // resilient ingestion boundary) — no bare fetch remains.
   "js/features/track-record.js", // public price lookups
   "js/features/evidence-card.js", // public data lookups
   "js/features/walletsync.js", // own worker

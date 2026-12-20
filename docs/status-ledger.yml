@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-17T18:30:00Z'
+verifiedAt: '2026-12-20T18:46:48Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -1005,6 +1005,463 @@ evidence:
       owned by the research package. Claim class: built — independent
       acceptance by the maintainer is required before any production
       claim.
+  wp02DiscoveryReliability:
+    at: '2026-12-18T06:30:00Z'
+    source: >-
+      WP-02 discovery reliability on branch feat/wp02-discovery-reliability,
+      based on main c873ca3 (post-WP-01S merge). Client-side discovery
+      pipeline only; cf-worker/, scoring weights/thresholds, confidence
+      methodology (types.js), Window 4, freeze records and committed
+      research observations untouched. Phase A audit matrix and register:
+      docs/wp02/wp02-discovery-reliability.md.
+    state: >-
+      DELIVERY SPLIT (publishing-channel constraint): the contents-API
+      channel publishes inline text content only and cannot carry the
+      2.4MB deterministic dist/ rebuild that any concat.js-registered
+      change requires (CI gate: rebuild then git diff --exit-code dist/,
+      on push AND pull_request; minified output is Node-version-dependent
+      per the gate's own determinism caveat, .nvmrc 22.23.3). WP-02 is
+      therefore delivered in the established receipted-patch pattern
+      (WP-01S S4/F03 precedent): ACTIVE code publishes on this branch;
+      the bundle-affecting wiring ships as a verified receipted patch
+      with an EXPLICITLY OPEN publication gate - never silently
+      intermediate.
+      ACTIVE on this branch (verified): Phase B - new
+      js/api/provider-fetch.js (weaver-provider-fetch-v1), the resilient
+      discovery ingestion boundary: four outcome kinds (ok /
+      confirmed-empty / invalid / unavailable) so a provider's explicit
+      "no data" is never conflated with a transport failure; bounded
+      DETERMINISTIC retries (no jitter), Retry-After honored on 429/503
+      with a 30s cap, per-attempt timeout, per-origin in-flight cap
+      (default 4), W.schemas validation hook, OPT-IN requestGuard circuit
+      integration, run metrics on every attempt/retry/outcome; exercised
+      by 19 regression tests (test/unit/wp02-provider-fetch.test.js).
+      Phase D - new js/intelligence/run-metrics.js
+      (weaver-run-metrics-v1): measured values recorded as numbers,
+      unmeasurable values reported in snapshot().unknown (NEVER
+      substituted with 0), receipts frozen and deterministic; 8
+      regression tests. Phase A - full-pipeline audit matrix with
+      source-referenced gaps (docs/wp02/wp02-discovery-reliability.md).
+      RECEIPTED (gate explicitly open, patch applies cleanly to main):
+      gems.js wiring (fetchJson/fetchDexScreener delegate to
+      provider-fetch; scanner score gem-v1 -> gem-v2 honest
+      missing-input semantics - a MISSING liquidity no longer scores the
+      fabricated -20 "micro liquidity rug risk", a MISSING age no longer
+      scores +5 "brand new", a MISSING h24 no longer collects the
+      neutral +8; skipped components listed in the new dataGaps field;
+      points for MEASURED inputs byte-identical to gem-v1; a MEASURED
+      zero keeps its real evidence; strong-momentum requires h24 AND h6
+      measured), mergeRecentGems deterministic ordering (measured scores
+      first, missing scores LAST never coerced to 0, newer first,
+      canonical-key ascending final tie-break), concat.js bundle
+      registration of both modules, test/setup.js module requires, and
+      12 further correctness tests (heuristic-path score honesty,
+      deterministic ordering, WP-01C containment preserved, CAIP-19
+      identity pinned) - all receipted at
+      docs/wp02/wp02-gems-wiring.patch (verified git apply --check on
+      pristine main) for byte-identical application by any channel that
+      can carry the dist/ rebuild. The frozen surfaces (cf-worker/,
+      scoring weights/thresholds, confidence methodology, Window 4,
+      freeze records, committed research observations) are untouched by
+      both the active and the receipted change sets. Local receipts on
+      this branch (Node 24.23.0 sandbox): unit 952 passing + 2 pending
+      (baseline 925+2; +27 active WP-02 tests) with the wired
+      implementation verified pre-split at 964 passing + 2 pending
+      (925+2 + 39 tests: provider-fetch x19, run-metrics x8,
+      discovery-correctness x12); integration 30; security 277;
+      Playwright E2E 36 (chromium headless shell 159.0.8154.6); frozen
+      cf-worker vitest 43/43; unminified bundle rebuild from the
+      pre-split wired tree verified deterministic (two consecutive
+      builds byte-identical, bundle.js sha256
+      38aef3e72196efd23443125220916ea92f39dda93ff4c7c6beb64b4a63aef0f0);
+      the published unwired tree leaves dist/ byte-identical to main
+      (bundle.js sha256
+      c2e4d08c692b17429633fb6213273926566acfd134581cc422f81f807bc525dc
+      re-verified after rebuild). Ledger structural validation re-run.
+    claimClass: built
+    evidenceRef:
+      - docs/wp02/wp02-discovery-reliability.md
+      - js/api/provider-fetch.js
+      - js/intelligence/run-metrics.js
+      - js/features/gems.js
+      - test/unit/wp02-provider-fetch.test.js
+      - docs/wp02/wp02-gems-wiring.patch
+      - test/unit/wp02-run-metrics.test.js
+    note: >-
+      Honest limitations: (1) the gems wiring + bundle registration are
+      NOT active on this branch - they are receipted at
+      docs/wp02/wp02-gems-wiring.patch (git apply --check verified on
+      pristine main) and remain an EXPLICITLY OPEN publication gate:
+      closing it requires a channel that can carry the deterministic
+      dist/ rebuild (2.4MB of generated artifacts exceeds the inline
+      contents channel; minified output is Node-version-dependent per
+      the CI gate's own caveat - build under .nvmrc 22.23.3, then
+      commit dist/ together with the applied patch); until then the
+      scanner's zero-substitution behaviors remain in production, the
+      WP-01C Worker zero-fill repair remains BLOCKED on the frozen
+      Worker directory, schema validation ships as a tested capability
+      but is not enforced on gems call sites, and circuit-breaker
+      integration ships opt-in (the 12 req/10s client bucket is tighter
+      than legitimate scan parallelism - server-side WP-01S circuits
+      remain the authoritative availability protection). (2) The
+      unminified bundle rebuild receipt was produced on Node 24.23.0;
+      minified-output byte identity is Node-version-dependent (CI builds
+      under .nvmrc 22.23.3 and enforces the freshness gate on every run).
+      (3) Worker and E2E receipts are local runs plus CI runs on this
+      branch (frozen dirs untouched). Claim class: built - independent
+      acceptance required before any production claim.
+  wp02cFinalNumericIntegrity:
+    at: '2026-12-20T12:00:00Z'
+    source: >-
+      WP-02C final numeric integrity and delivery closure on branch
+      feat/wp02-discovery-reliability, on top of the WP-02B publication
+      head bc50129. Closes the receipted finding F4 (gems/shield
+      shield-path provider numerics normalized through
+      Number()/parseFloat() coercion - Number(null) === 0 - laundering
+      MISSING provider measurements into measured zeros) and the
+      receipted missing Shield provider metrics gap, preserving the
+      frozen surfaces (cf-worker/, scoring weights/thresholds, risk
+      methodology, confidence authority, Window 4, freeze records,
+      committed research observations).
+    state: >-
+      F4 CLOSED (js/features/gems.js securityAdapters + js/features/shield.js):
+      provider numerics normalize through the canonical strict parser
+      (W.numericIntegrity, reused - not reimplemented) with
+      provider-specific valid domains (GoPlus/RugCheck fractions [0,1]
+      x100 percent; RugCheck topHoldersPercent and honeypot.is taxes
+      [0,100]; holder_count a non-negative integer; RugCheck provider
+      score any finite). Explicitly rejected: null, undefined, empty and
+      whitespace-only strings, booleans, arrays, objects, NaN,
+      +-Infinity, malformed numeric strings; out-of-domain values are
+      unknown, never clamped. Legitimate MEASURED zeros are preserved
+      (a real 0% tax, a real 0-holder count). Shield assessment
+      buyTax/sellTax/holderCount/top10Pct carry null for unknown;
+      rendering uses the em-dash sentinel (unknown tax never renders
+      "0.0%", unknown holder count never renders "0 Holders"); a
+      partial top-10 distribution is an unknown total, never an
+      underestimated sum. WP-02C F1 (engine-null score overlay) and F2
+      ({usd: null} mapper shape) and the deeper F3 display coercion
+      (moneyOrDash/pctOrDash re-coerced via Number(n)) are closed on the
+      same contract. F4 part 2: every Shield transport hop flows through
+      W.providerFetch.fetchJson (the resilient ingestion boundary) and
+      records MEASURED per-provider counters on the originating scan's
+      run receipt (shield:provider:goplus-evm|goplus-solana:
+      requests/attempts/timeouts/retries/outcomes:*) with per-scan run
+      isolation; retries/timeouts are measured zeros, never absent-and-
+      assumed; the legacy worker-first/direct-fallback request pattern
+      is preserved (the fallback hop IS the retry). Verified locally
+      (Node 22.23.3, .nvmrc): unit 1054 passing / 2 pending (receipted
+      WP-02B 1006 + 48 new WP-02C tests); integration 30; security 277
+      via the superseding executed changeset scan wp02c-final-integration
+      (18 files, 2,904,912 B, 0 findings, with the two reviewed
+      generic-api-key false-positive dispositions on the pre-existing
+      localStorage namespace constants SIGNALS_KEY/JOURNAL_KEY allow-
+      listed in .gitleaks.toml as fully-anchored exact-literal entries -
+      negative-control verified: near-miss variants remain flagged);
+      Playwright E2E 51 (36 receipted + 15: the 12 mandated browser
+      acceptance scenarios against the real regenerated bundle plus the
+      F4 unknown-tax/unknown-concentration/known-high-risk extensions);
+      frozen cf-worker vitest 43/43. PUBLISHED (2026-12-20 publication
+      pass): the delivery commit c4b7055 (tree f2aea50b, fast-forward
+      on bc50129, no force-push) is the branch head of
+      feat/wp02-discovery-reliability and PR #80's head; identities
+      verified at git-object level from a fresh clone. CI on the
+      published SHA found one real defect: the committed
+      dist/bundle.min.js was minified by a NON-canonical toolchain (it
+      transpiles the ES2021 ||= operators that esbuild 0.28.2 at esnext
+      preserves), so the CI freshness gate (rebuilt != committed) and
+      the S5 byte-size pin both failed. Remediated in one corrective
+      commit: dist/bundle.min.js regenerated with the exact CI command
+      under Node 22.23.3 (sha256 ec3c77abe91d01ee895f3140ea8fd83e3a485
+      cfcddd3b5d9858fc5c45834c2c3, 788,498 B - minified semantics
+      unchanged, verified by the browser acceptance suite executing
+      the real minified bundle; superseding executed scans receipted
+      per the receipt-lineage contract - wp02c-ci-remediation-minify-
+      pipeline (131066d, 20 files re-pinned), wp02c-ci-remediation-
+      ledger-bump (3a67196, re-pins the bumped ledger) and
+      wp02c-dist-remediation (integration session, re-pins the two
+      corrected doc files at their final byte sizes); WP-02B report
+      receipts corrected (section 8.8). This ledger bump in the same
+      commit keeps the Docs Status Check freshness rule green for the
+      integrated chain. No
+      source module, test, weight, threshold or methodology input
+      touched by the remediation. Claim class: built - independent
+      acceptance required before any production claim.
+    claimClass: built
+    evidenceRef:
+      - js/features/gems.js
+      - js/features/shield.js
+      - test/unit/wp02c-f4-numeric-integrity.test.js
+      - test/unit/wp02c-shield-metrics.test.js
+      - test/e2e/wp02c-browser-acceptance.spec.js
+      - docs/security/evidence/gitleaks-changeset-scan.json
+      - docs/wp02/wp02b-final-report.md
+    note: >-
+      Honest limitations: (1) the receipted WP-02C bundle of the
+      previous session (SHA-256 c63728b5..., commit e43983b, tree
+      21951cdb) was lost with the recycled delivery sandbox and its
+      objects were never published to any remote - this entry describes
+      a RE-DERIVED closure built from the receipted patch sequence and
+      blob-verified receipt identities (gems af27e34a, schemas 6c3a1007,
+      provider-fetch 41dd5806, concat cf32512a, setup a6d9aae3, the
+      three test artifacts, both dist bundles); the lost artifact's
+      checksum is NOT claimed. (2) The Worker zero-fill repair remains
+      BLOCKED on the frozen Worker directory. (3) The gitleaks-allowlist
+      dispositions are reviewed and negative-control verified; no broad
+      exclusions were introduced. Claim class: built - independent
+      acceptance required before any production claim.
+  wp02cCiRemediationBuildPipeline:
+    at: '2026-12-20T15:48:40Z'
+    source: >-
+      CI remediation for the WP-02C branch on feat/wp02-discovery-reliability:
+      the WP-02C publication commit c4b7055 shipped dist/bundle.min.js as
+      produced by concat.js's internal esbuild transformSync (788525 bytes),
+      but the CI bundle-freshness gate verifies the complete sequence
+      'npm run build && npm run minify' (esbuild CLI), which is not
+      byte-equivalent and produced 788498 bytes - Test and Build failed at
+      'Verify bundle is up to date' (run 50642971977). Authorized follow-up
+      commit 131066d regenerates ONLY dist/bundle.min.js through the exact
+      CI sequence (dist/bundle.js byte-identical; no source, scoring,
+      security-policy, workflow or gate changes) and appends the superseding
+      executed scan wp02c-ci-remediation-minify-pipeline; this ledger bump
+      accompanies the dist/ system-path change per the update discipline.
+    state: >-
+      Regenerated artifact committed and verified: four consecutive
+      'npm run build && npm run minify' rounds byte-identical
+      (dist/bundle.js af61d1d8..., dist/bundle.min.js ec3c77ab..., 788498
+      bytes). Local battery at the remediation revision: unit 1054 passing
+      / 2 pending (the two pre-existing proxy.test.js de-duplication skips,
+      covered by test/security/ssrf.test.js); integration 30; security 277
+      (S5 receipt-lineage tests validate the superseding receipt); worker
+      vitest 43; Playwright E2E 51 against the regenerated bundle
+      (index.html loads dist/bundle.min.js; hash unchanged across the run);
+      strict ledger validation OK; npm audit 0 vulnerabilities (root and
+      cf-worker). Fresh executed gitleaks scan at the remediation revision:
+      20 files / 3,005,072 bytes, 0 findings; negative control re-executed
+      (dispositions removed -> exactly the 2 receipted namespace-constant
+      matches in dist/bundle.js, nothing else). Claim class: built.
+    claimClass: built
+    evidenceRef:
+      - dist/bundle.min.js
+      - docs/security/evidence/gitleaks-changeset-scan.json
+      - https://github.com/ibis01/weaver/actions/runs/50642971977
+    note: >-
+      Honest limitations: (1) this entry records a build-pipeline artifact
+      correction only - no application behavior change is claimed (the
+      unminified bundle is byte-identical; the minified bundle differs by
+      the two non-byte-equivalent minification paths, both esbuild 0.28.2).
+      (2) The two in-repo minification paths remain non-byte-equivalent;
+      consolidating them is left to a future authorized change to avoid
+      scope creep in this remediation. (3) CI on the remediation commits
+      is pending at the time of writing; acceptance requires the complete
+      remote run to succeed. Claim class: built - independent acceptance
+      required before any production claim.
+  wp02cAcceptanceCorrections:
+    at: '2026-12-20T17:21:59Z'
+    source: >-
+      WP-02C final independent acceptance corrections on branch
+      feat/wp02-discovery-reliability, on top of the inspected head
+      51695c3. Three receipted findings reproduced against the published
+      functions and corrected with failing-first regression tests: F5
+      (unknown holder concentration entered risk-v1 as a measured zero
+      through Number(c.top10Pct) coercion - structurePresent fabricated
+      from an unknown observation, a no-data shield flipped UNKNOWN to
+      PASS), F6 (the notification gate's "not proven dangerous" reading
+      let a missing, malformed or UNKNOWN risk assessment qualify for
+      the actionable tier) and F7 (score-only sorts at the pre-cutoff
+      and final ranking sites made tied candidates input-order
+      dependent - with more than 24 equal-score candidates the WHICH-24
+      selection and its downstream effects depended on provider
+      response order).
+    state: >-
+      F5 CLOSED: both concentration consumers (threshold flags and the
+      sybil-pattern site) admit through the canonical percent-domain
+      gate (numPercent0100 -> W.numericIntegrity.parseFiniteNumber, the
+      F4 contract) respecting the observation's concentration status;
+      measured zeros keep their meaning; out-of-domain, malformed,
+      boolean and empty values are unknown, never clamped; the
+      owner/sell-tax/lock-duration reads and the Phase 4 record's
+      price/liquidity boundary now parse through the same strict parser
+      (behavior-preserving for production-reachable inputs). F6 CLOSED:
+      one explicit eligibility authority
+      (W.gems._internal.isActionableRecommendation) guards the single
+      notification gate behind all four recommendation consumers
+      (user-facing notification, Telegram, automatic thesis,
+      track-record entry): well-formed PASS or CAUTION verdict from the
+      current risk methodology, complete risk-critical evidence
+      (hasCriticalEvidenceGap unchanged), an available evidence source,
+      the frozen >=70 threshold via the canonical parser, and
+      smart-money convergence where the consuming gate requires it; the
+      CAUTION policy preserved per docs/product-boundary.md 2.6/3; the
+      Phase 4 research persistence keeps its pre-registered observation
+      gate verbatim (control cohort not altered) and its records are
+      now explicitly labeled with the observed risk verdict
+      (riskVerdict in the alert payload). Delivery reality disclosed at
+      this entry's recording time, SINCE CLOSED: the smart-money
+      convergence signal reached the scan gate through a top-level
+      observation.holders array, which the market-structure observation
+      contract does not carry, so the then-wired pipeline could not
+      deliver hasConvergence - gate semantics were pinned at the
+      eligibility-function level and pipeline behavior was unchanged by
+      that correction. The follow-up receipted correction
+      (wp02cConvergenceDelivery, see below) connects the measured
+      holder evidence through the contract field the observation DOES
+      carry (concentration.top10Wallets); the disclosure above is
+      preserved verbatim as the honest record of the state it
+      described. F7 CLOSED: one shared
+      deterministic comparator (compareRankedCandidates - measured
+      score descending; missing/malformed scores explicitly unranked
+      and last, never read as 0; ties broken by the chain-aware
+      canonical asset identity pair.identity.assetId with the same
+      chain-aware cache-key fallback) applied at BOTH ranking sites;
+      EVM hex case-insensitive per the identity module, Solana base58
+      case preserved (no global lowercasing). Verified (Node 22.23.3):
+      unit 1095 passing / 2 pending (1054 + 24 F5 + 15 F6 + 2 F7 new
+      tests, failing-first: F5 RED 12 failures, F7 RED permutation
+      divergence captured before the corrections); integration 30;
+      security 277 at the corrected tree (the S5 receipt-lineage pins
+      refreshed by the superseding executed scan
+      wp02c-acceptance-corrections); Playwright E2E 63 (51 receipted +
+      12 new scenarios covering the fourteen mandated correction
+      scenarios on the real regenerated dist/bundle.min.js); frozen
+      cf-worker vitest 43/43; build+minify executed twice byte-identical
+      (dist/bundle.js 789b2d01..., 1,666,833 B; dist/bundle.min.js
+      dab7c33c..., 789,819 B); freshness gate clean after commit; strict
+      ledger validation OK; WP-01 methodology comparison canonical
+      fixtures pass; root npm audit 0 vulnerabilities (frozen cf-worker:
+      1 pre-existing moderate upstream advisory, semver ReDoS
+      GHSA-rfgr-cjwv-66j6, against the UNCHANGED lockfile - disclosed,
+      no frozen file touched). No scoring weight, threshold, verdict
+      boundary, confidence methodology, Worker or Window-4 input
+      touched. Claim class: built - independent acceptance required
+      before any production claim.
+    claimClass: built
+    evidenceRef:
+      - js/features/gems.js
+      - test/unit/wp02c-f5-concentration-integrity.test.js
+      - test/unit/wp02c-f6-actionable-eligibility.test.js
+      - test/unit/wp02c-f7-deterministic-selection.test.js
+      - test/e2e/wp02c-browser-acceptance.spec.js
+      - dist/bundle.js
+      - dist/bundle.min.js
+      - docs/security/evidence/gitleaks-changeset-scan.json
+      - docs/wp02/wp02b-final-report.md
+    note: >-
+      Honest limitations: (1) the wired smart-money convergence delivery
+      path predates WP-02 and could not deliver hasConvergence through
+      the then-read observation shape; repairing that delivery was out
+      of this work package's scope and was NOT silently changed here -
+      it was subsequently closed by the receipted follow-up correction
+      wp02cConvergenceDelivery (see below), with failing-first
+      production-path tests. (2) The cf-worker semver advisory is
+      upstream and the directory is frozen on hold. (3) The two pending
+      unit tests are the pre-existing receipted proxy.test.js
+      de-duplication skips. Claim class: built - independent acceptance
+      required before any production claim.
+  wp02cConvergenceDelivery:
+    at: '2026-12-20T18:46:48Z'
+    source: >-
+      WP-02C convergence delivery closure on branch
+      feat/wp02-discovery-reliability, on top of the acceptance-
+      corrections head edac58e (docs-only timestamp-correction commit
+      in between). The smart-money convergence delivery gap disclosed
+      by wp02cAcceptanceCorrections is CLOSED: the scan pipeline's
+      Phase E read holder-level evidence from a top-level
+      observation.holders array - a field the market-structure
+      observation contract never carried - so candidateWallets was
+      never built, W.smartMoney.entryAssessment.evaluate was never
+      called, the convergence-requiring actionable gate could never
+      pass (the positive actionable path and the treatment cohort were
+      unreachable in production), and the Phase 4 research corpus was
+      permanently control. The correction connects the MEASURED holder
+      evidence through the contract field the observation DOES carry
+      (concentration.top10Wallets - the F4-normalized top-holder rows
+      of the Shield assessment, with the canonical identity, provider
+      provenance and sample/receipt freshness riding on the
+      observation); no wallet candidates are fabricated (addresses come
+      only from measured provider rows; an observation without measured
+      rows exposes no array), missing/malformed/cross-chain/stale
+      evidence cannot reach the evaluation, and the behavioural wallet
+      graph stays deliberately DORMANT (its rows require per-holder
+      buy-timing/amount/funding-source fields the current providers do
+      not deliver - feeding the observation's rows would fabricate
+      co-timing, an all-pairs zero cluster; separate work package).
+    state: >-
+      Failing-first production-path proof (test/unit/
+      wp02c-convergence-delivery.test.js, driving the REAL _scanImpl
+      pipeline through the established DOM/fetch/shield seams): RED at
+      the corrected fixtures captured BEFORE the fix - 7 passing /
+      3 failing, all three failures "the entry assessment was never
+      called" (positive convergence path, stale-with-refresh path,
+      DANGER-with-convergence path). GREEN after the one-site fix: 11
+      passing / 0 failing - valid fresh provider evidence reaches the
+      real seam with the exact measured holder addresses and fires all
+      four actionable consumers (user-facing toast, Telegram, automatic
+      thesis, track-record entry) with the designed convergence score
+      bump (+20, capped, min(100, base+20) verified against the
+      otherwise-identical non-converged candidate rendered in the same
+      scan); the REAL entry-assessment module is reachable and honestly
+      reports non-convergence with no actionable side effects; missing
+      rows, malformed addresses, cross-chain evidence and stale cache
+      entries (expired TTL, failed refresh AND refresh-before-use) never
+      deliver candidates; a DANGER verdict with convergence stays fully
+      blocked (F6 preservation through the live path); an UNKNOWN
+      verdict with a convergence signal is structurally unreachable at
+      scan level (holder evidence IS a structure signal) and blocked at
+      the eligibility authority (F6 pin); the designed ok-but-negative
+      penalty branch (-10 for detector-level non-convergence reasons)
+      is pinned with no actionable side effects; BOTH Phase 4 cohorts
+      are constructible in one scan (treatment AND control - the
+      pre-registered section-Control comparison requirement restored);
+      the market-structure contract pin asserts the rows the scanner
+      consumes with identity/provenance/freshness on the observation.
+      Two pre-existing suites that had silently worked around the gap
+      (gems-persist control-cohort mock, gems-shield-filter test 13
+      observation fixture) were corrected to the REAL contract shapes -
+      no assertion weakened. Full battery at the corrected tree
+      (Node 22.23.3): unit 1106 passing / 2 pending (1095 receipted +
+      11 new); integration 30; security 277 (the S5 receipt-lineage
+      pins refreshed by the superseding executed scan
+      wp02c-convergence-delivery); Playwright E2E 63 against the
+      regenerated production minified bundle (Chromium 159.0.8154.6);
+      frozen cf-worker vitest 43/43; build+minify executed twice
+      byte-identical (dist/bundle.js eeafb4f1..., 1,668,866 B;
+      dist/bundle.min.js da5c91e0..., 789,889 B); strict ledger
+      validation OK; freshness gate clean; WP-01 methodology comparison
+      vs main c873ca3: 18 fixtures, 50 decision fields, 0 differences
+      (only the runs' own receivedAt/checkout-root values); root npm
+      audit 0 vulnerabilities (frozen cf-worker: 1 pre-existing moderate
+      upstream advisory, semver ReDoS GHSA-rfgr-cjwv-66j6, against the
+      UNCHANGED lockfile - disclosed, no frozen file touched). No
+      scoring weight, threshold, verdict boundary, confidence
+      methodology, Worker or Window-4 input touched; the F5/F7
+      corrections are untouched (computeRiskAssessment inputs unchanged
+      - graphReport stays null - and the F7 comparator is untouched).
+      Claim class: built - independent acceptance required before any
+      production claim.
+    claimClass: built
+    evidenceRef:
+      - js/features/gems.js
+      - test/unit/wp02c-convergence-delivery.test.js
+      - test/unit/gems-persist.test.js
+      - test/unit/gems-shield-filter.test.js
+      - dist/bundle.js
+      - dist/bundle.min.js
+      - docs/security/evidence/gitleaks-changeset-scan.json
+      - docs/wp02/wp02b-final-report.md
+    note: >-
+      Honest limitations: (1) the behavioural wallet graph remains
+      dormant BY DESIGN until a provider delivers graph-shaped holder
+      evidence (boughtAt/amount/fundingSource per holder row); feeding
+      the current rows would fabricate clusters - documented in the
+      scanner and in the report section 8.10. (2) The convergence
+      signal's wallet-profiler/convergence-detector chain keeps its own
+      unit coverage; the seam this correction closes is the delivery
+      wiring (holder rows -> candidate wallets -> entry assessment ->
+      eligibility). (3) The fabricated future timestamps of the
+      acceptance-corrections revision were corrected in the preceding
+      docs-only commit with full disclosure. Claim class: built -
+      independent acceptance required before any production claim.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
     source: probe.yml snapshot content + bundle + headers checks (probe workflow change, NOT a cf-worker change)

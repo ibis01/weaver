@@ -6156,6 +6156,76 @@ W.schemas = (() => {
     return value;
   }
 
+  // WP-02A Phase B: provider-specific schema for the discovery pair
+  // endpoints. DEX Screener answers /latest/dex/tokens/... with a
+  // top-level array and /latest/dex/search with {pairs:[...]}; both
+  // shapes are accepted. Every admitted pair must carry the identity
+  // the discovery pipeline requires (chain + base token address).
+  // Numeric market fields stay OPTIONAL — the gem-v2 scorer treats
+  // missing numbers as unknown, never as zero, so a schema that
+  // demanded them would convert legitimate thin responses into
+  // fabricated "invalid" outcomes.
+  function dexPairList(value) {
+    const checkPair = (pair, label) => {
+      assert(label, isObject(pair), "pair must be an object");
+      assert(label, requiredString(pair.chainId), "pair.chainId is required");
+      assert(
+        label,
+        isObject(pair.baseToken) && requiredString(pair.baseToken.address),
+        "pair.baseToken.address is required",
+      );
+    };
+    if (Array.isArray(value)) {
+      value.forEach((pair, index) => checkPair(pair, `dex pair list[${index}]`));
+      return value;
+    }
+    assert(
+      "dex pair list",
+      isObject(value) && Array.isArray(value.pairs),
+      "expected an array of pairs or {pairs:[...]}",
+    );
+    value.pairs.forEach((pair, index) => checkPair(pair, `dex pair list[${index}]`));
+    return value;
+  }
+
+  // WP-02A Phase B: boost/profile listings share one shape (an array
+  // of objects keyed by tokenAddress). An empty array is a legitimate
+  // confirmed-empty answer and passes here; provider-fetch's isEmpty
+  // predicate classifies it before this schema matters.
+  function dexBoosts(value) {
+    assert("DEX boosts", Array.isArray(value), "expected an array");
+    value.forEach((item, index) =>
+      assert(
+        "DEX boosts",
+        isObject(item) && requiredString(item.tokenAddress),
+        `boosts[${index}].tokenAddress is required`,
+      ),
+    );
+    return value;
+  }
+
+  // WP-02A Phase B: the Worker discovery snapshot. Structural fields
+  // are validated here (a token without identity is unusable — the
+  // whole response is "invalid" and the scan falls back to the live
+  // path); per-token market fields stay optional and are parsed
+  // honestly by the browser-side ingestion mapper.
+  function discoverySnapshot(value) {
+    assert("Discovery snapshot", isObject(value), "expected an object");
+    assert(
+      "Discovery snapshot",
+      Array.isArray(value.tokens),
+      "tokens must be an array",
+    );
+    value.tokens.forEach((t, index) => {
+      assert(
+        "Discovery snapshot",
+        isObject(t) && requiredString(t.address) && requiredString(t.chainId),
+        `tokens[${index}] must carry address and chainId`,
+      );
+    });
+    return value;
+  }
+
   function categories(value) {
     assert("categories", Array.isArray(value), "expected an array");
     value.forEach((item, index) =>
@@ -6212,6 +6282,9 @@ W.schemas = (() => {
       telegram,
       llm,
       dexPairs,
+      dexPairList,
+      dexBoosts,
+      discoverySnapshot,
       categories,
       bscscan,
       newsSnapshot,
@@ -6240,6 +6313,9 @@ W.schemas = (() => {
     telegram,
     llm,
     dexPairs,
+    dexPairList,
+    dexBoosts,
+    discoverySnapshot,
     categories,
     bscscan,
     newsSnapshot,
@@ -6346,6 +6422,715 @@ W.requestGuard = (() => {
 })();
 
 console.log("[RequestGuard] Rate limiting and circuit breakers loaded.");
+// ---- js/intelligence/run-metrics.js ----
+// ===============================================================
+//        Run Metrics — measured values vs unknown values
+// ===============================================================
+// WP-02 Phase D (discovery reliability programme, 2026-12-18).
+//
+// PURPOSE
+//   One bookkeeping contract for run-level observability across the
+//   discovery pipeline (provider fetches, ingestion, scan runs).
+//   A metric that was MEASURED is recorded as a number; a metric that
+//   could NOT be measured is reported as UNKNOWN — never substituted
+//   with zero, never fabricated (WEAVER_CONSTITUTION §2.7/§2.9: no
+//   fabricated confidence, no zero-fill for absent facts).
+//
+// CONTRACT
+//   - counters are integers mutated by count(key, delta);
+//   - gauges are finite numbers set by gauge(key, value); a non-finite
+//     gauge value marks the key UNKNOWN instead of storing anything;
+//   - markUnknown(key) records "this was probed and could not be
+//     measured";
+//   - snapshot() freezes the run: the returned object is frozen, and
+//     every later mutation attempt throws (a run cannot keep
+//     accumulating after its receipt was taken — that would make the
+//     receipt lie);
+//   - snapshot().unknown lists every probed-but-unmeasured key, each
+//     also absent from measured; consumers must render/report it as
+//     "unknown", not as 0;
+//   - no confidence arithmetic and no scoring logic lives here
+//     (types.js computeConfidence remains the single confidence
+//     authority; decision-engine.js remains the scoring authority).
+//
+// NON-GOALS
+//   - No persistence, no network, no clock reads beyond a single
+//     startedAt read at creation and endedAt at the first snapshot.
+// ===============================================================
+
+(function () {
+  // Environment-safe root: browser bundle and Node/jsdom test sandboxes
+  // attach to the same globalThis.W namespace without collisions.
+  if (typeof window !== "undefined") window.W = window.W || {};
+  const __root = typeof globalThis !== "undefined" ? globalThis : window;
+  __root.W = __root.W || {};
+  const W = __root.W;
+  W.runMetrics = W.runMetrics || {};
+
+  const VERSION = "weaver-run-metrics-v1";
+
+  function createRun(name) {
+    if (typeof name !== "string" || !name.trim()) {
+      throw new TypeError("runMetrics: run name must be a non-empty string");
+    }
+    const counters = new Map(); // key -> integer
+    const gauges = new Map(); // key -> finite number
+    const unknown = new Set(); // probed but not measurable keys
+    const startedAt = Date.now();
+    let endedAt = null;
+
+    function _assertOpen(op) {
+      if (endedAt !== null) {
+        throw new Error(
+          "runMetrics: run '" +
+            name +
+            "' is closed (snapshotted at " +
+            new Date(endedAt).toISOString() +
+            "); " +
+            op +
+            " rejected — the taken receipt must not change",
+        );
+      }
+    }
+
+    function count(key, delta) {
+      _assertOpen("count('" + key + "')");
+      if (typeof key !== "string" || !key) {
+        throw new TypeError("runMetrics: metric key must be a non-empty string");
+      }
+      const d = delta === undefined ? 1 : delta;
+      if (!Number.isInteger(d)) {
+        throw new TypeError(
+          "runMetrics: counter delta for '" + key + "' must be an integer",
+        );
+      }
+      counters.set(key, (counters.get(key) || 0) + d);
+      // A measured counter supersedes a prior unknown probe of the same key.
+      unknown.delete(key);
+      return counters.get(key);
+    }
+
+    function gauge(key, value) {
+      _assertOpen("gauge('" + key + "')");
+      if (typeof key !== "string" || !key) {
+        throw new TypeError("runMetrics: metric key must be a non-empty string");
+      }
+      const n = Number(value);
+      if (!Number.isFinite(n)) {
+        // An unmeasurable value is UNKNOWN — never stored as 0.
+        unknown.add(key);
+        gauges.delete(key);
+        return null;
+      }
+      gauges.set(key, n);
+      unknown.delete(key);
+      return n;
+    }
+
+    function markUnknown(key) {
+      _assertOpen("markUnknown('" + key + "')");
+      if (typeof key !== "string" || !key) {
+        throw new TypeError("runMetrics: metric key must be a non-empty string");
+      }
+      unknown.add(key);
+      gauges.delete(key);
+      counters.delete(key);
+      return null;
+    }
+
+    function snapshot() {
+      if (endedAt === null) endedAt = Date.now();
+      const measuredCounters = {};
+      // Deterministic key order: insertion order of measurement, not
+      // hash order — two identical runs produce identical receipts.
+      for (const k of counters.keys()) measuredCounters[k] = counters.get(k);
+      const measuredGauges = {};
+      for (const k of gauges.keys()) measuredGauges[k] = gauges.get(k);
+      const unknownKeys = Array.from(unknown).sort();
+      return Object.freeze({
+        contract: VERSION,
+        name,
+        startedAt,
+        endedAt,
+        durationMs: endedAt - startedAt,
+        measured: Object.freeze({
+          counters: Object.freeze(measuredCounters),
+          gauges: Object.freeze(measuredGauges),
+        }),
+        unknown: Object.freeze(unknownKeys),
+      });
+    }
+
+    return Object.freeze({
+      contract: VERSION,
+      name,
+      count,
+      gauge,
+      markUnknown,
+      snapshot,
+    });
+  }
+
+  W.runMetrics = Object.freeze({ VERSION, createRun });
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = W.runMetrics;
+  }
+})();
+
+if (typeof console !== "undefined") {
+  console.log("[RunMetrics] Run observability loaded — measured vs unknown, receipts frozen, no zero-fill.");
+};
+// ---- js/api/provider-fetch.js ----
+// ===============================================================
+//     Resilient Provider Fetch — retries, backoff, rate limits,
+//     outcome classification, concurrency caps, run metrics
+// ===============================================================
+// WP-02 Phase B (discovery reliability programme, 2026-12-18).
+//
+// PURPOSE
+//   One ingestion boundary for discovery provider calls in the
+//   browser. Every provider response lands in exactly ONE of four
+//   outcome kinds, and "the provider says there is no data" is
+//   never conflated with "we could not get an answer":
+//
+//     ok              — provider answered with a valid payload
+//     confirmed-empty — provider explicitly answered "no data"
+//                       (caller-supplied isEmpty predicate)
+//     invalid         — an answer arrived but is unusable (non-JSON,
+//                       failed schema validation, permanent 4xx)
+//     unavailable     — no usable answer could be obtained
+//                       (network failure, timeout, 5xx, 429 after
+//                       budget, open circuit breaker)
+//
+// RELIABILITY RULES
+//   - Per-attempt timeout via AbortController (default 9s).
+//   - Bounded deterministic retries: exponential backoff with NO
+//     jitter (base * 2^k, capped) — the same failure sequence always
+//     produces the same delay sequence (WP-02 determinism).
+//   - HTTP 429/503 honor Retry-After (delta-seconds or HTTP-date),
+//     deterministically capped at RETRY_AFTER_CAP_MS so a hostile or
+//     broken header cannot stall the pipeline for minutes.
+//   - Per-origin in-flight cap (semaphore) — a scan cannot open an
+//     unbounded number of parallel sockets to one free-tier provider.
+//   - Free-tier awareness: all discovery providers are free-tier; the
+//     default attempt budget is small (2 attempts) and every retry is
+//     counted so quota burn is observable (run metrics).
+//   - Circuit-breaker integration with W.requestGuard is OPT-IN
+//     (opts.useGuard, default false): the discovery scan paths issue
+//     many legitimate parallel calls per origin and must keep their
+//     legacy request pattern; callers that want client-side circuit
+//     protection pass useGuard: true. An open circuit then fails fast
+//     with kind "unavailable" and ZERO network attempts.
+//   - Optional response schema validation via W.schemas (a body that
+//     fails its schema is "invalid", not "ok").
+//   - Run metrics: every attempt, retry, delay, rate-limit hit and
+//     outcome is recorded on the injected run recorder
+//     (W.runMetrics contract) when one is passed.
+//
+// NON-GOALS
+//   - No caching policy (caller-owned), no scoring, no confidence.
+//   - No Worker changes: this is the client-side ingestion boundary.
+// ===============================================================
+
+(function () {
+  if (typeof window !== "undefined") window.W = window.W || {};
+  const __root = typeof globalThis !== "undefined" ? globalThis : window;
+  __root.W = __root.W || {};
+  const W = __root.W;
+  W.providerFetch = W.providerFetch || {};
+
+  const VERSION = "weaver-provider-fetch-v1";
+
+  const KINDS = Object.freeze({
+    OK: "ok",
+    CONFIRMED_EMPTY: "confirmed-empty",
+    INVALID: "invalid",
+    UNAVAILABLE: "unavailable",
+  });
+
+  const DEFAULTS = Object.freeze({
+    timeoutMs: 9000,
+    attempts: 2,
+    backoffBaseMs: 250,
+    backoffMaxMs: 4000,
+    maxInFlightPerOrigin: 4,
+    retryAfterCapMs: 30000,
+  });
+
+  // ── Deterministic delay helpers (no jitter, no Math.random) ──
+  function retryDelayMs(attemptIndex, backoffBaseMs, backoffMaxMs) {
+    // attemptIndex is 1-based for the wait BEFORE retry #attemptIndex.
+    const raw = backoffBaseMs * Math.pow(2, attemptIndex - 1);
+    return Math.min(backoffMaxMs, Math.max(0, Math.round(raw)));
+  }
+
+  function parseRetryAfterMs(headerValue, now, capMs) {
+    if (typeof headerValue !== "string" || !headerValue.trim()) return null;
+    const v = headerValue.trim();
+    // Delta-seconds form.
+    if (/^\d+$/.test(v)) {
+      const ms = Number(v) * 1000;
+      return Math.min(capMs, ms);
+    }
+    // HTTP-date form.
+    const t = Date.parse(v);
+    if (!Number.isNaN(t)) {
+      const delta = Math.max(0, t - now);
+      return Math.min(capMs, delta);
+    }
+    return null;
+  }
+
+  // ── Per-origin in-flight semaphore ─────────────────────────
+  const inFlight = new Map(); // origin -> count
+  const waiters = new Map(); // origin -> [resolve]
+  const highWater = new Map(); // origin -> max observed in-flight
+
+  function originKeyOf(url) {
+    try {
+      return new URL(String(url), "https://weaver.invalid/").origin;
+    } catch (e) {
+      return "invalid-origin";
+    }
+  }
+
+  function acquireSlot(origin, cap) {
+    const current = inFlight.get(origin) || 0;
+    if (current < cap) {
+      inFlight.set(origin, current + 1);
+      const hw = highWater.get(origin) || 0;
+      if (current + 1 > hw) highWater.set(origin, current + 1);
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      const q = waiters.get(origin) || [];
+      q.push(resolve);
+      waiters.set(origin, q);
+    });
+  }
+
+  function releaseSlot(origin) {
+    const q = waiters.get(origin);
+    if (q && q.length) {
+      const next = q.shift();
+      if (!q.length) waiters.delete(origin);
+      next(); // hand the slot straight to the next waiter (count unchanged)
+      return;
+    }
+    const current = (inFlight.get(origin) || 0) - 1;
+    if (current <= 0) inFlight.delete(origin);
+    else inFlight.set(origin, current);
+  }
+
+  function inFlightSnapshot(origin) {
+    const o = origin || undefined;
+    if (o) return { origin: o, inFlight: inFlight.get(o) || 0, highWater: highWater.get(o) || 0 };
+    const all = {};
+    for (const k of inFlight.keys()) all[k] = inFlight.get(k);
+    return Object.freeze(all);
+  }
+
+  function _record(run, key, delta, gaugeVal) {
+    if (!run || typeof run !== "object") return;
+    try {
+      if (gaugeVal !== undefined) run.gauge(key, gaugeVal);
+      else run.count(key, delta);
+    } catch (e) {
+      // A closed run must never break a fetch — metrics are bookkeeping,
+      // not control flow.
+    }
+  }
+
+  // THE single ingestion entry point.
+  // opts: {
+  //   timeoutMs, attempts, backoffBaseMs, backoffMaxMs,
+  //   maxInFlightPerOrigin, retryAfterCapMs,
+  //   schema        — W.schemas name for response validation,
+  //   isEmpty(body) — explicit "provider says no data" predicate,
+  //   guardKey      — requestGuard key (defaults to the origin),
+  //   run           — run-metrics recorder,
+  //   fetchFn, delayFn — test injection points (defaults: global
+  //                    fetch / setTimeout-based delay)
+  // }
+  async function fetchJson(url, opts = {}) {
+    if (typeof url !== "string" || !url.trim()) {
+      return _outcome({ ok: false, kind: KINDS.INVALID, url: String(url), attempts: 0, errors: ["url:required"] });
+    }
+    const cfg = {
+      timeoutMs: Number.isFinite(opts.timeoutMs) ? opts.timeoutMs : DEFAULTS.timeoutMs,
+      attempts:
+        Number.isInteger(opts.attempts) && opts.attempts >= 1
+          ? opts.attempts
+          : DEFAULTS.attempts,
+      backoffBaseMs: Number.isFinite(opts.backoffBaseMs)
+        ? opts.backoffBaseMs
+        : DEFAULTS.backoffBaseMs,
+      backoffMaxMs: Number.isFinite(opts.backoffMaxMs)
+        ? opts.backoffMaxMs
+        : DEFAULTS.backoffMaxMs,
+      maxInFlightPerOrigin:
+        Number.isInteger(opts.maxInFlightPerOrigin) && opts.maxInFlightPerOrigin >= 1
+          ? opts.maxInFlightPerOrigin
+          : DEFAULTS.maxInFlightPerOrigin,
+      retryAfterCapMs: Number.isFinite(opts.retryAfterCapMs)
+        ? opts.retryAfterCapMs
+        : DEFAULTS.retryAfterCapMs,
+      schema: typeof opts.schema === "string" ? opts.schema : null,
+      isEmpty: typeof opts.isEmpty === "function" ? opts.isEmpty : null,
+      guardKey: typeof opts.guardKey === "string" && opts.guardKey ? opts.guardKey : null,
+      useGuard: opts.useGuard === true,
+      run: opts.run && typeof opts.run === "object" ? opts.run : null,
+      fetchFn: typeof opts.fetchFn === "function" ? opts.fetchFn : _defaultFetch,
+      delayFn: typeof opts.delayFn === "function" ? opts.delayFn : _defaultDelay,
+    };
+
+    const origin = originKeyOf(url);
+    const guard =
+      cfg.useGuard &&
+      W.requestGuard &&
+      typeof W.requestGuard.before === "function"
+        ? W.requestGuard
+        : null;
+    const guardKey = cfg.guardKey || origin;
+    const startedAt = Date.now();
+    const errors = [];
+    const delaysMs = [];
+    let attempts = 0;
+    let lastStatus = null;
+    let retryAfterMs = null;
+
+    await acquireSlot(origin, cfg.maxInFlightPerOrigin);
+    try {
+      for (let attempt = 1; attempt <= cfg.attempts; attempt++) {
+        // Circuit breaker (when present) gates EVERY attempt: an open
+        // circuit fails fast with zero network activity.
+        if (guard) {
+          try {
+            guard.before(guardKey, {});
+          } catch (e) {
+            errors.push("circuit:" + (e && e.message ? e.message : "open"));
+            _record(cfg.run, "provider-fetch:circuit-blocked", 1);
+            _record(cfg.run, "provider-fetch:outcome:unavailable", 1);
+            return _outcome({
+              ok: false,
+              kind: KINDS.UNAVAILABLE,
+              url,
+              attempts,
+              lastStatus,
+              errors,
+              delaysMs,
+              durationMs: Date.now() - startedAt,
+            });
+          }
+        }
+
+        attempts += 1;
+        _record(cfg.run, "provider-fetch:attempts", 1);
+        const attemptStarted = Date.now();
+        let resp = null;
+        try {
+          resp = await cfg.fetchFn(url, { signal: _timeoutSignal(cfg.timeoutMs) });
+        } catch (e) {
+          // Transport failure: timeout abort or network error — retryable.
+          const isAbort =
+            e && (e.name === "AbortError" || e.name === "TimeoutError");
+          errors.push((isAbort ? "timeout" : "network") + ":" + (e && e.message ? e.message : "failed"));
+          _record(cfg.run, "provider-fetch:transport-failures", 1);
+          // WP-02A Phase D: timeouts are measured separately from other
+          // transport failures (the run receipt must distinguish "the
+          // provider was too slow" from "the network broke").
+          if (isAbort) _record(cfg.run, "provider-fetch:timeouts", 1);
+          _record(cfg.run, "provider-fetch:attempt-duration-ms", undefined, Date.now() - attemptStarted);
+          if (guard) _failGuard(guard, guardKey);
+          if (attempt < cfg.attempts) {
+            const d = retryDelayMs(attempt, cfg.backoffBaseMs, cfg.backoffMaxMs);
+            delaysMs.push(d);
+            _record(cfg.run, "provider-fetch:backoff-delays", 1);
+            _record(cfg.run, "provider-fetch:last-backoff-ms", undefined, d);
+            await cfg.delayFn(d);
+            continue;
+          }
+          _record(cfg.run, "provider-fetch:outcome:unavailable", 1);
+          return _outcome({
+            ok: false,
+            kind: KINDS.UNAVAILABLE,
+            url,
+            attempts,
+            lastStatus,
+            errors,
+            delaysMs,
+            durationMs: Date.now() - startedAt,
+          });
+        }
+
+        lastStatus = typeof resp.status === "number" ? resp.status : null;
+        _record(cfg.run, "provider-fetch:http-status:" + String(lastStatus), 1);
+
+        // ── Rate limiting / transient server pressure ──
+        if (lastStatus === 429 || lastStatus === 503) {
+          errors.push("HTTP " + lastStatus);
+          _record(cfg.run, "provider-fetch:rate-limited", 1);
+          if (guard) _failGuard(guard, guardKey);
+          if (attempt < cfg.attempts) {
+            const header = resp.headers && typeof resp.headers.get === "function"
+              ? resp.headers.get("retry-after")
+              : null;
+            const ra = parseRetryAfterMs(header, Date.now(), cfg.retryAfterCapMs);
+            const d = ra !== null ? ra : retryDelayMs(attempt, cfg.backoffBaseMs, cfg.backoffMaxMs);
+            retryAfterMs = ra;
+            delaysMs.push(d);
+            _record(cfg.run, "provider-fetch:backoff-delays", 1);
+            _record(cfg.run, "provider-fetch:last-backoff-ms", undefined, d);
+            if (ra !== null) _record(cfg.run, "provider-fetch:retry-after-honored", 1);
+            await cfg.delayFn(d);
+            continue;
+          }
+          _record(cfg.run, "provider-fetch:outcome:unavailable", 1);
+          return _outcome({
+            ok: false,
+            kind: KINDS.UNAVAILABLE,
+            url,
+            attempts,
+            lastStatus,
+            errors,
+            delaysMs,
+            retryAfterMs,
+            durationMs: Date.now() - startedAt,
+          });
+        }
+
+        // ── Permanent client errors: no retry ──
+        if (lastStatus >= 400 && lastStatus < 500) {
+          errors.push("HTTP " + lastStatus);
+          _record(cfg.run, "provider-fetch:outcome:invalid", 1);
+          return _outcome({
+            ok: false,
+            kind: KINDS.INVALID,
+            url,
+            attempts,
+            lastStatus,
+            retryAfterMs,
+            errors,
+            delaysMs,
+            durationMs: Date.now() - startedAt,
+          });
+        }
+
+        // ── Server errors: retryable ──
+        if (lastStatus >= 500) {
+          errors.push("HTTP " + lastStatus);
+          _record(cfg.run, "provider-fetch:server-errors", 1);
+          if (guard) _failGuard(guard, guardKey);
+          if (attempt < cfg.attempts) {
+            const d = retryDelayMs(attempt, cfg.backoffBaseMs, cfg.backoffMaxMs);
+            delaysMs.push(d);
+            _record(cfg.run, "provider-fetch:backoff-delays", 1);
+            _record(cfg.run, "provider-fetch:last-backoff-ms", undefined, d);
+            await cfg.delayFn(d);
+            continue;
+          }
+          _record(cfg.run, "provider-fetch:outcome:unavailable", 1);
+          return _outcome({
+            ok: false,
+            kind: KINDS.UNAVAILABLE,
+            url,
+            attempts,
+            lastStatus,
+            errors,
+            delaysMs,
+            durationMs: Date.now() - startedAt,
+          });
+        }
+
+        // ── 2xx: parse + validate + classify ──
+        let body = null;
+        try {
+          body = await resp.json();
+        } catch (e) {
+          errors.push("json:" + (e && e.message ? e.message : "unparseable"));
+          _record(cfg.run, "provider-fetch:outcome:invalid", 1);
+          return _outcome({
+            ok: false,
+            kind: KINDS.INVALID,
+            url,
+            attempts,
+            lastStatus,
+            retryAfterMs,
+            errors,
+            delaysMs,
+            durationMs: Date.now() - startedAt,
+          });
+        }
+
+        if (cfg.schema) {
+          const S = W.schemas;
+          if (S && typeof S.validate === "function") {
+            try {
+              S.validate(cfg.schema, body);
+            } catch (e) {
+              errors.push("schema:" + (e && e.message ? e.message : "failed"));
+              _record(cfg.run, "provider-fetch:schema-rejections", 1);
+              _record(cfg.run, "provider-fetch:outcome:invalid", 1);
+              return _outcome({
+                ok: false,
+                kind: KINDS.INVALID,
+                url,
+                attempts,
+                lastStatus,
+                retryAfterMs,
+                errors,
+                delaysMs,
+                durationMs: Date.now() - startedAt,
+              });
+            }
+          }
+        }
+
+        if (guard) guard.success(guardKey);
+        _record(cfg.run, "provider-fetch:attempt-duration-ms", undefined, Date.now() - attemptStarted);
+
+        if (cfg.isEmpty && cfg.isEmpty(body)) {
+          // The provider EXPLICITLY answered "no data" — a confirmed
+          // empty result, never laundered into an error or a zero.
+          _record(cfg.run, "provider-fetch:outcome:confirmed-empty", 1);
+          return _outcome({
+            ok: true,
+            kind: KINDS.CONFIRMED_EMPTY,
+            url,
+            attempts,
+            lastStatus,
+            value: body,
+            retryAfterMs,
+            errors,
+            delaysMs,
+            durationMs: Date.now() - startedAt,
+          });
+        }
+
+        _record(cfg.run, "provider-fetch:outcome:ok", 1);
+        return _outcome({
+          ok: true,
+          kind: KINDS.OK,
+          url,
+          attempts,
+          lastStatus,
+          value: body,
+          retryAfterMs,
+          errors,
+          delaysMs,
+          durationMs: Date.now() - startedAt,
+        });
+      }
+
+      // Attempt budget exhausted without a classification (cannot
+      // happen with the loop above, kept as a fail-closed backstop).
+      _record(cfg.run, "provider-fetch:outcome:unavailable", 1);
+      return _outcome({
+        ok: false,
+        kind: KINDS.UNAVAILABLE,
+        url,
+        attempts,
+        lastStatus,
+        errors,
+        delaysMs,
+        durationMs: Date.now() - startedAt,
+      });
+    } finally {
+      releaseSlot(origin);
+    }
+  }
+
+  function _timeoutSignal(ms) {
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+      return AbortSignal.timeout(ms);
+    }
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), ms);
+    return controller.signal;
+  }
+
+  async function _defaultFetch(url, init) {
+    if (typeof fetch !== "function") {
+      throw new Error("fetch-unavailable");
+    }
+    return fetch(url, init);
+  }
+
+  function _defaultDelay(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function _failGuard(guard, key) {
+    try {
+      guard.failure(key, {});
+    } catch (e) {
+      /* bookkeeping must never throw */
+    }
+  }
+
+  function _outcome(fields) {
+    return Object.freeze(
+      Object.assign(
+        {
+          contract: VERSION,
+          ok: false,
+          kind: KINDS.UNAVAILABLE,
+          url: null,
+          attempts: 0,
+          lastStatus: null,
+          value: null,
+          retryAfterMs: null,
+          errors: [],
+          delaysMs: [],
+          durationMs: null,
+        },
+        fields,
+        { errors: Object.freeze(fields.errors || []), delaysMs: Object.freeze(fields.delaysMs || []) },
+      ),
+    );
+  }
+
+  // Module-level measured totals (run-metrics discipline: only what
+  // happened is recorded; nothing is fabricated). Reset only in tests.
+  const totals = new Map();
+  function _bump(key, delta) {
+    totals.set(key, (totals.get(key) || 0) + (delta === undefined ? 1 : delta));
+  }
+  const _origFetchJson = fetchJson;
+  // Wrap to keep module totals without duplicating the loop logic.
+  async function fetchJsonWithTotals(url, opts) {
+    const res = await _origFetchJson(url, opts);
+    _bump("outcomes:" + res.kind);
+    if (res.kind === KINDS.OK || res.kind === KINDS.CONFIRMED_EMPTY) _bump("answers");
+    else _bump("failures");
+    return res;
+  }
+
+  W.providerFetch = Object.freeze({
+    VERSION,
+    KINDS,
+    DEFAULTS,
+    fetchJson: fetchJsonWithTotals,
+    retryDelayMs,
+    parseRetryAfterMs,
+    inFlightSnapshot,
+    _resetTotalsForTests: () => totals.clear(),
+    _totalsSnapshot: () => {
+      const out = {};
+      for (const k of Array.from(totals.keys()).sort()) out[k] = totals.get(k);
+      return Object.freeze(out);
+    },
+  });
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = W.providerFetch;
+  }
+})();
+
+if (typeof console !== "undefined") {
+  console.log("[ProviderFetch] Resilient ingestion loaded — 4 outcome kinds, deterministic backoff, Retry-After honored, per-origin concurrency cap.");
+};
 // ---- js/api/prices.js ----
 // ===============================================================
 //                  Market Data API
@@ -27806,17 +28591,29 @@ W.securityAdapters = (() => {
   });
 
   async function fetchJson(url, opts = {}) {
-    const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), TIMEOUT_MS);
-    try {
-      const resp = await fetch(url, { ...opts, signal: controller.signal });
-      clearTimeout(t);
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      return await resp.json();
-    } catch (e) {
-      clearTimeout(t);
-      throw e;
+    // WP-02 Phase B: discovery ingestion flows through the resilient
+    // provider-fetch layer — bounded deterministic retries, Retry-After
+    // honoring on 429/503, per-origin concurrency cap, circuit-breaker
+    // integration and run metrics. The caller-facing contract is
+    // unchanged: the parsed JSON body resolves on success; a rejected
+    // promise carries the outcome kind plus reason in its message, and
+    // a provider-confirmed empty result is resolved as data (never
+    // laundered into a transport error).
+    if (!W.providerFetch || typeof W.providerFetch.fetchJson !== "function") {
+      throw new Error("provider-fetch:module-missing");
     }
+    const res = await W.providerFetch.fetchJson(url, {
+      timeoutMs: TIMEOUT_MS,
+      attempts: opts.attempts || 2,
+      schema: opts.schema || null,
+      isEmpty: opts.isEmpty || null,
+      guardKey: opts.guardKey || null,
+      run: opts.run || null,
+    });
+    if (res.ok) return res.value;
+    const detail =
+      res.errors && res.errors.length ? res.errors.join(",") : res.kind;
+    throw new Error(res.kind + ":" + detail);
   }
 
   function bool(v) {
@@ -27825,12 +28622,57 @@ W.securityAdapters = (() => {
     return null;
   }
 
-  function num(v) {
+  // WP-02C F4 closure — provider numeric normalization (unknown != zero).
+  //
+  // The previous local parser (`Number(v)` + isFinite) coerced
+  // Number(null) === 0, Number("") === 0, Number("  ") === 0 and
+  // Number(false) === 0, so a MISSING provider measurement entered the
+  // risk-v1 inputs as a measured zero — fabricating "zero tax" and
+  // "zero concentration" conclusions for absent data. That was
+  // receipted as finding F4 ("disclosed, not changed") and this is the
+  // authorized closure.
+  //
+  // Contract (mirrors js/intelligence/numeric.js, the canonical
+  // authority, which is reused here whenever it is loaded):
+  //   - Explicitly REJECTED → null (unknown): null, undefined, empty or
+  //     whitespace-only strings, booleans, arrays, objects, NaN,
+  //     ±Infinity, malformed numeric strings ("1.2.3", "12abc", "1e").
+  //   - Preserved: legitimate MEASURED zeros ("0", 0, "0.0" inside the
+  //     domain) — a real zero is an observation, never laundered into
+  //     unknown and never into a fabricated value.
+  //   - Provider-specific VALID DOMAINS are enforced on top: a finite
+  //     value outside the domain is invalid data (null), never clamped
+  //     — clamping would launder malformed provider data into a
+  //     plausible reading.
+  function numStrict(v) {
+    const N = W.numericIntegrity;
+    if (N && typeof N.parseFiniteNumber === "function") {
+      return N.parseFiniteNumber(v);
+    }
+    // Strict fallback with the same contract for environments that
+    // load gems.js without the WP-01 numeric module.
+    if (typeof v !== "number" && typeof v !== "string") return null;
+    if (typeof v === "string" && v.trim() === "") return null;
     const n = Number(v);
     return Number.isFinite(n) ? n : null;
   }
 
-  async function fromGoPlus(chainKey, address) {
+  // Fractions in [0, 1]: GoPlus buy_tax/sell_tax/owner_percent/
+  // top_10_holder_rate and RugCheck creatorBalance are fractions of
+  // total supply (a measured 0 keeps its meaning).
+  function numFraction01(v) {
+    const n = numStrict(v);
+    return n !== null && n >= 0 && n <= 1 ? n : null;
+  }
+
+  // Percentages in [0, 100]: RugCheck topHoldersPercent and the
+  // honeypot.is simulation taxes arrive as percent numbers.
+  function numPercent0100(v) {
+    const n = numStrict(v);
+    return n !== null && n >= 0 && n <= 100 ? n : null;
+  }
+
+  async function fromGoPlus(chainKey, address, opts = {}) {
     const chainId = GOPLUS_CHAIN_IDS[chainKey];
     if (!chainId)
       return { source: "goplus", ok: false, reason: "unsupported-chain" };
@@ -27840,7 +28682,7 @@ W.securityAdapters = (() => {
     const url = `${GOPLUS_BASE}/token_security/${chainId}?contract_addresses=${encodeURIComponent(address)}`;
     let json;
     try {
-      json = await fetchJson(url);
+      json = await fetchJson(url, { run: opts.run || null });
     } catch (e) {
       return { source: "goplus", ok: false, reason: e.message };
     }
@@ -27856,10 +28698,12 @@ W.securityAdapters = (() => {
     if (entry.lp_holder_count === undefined)
       notAssessed.push("lp_holder_count");
 
-    const buyTax = num(entry.buy_tax);
-    const sellTax = num(entry.sell_tax);
-    const ownerPct = num(entry.owner_percent);
-    const top10 = num(entry.top_10_holder_rate);
+    // WP-02C F4: GoPlus reports fractions of supply ("0.1" = 10%).
+    // Missing/malformed/out-of-domain (e.g. "2" = 200%) → null, never 0.
+    const buyTax = numFraction01(entry.buy_tax);
+    const sellTax = numFraction01(entry.sell_tax);
+    const ownerPct = numFraction01(entry.owner_percent);
+    const top10 = numFraction01(entry.top_10_holder_rate);
 
     return {
       source: "goplus",
@@ -27883,7 +28727,7 @@ W.securityAdapters = (() => {
     };
   }
 
-  async function fromRugCheck(chainKey, address) {
+  async function fromRugCheck(chainKey, address, opts = {}) {
     if (chainKey !== "solana")
       return { source: "rugcheck", ok: false, reason: "unsupported-chain" };
     if (typeof address !== "string" || !address) {
@@ -27892,7 +28736,7 @@ W.securityAdapters = (() => {
     const url = `${RUGCHECK_BASE}/tokens/${encodeURIComponent(address)}/report/summary`;
     let json;
     try {
-      json = await fetchJson(url);
+      json = await fetchJson(url, { run: opts.run || null });
     } catch (e) {
       return { source: "rugcheck", ok: false, reason: e.message };
     }
@@ -27910,8 +28754,12 @@ W.securityAdapters = (() => {
       notAssessed.push("freeze_authority");
     if (json.topHoldersPercent === undefined) notAssessed.push("top_holders");
 
-    const creatorBalance = num(json.creatorBalance);
-    const topHolders = num(json.topHoldersPercent);
+    // WP-02C F4: creatorBalance is a supply fraction (×100 → %);
+    // topHoldersPercent arrives already as a percent (0–100, no
+    // conversion); the provider risk score is any finite number.
+    // Missing/malformed/out-of-domain → null, never 0.
+    const creatorBalance = numFraction01(json.creatorBalance);
+    const topHolders = numPercent0100(json.topHoldersPercent);
 
     return {
       source: "rugcheck",
@@ -27936,11 +28784,11 @@ W.securityAdapters = (() => {
       sellTax: null,
       rawFlags: riskNames,
       notAssessed,
-      providerScore: num(json.score),
+      providerScore: numStrict(json.score),
     };
   }
 
-  async function fromHoneypotIs(chainKey, address) {
+  async function fromHoneypotIs(chainKey, address, opts = {}) {
     const chain = HONEYPOT_CHAINS[chainKey];
     if (!chain)
       return { source: "honeypot", ok: false, reason: "unsupported-chain" };
@@ -27950,7 +28798,7 @@ W.securityAdapters = (() => {
     const url = `${HONEYPOT_BASE}/IsHoneypot?address=${encodeURIComponent(address)}&chainID=${encodeURIComponent(chain)}`;
     let json;
     try {
-      json = await fetchJson(url);
+      json = await fetchJson(url, { run: opts.run || null });
     } catch (e) {
       return { source: "honeypot", ok: false, reason: e.message };
     }
@@ -27962,8 +28810,15 @@ W.securityAdapters = (() => {
       flags.push(...json.summary.flags);
 
     const simulationSuccess = json.simulationSuccess === true;
-    const buyTax = num(json.simulationResult && json.simulationResult.buyTax);
-    const sellTax = num(json.simulationResult && json.simulationResult.sellTax);
+    // WP-02C F4: honeypot.is reports taxes as percent numbers (0–100).
+    // Missing simulation output or a malformed/out-of-domain value is
+    // unknown — it must not render as a measured 0% tax.
+    const buyTax = numPercent0100(
+      json.simulationResult && json.simulationResult.buyTax,
+    );
+    const sellTax = numPercent0100(
+      json.simulationResult && json.simulationResult.sellTax,
+    );
 
     const notAssessed = [];
     if (!simulationSuccess) notAssessed.push("simulation");
@@ -28063,14 +28918,14 @@ W.securityAdapters = (() => {
     return merged;
   }
 
-  async function assess(chainKey, address, { merge = false } = {}) {
+  async function assess(chainKey, address, { merge = false, run = null } = {}) {
     const calls = [];
     if (chainKey === "solana") {
-      calls.push(fromRugCheck(chainKey, address));
-      if (merge) calls.push(fromHoneypotIs(chainKey, address));
+      calls.push(fromRugCheck(chainKey, address, { run }));
+      if (merge) calls.push(fromHoneypotIs(chainKey, address, { run }));
     } else {
-      calls.push(fromGoPlus(chainKey, address));
-      if (merge) calls.push(fromHoneypotIs(chainKey, address));
+      calls.push(fromGoPlus(chainKey, address, { run }));
+      if (merge) calls.push(fromHoneypotIs(chainKey, address, { run }));
     }
     const results = await Promise.allSettled(calls);
     const ok = results
@@ -28094,7 +28949,15 @@ W.securityAdapters = (() => {
     fromHoneypotIs,
     GOPLUS_CHAIN_IDS,
     HONEYPOT_CHAINS,
-    _internal: { mergeAssessments, bool, num },
+    // WP-02C F4: the strict provider-numeric family replaces the
+    // coercion-based num() (unknown != zero, provider domains enforced).
+    _internal: {
+      mergeAssessments,
+      bool,
+      numStrict,
+      numFraction01,
+      numPercent0100,
+    },
   };
 })();
 
@@ -28119,7 +28982,7 @@ W.gems = (() => {
     avalanche: "❄️",
   });
 
-  const SCORE_VERSION = "gem-v1";
+  const SCORE_VERSION = "gem-v2"; // WP-02 Phase C: missing-input honesty (gem-v1 zero-substituted missing inputs)
   const RISK_VERSION = "risk-v1";
 
   const MAX_FRESH_SHIELD_PER_SCAN = 12;
@@ -28138,6 +29001,32 @@ W.gems = (() => {
   const RECENT_KEY = "gems.recent.v1";
   const RECENT_MAX = 50;
   const RECENT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+  // ── WP-02C F5: canonical numeric admission inside the gems scope ──
+  // The securityAdapters numStrict/numPercent0100 helpers live in the
+  // sibling provider-adapter IIFE and are not in scope here. The risk
+  // pipeline reuses the SAME canonical contract, taken directly from
+  // the numeric-integrity authority (W.numericIntegrity — the single
+  // strict-parsing authority), with the same documented fallback that
+  // score()'s toNum uses for legacy environments. Contract: unknown
+  // parses to null (never 0); measured zeros are preserved; domain
+  // violations are unknown, never clamped.
+  function gemsNumStrict(v) {
+    const N = W.numericIntegrity;
+    if (N && typeof N.parseFiniteNumber === "function") {
+      return N.parseFiniteNumber(v);
+    }
+    if (typeof v !== "number" && typeof v !== "string") return null;
+    if (typeof v === "string" && v.trim() === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  // Percentages in [0, 100]: the holder-concentration domain.
+  function gemsNumPercent0100(v) {
+    const n = gemsNumStrict(v);
+    return n !== null && n >= 0 && n <= 100 ? n : null;
+  }
 
   function loadRecentGems() {
     try {
@@ -28219,6 +29108,10 @@ W.gems = (() => {
         h1: Number.isFinite(a.h1) ? a.h1 : null,
         h6: Number.isFinite(a.h6) ? a.h6 : null,
         h24: Number.isFinite(a.h24) ? a.h24 : null,
+        // WP-02A Phase C: the cache preserves the explicit record of
+        // which scoring components were skipped for missing evidence —
+        // a cached incomplete gem stays incomplete.
+        dataGaps: Array.isArray(a.dataGaps) ? a.dataGaps.slice(0, 12) : [],
       },
       risk:
         g && g.risk
@@ -28259,14 +29152,28 @@ W.gems = (() => {
     }
     const merged = Array.from(byKey.values());
     merged.sort((x, y) => {
-      const sx = Number.isFinite(x && x.analysis && x.analysis.score)
-        ? x.analysis.score
-        : 0;
-      const sy = Number.isFinite(y && y.analysis && y.analysis.score)
-        ? y.analysis.score
-        : 0;
-      if (sy !== sx) return sy - sx;
-      return (y.observedAt || 0) - (x.observedAt || 0);
+      // WP-02 Phase C: deterministic presentation ordering.
+      // 1) Entries with a MEASURED score sort before entries without
+      //    one — a missing score is never coerced to 0 to compete
+      //    against measured evidence.
+      const fx = Number.isFinite(x && x.analysis && x.analysis.score);
+      const fy = Number.isFinite(y && y.analysis && y.analysis.score);
+      if (fx !== fy) return fx ? -1 : 1;
+      if (fx && fy) {
+        const sx = x.analysis.score;
+        const sy = y.analysis.score;
+        if (sy !== sx) return sy - sx;
+      }
+      // 2) Newer observations first.
+      const ox = (x && x.observedAt) || 0;
+      const oy = (y && y.observedAt) || 0;
+      if (oy !== ox) return oy - ox;
+      // 3) Explicit final tie-break on the canonical cache key —
+      //    ordering never depends on insertion order.
+      const kx = gemCacheKey(x) || "";
+      const ky = gemCacheKey(y) || "";
+      if (kx !== ky) return kx < ky ? -1 : 1;
+      return 0;
     });
     const capped = merged.slice(0, RECENT_MAX);
     saveRecentGems(capped);
@@ -28409,6 +29316,25 @@ W.gems = (() => {
     if (abs >= 1e6) return (v / 1e6).toFixed(1) + "M";
     if (abs >= 1e3) return (v / 1e3).toFixed(1) + "K";
     return v.toFixed(0);
+  }
+
+  // ── WP-02A Phase C: presentation honesty helpers ─────────────
+  // The shared W.fmt.pct / kfmt render unknown values as "0.00%" /
+  // "0" — a zero-fill in the presentation layer. The gem card renders
+  // an UNMEASURED analysis field as an explicit em dash instead; a
+  // MEASURED zero keeps its "0" rendering.
+  function moneyOrDash(n) {
+    // WP-02C F3 closure (display honesty): the previous guard
+    // `Number.isFinite(Number(n))` re-coerced its input — Number(null)
+    // === 0 and Number("") === 0 — so an UNKNOWN value still rendered
+    // as a measured "$0". The guard now tests the RAW value: only a
+    // genuine finite number renders as money (a measured 0 keeps its
+    // "$0"), null/undefined/whitespace/booleans render the em-dash
+    // sentinel.
+    return Number.isFinite(n) ? "$" + kfmt(n) : "—";
+  }
+  function pctOrDash(n) {
+    return Number.isFinite(n) ? W.fmt.pct(n) : "—";
   }
 
   function ageText(hours) {
@@ -28562,14 +29488,14 @@ W.gems = (() => {
       if (canMint)
         add(RISK_WEIGHTS.ownerCanMint, "🚩 Owner can mint new supply");
 
-      const ownerPct = Number(shield.ownerBalancePct);
+      const ownerPct = gemsNumStrict(shield.ownerBalancePct);
       const ownerRetains =
         shield.ownerRetainsSupply === true ||
         (Number.isFinite(ownerPct) && ownerPct >= 5);
       if (ownerRetains)
         add(RISK_WEIGHTS.ownerRetainsSupply, "⚠️ Owner holds ≥5% supply");
 
-      const sellTax = Number(shield.sellTax);
+      const sellTax = gemsNumStrict(shield.sellTax);
       if (Number.isFinite(sellTax) && sellTax > 10) {
         add(RISK_WEIGHTS.highSellTax, `🚩 Sell tax ${sellTax.toFixed(0)}%`);
       } else if (Number.isFinite(sellTax) && sellTax > 5) {
@@ -28578,13 +29504,25 @@ W.gems = (() => {
 
       const locked =
         shield.liquidityLocked === true || shield.lpLocked === true;
-      const lockDays = Number(shield.lockDurationDays);
-      const ageH =
-        analysis && Number.isFinite(analysis.ageH) ? analysis.ageH : 0;
-      if (!locked && ageH < 24) {
+      const lockDays = gemsNumStrict(shield.lockDurationDays);
+      // WP-02A Phase C: the "<24h" claim participates in this flag only
+      // when the pair age is MEASURED. gem-v2 leaves analysis.ageH null
+      // when the age is unknown; the baseline substituted 0 here, which
+      // turned an unknown age into the fabricated conclusion
+      // "unlocked on a <24h pair". When the age is unknown but the
+      // liquidity is MEASURED unlocked, the flag keeps its weight and
+      // states the uncertainty instead of the fabricated age claim.
+      const ageKnown = analysis && Number.isFinite(analysis.ageH);
+      const ageMeasured = ageKnown ? analysis.ageH : null;
+      if (!locked && ageKnown && ageMeasured < 24) {
         add(
           RISK_WEIGHTS.liquidityUnlockedNew,
           "🚩 Liquidity unlocked on a <24h pair",
+        );
+      } else if (!locked && !ageKnown) {
+        add(
+          RISK_WEIGHTS.liquidityUnlockedNew,
+          "🚩 Liquidity unlocked — pair age unverified",
         );
       } else if (Number.isFinite(lockDays) && lockDays > 0 && lockDays < 7) {
         add(
@@ -28607,8 +29545,20 @@ W.gems = (() => {
     let structurePresent = false;
     if (observation && observation.concentration) {
       const c = observation.concentration;
-      const top10 = Number(c.top10Pct);
-      if (Number.isFinite(top10)) {
+      // WP-02C F5: an UNKNOWN concentration is not a measured reading.
+      // The observation is admitted through the canonical percent-domain
+      // gate (numPercent0100 → W.numericIntegrity) — the same contract
+      // the F4 provider adapters already enforce — and the observation's
+      // own concentration status is respected: Number(null) === 0 and
+      // Number("") === 0 no longer fabricate a measured "top 10 hold
+      // 0.0%" reading, a structurePresent signal, or a PASS verdict from
+      // unavailable measurements. A MEASURED zero keeps its meaning,
+      // clean numeric strings stay in-domain, and empty/whitespace
+      // strings, booleans, malformed values and out-of-domain values are
+      // unknown — never clamped, never zero.
+      const top10 =
+        c.status === "unknown" ? null : gemsNumPercent0100(c.top10Pct);
+      if (top10 !== null) {
         structurePresent = true;
         if (top10 >= 70) {
           add(
@@ -28632,8 +29582,10 @@ W.gems = (() => {
       analysis.h24 > 100 &&
       structurePresent
     ) {
-      const top10 = Number(observation.concentration.top10Pct);
-      if (Number.isFinite(top10) && top10 >= 40) {
+      // WP-02C F5: the sybil-pattern consumer admits through the same
+      // canonical percent-domain gate — unknown never becomes a reading.
+      const top10 = gemsNumPercent0100(observation.concentration.top10Pct);
+      if (top10 !== null && top10 >= 40) {
         add(
           RISK_WEIGHTS.sybilPattern,
           "🚩 Young + concentrated + pumped — possible coordinated launch",
@@ -29001,87 +29953,184 @@ W.gems = (() => {
     await Promise.all(workers);
   }
 
-  async function fetchDexScreener(url) {
+  async function fetchDexScreener(url, opts = {}) {
     if (
       typeof url !== "string" ||
       !url.startsWith("https://api.dexscreener.com/")
     ) {
       throw new Error("Invalid DEX Screener URL");
     }
-    let lastErr;
-    {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-      try {
-        const resp = await fetch(url, { signal: controller.signal });
-        clearTimeout(timeout);
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        return await resp.json();
-      } catch (e) {
-        lastErr = e;
-        clearTimeout(timeout);
-      }
+    // WP-02 Phase B: resilient fetch — bounded deterministic retry on
+    // 5xx/429 (Retry-After honored, capped), per-origin concurrency cap
+    // and circuit-breaker integration. An empty pair array from the
+    // provider is CONFIRMED-EMPTY data (ok:true), never an error.
+    // WP-02A Phase B: the response schema is enforced at the call site
+    // (opts.schema) — a body that fails its provider schema is
+    // classified "invalid" by provider-fetch, never "ok". Production
+    // callers leave the injection points unset; tests pass fetchFn /
+    // delayFn / backoffBaseMs / timeoutMs to exercise the real entry
+    // point deterministically.
+    if (!W.providerFetch || typeof W.providerFetch.fetchJson !== "function") {
+      throw new Error("provider-fetch:module-missing");
     }
-    throw lastErr || new Error("All proxies failed");
+    const res = await W.providerFetch.fetchJson(url, {
+      timeoutMs: Number.isFinite(opts.timeoutMs)
+        ? opts.timeoutMs
+        : FETCH_TIMEOUT_MS,
+      attempts: Number.isInteger(opts.attempts) ? opts.attempts : 2,
+      guardKey: "api.dexscreener.com",
+      schema: typeof opts.schema === "string" ? opts.schema : null,
+      isEmpty: (b) => Array.isArray(b) && b.length === 0,
+      run: opts.run && typeof opts.run === "object" ? opts.run : null,
+      fetchFn: typeof opts.fetchFn === "function" ? opts.fetchFn : undefined,
+      delayFn: typeof opts.delayFn === "function" ? opts.delayFn : undefined,
+      backoffBaseMs: Number.isFinite(opts.backoffBaseMs)
+        ? opts.backoffBaseMs
+        : undefined,
+    });
+    if (res.ok) return res.value;
+    const detail =
+      res.errors && res.errors.length ? res.errors.join(",") : res.kind;
+    throw new Error(res.kind + ":" + detail);
   }
 
   function score(pair) {
-    const liq = (pair.liquidity && pair.liquidity.usd) || 0;
-    const vol = (pair.volume && pair.volume.h24) || 0;
-    const ageH = pair.pairCreatedAt
-      ? (Date.now() - pair.pairCreatedAt) / 36e5
-      : 0;
+    // WP-02 Phase C: honesty about missing observations. Every input is
+    // MEASURED (finite number) or explicitly UNKNOWN (null). Unknown
+    // inputs never borrow the zero-substituted branch of a measured
+    // threshold — gem-v1 scored a MISSING liquidity as "micro liquidity
+    // rug risk" (-20), a MISSING age as "brand new" (+5) and MISSING
+    // momentum as the neutral +8 default; all three were fabricated
+    // conclusions for absent data. Points for MEASURED inputs are
+    // unchanged from gem-v1; skipped components are listed in dataGaps
+    // and never silently scored as zero. A MEASURED zero (the provider
+    // genuinely reported 0 liquidity) still carries its real evidence.
     const c = pair.priceChange || {};
-    const h1 = Number(c.h1) || 0,
-      h6 = Number(c.h6) || 0,
-      h24 = Number(c.h24) || 0;
+    // Local strict parser (gem-v2): finite numbers and numeric strings
+    // only; everything else is UNKNOWN (null) — never a zero
+    // substitution. WP-02C F2 closure: null/undefined (the mapper shape
+    // for an absent provider value) are EXPLICITLY UNKNOWN — the
+    // previous inline `Number(v)` coerced Number(null) === 0 and turned
+    // a missing liquidity into a measured zero with fabricated
+    // "micro liquidity rug risk" evidence. The canonical strict parser
+    // (W.numericIntegrity.parseFiniteNumber) is reused when present;
+    // the fallback keeps the same contract without it.
+    const toNum =
+      W.numericIntegrity &&
+      typeof W.numericIntegrity.parseFiniteNumber === "function"
+        ? W.numericIntegrity.parseFiniteNumber
+        : (v) => {
+            if (v === null || v === undefined) return null;
+            if (typeof v !== "number" && typeof v !== "string") return null;
+            if (typeof v === "string" && v.trim() === "") return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+    // WP-02A Phase C/E: a zero arriving from the frozen Worker's
+    // discovery snapshot is a WORKER-NORMALIZED zero (the Worker
+    // zero-fills missing liquidity with Number(x) || 0 upstream), not
+    // a verified observation — it is a data gap and must not fabricate
+    // the "micro liquidity rug risk" conclusion. A zero from a
+    // provider-reported source keeps its legitimate meaning.
+    const liqObj =
+      pair.liquidity && typeof pair.liquidity === "object"
+        ? pair.liquidity
+        : null;
+    const liqRaw = liqObj ? toNum(liqObj.usd) : null;
+    const liqUnverifiedZero =
+      liqRaw === 0 && liqObj && liqObj.provenance === "worker-normalized";
+    const liq = liqUnverifiedZero ? null : liqRaw;
+    const vol =
+      pair.volume && typeof pair.volume === "object"
+        ? toNum(pair.volume.h24)
+        : null;
+    const createdRaw = Number(pair.pairCreatedAt);
+    // WP-02A Phase C: a FUTURE creation timestamp is provider nonsense
+    // (an invalid observation), not a measured negative age — it must
+    // not fabricate the "brand new" bonus. The age stays unknown and
+    // the gap is recorded.
+    const ageH =
+      Number.isFinite(createdRaw) && createdRaw > 0 && createdRaw <= Date.now()
+        ? (Date.now() - createdRaw) / 36e5
+        : null;
+    const h1 = toNum(c.h1);
+    const h6 = toNum(c.h6);
+    const h24 = toNum(c.h24);
+    const dataGaps = [];
 
     let s = 0;
     const reasons = [];
 
-    if (liq >= 100e3 && liq <= 10e6) {
-      s += 25;
-      reasons.push("Healthy liquidity ($" + kfmt(liq) + ")");
-    } else if (liq >= 30e3) {
-      s += 12;
-      reasons.push("Liquidity on the thin side");
+    // ── Liquidity (measured only) ──
+    if (liq !== null) {
+      if (liq >= 100e3 && liq <= 10e6) {
+        s += 25;
+        reasons.push("Healthy liquidity ($" + kfmt(liq) + ")");
+      } else if (liq >= 30e3) {
+        s += 12;
+        reasons.push("Liquidity on the thin side");
+      } else {
+        s -= 20;
+        reasons.push("⚠️ Micro liquidity — rug risk");
+      }
     } else {
-      s -= 20;
-      reasons.push("⚠️ Micro liquidity — rug risk");
+      dataGaps.push("liquidity");
+      if (liqUnverifiedZero) dataGaps.push("liquidity:worker-normalized-zero");
+      reasons.push("Liquidity unavailable — not scored");
     }
 
-    const vl = liq ? vol / liq : 0;
-    if (vl >= 1 && vl <= 30) {
-      s += 20;
-      reasons.push("Real interest — volume " + vl.toFixed(1) + "× liquidity");
-    } else if (vl > 30) {
-      s += 5;
-      reasons.push("⚠️ Volume looks washed");
+    // ── Volume-to-liquidity ratio (measured only) ──
+    if (liq !== null && vol !== null) {
+      const vl = liq ? vol / liq : 0;
+      if (vl >= 1 && vl <= 30) {
+        s += 20;
+        reasons.push("Real interest — volume " + vl.toFixed(1) + "× liquidity");
+      } else if (vl > 30) {
+        s += 5;
+        reasons.push("⚠️ Volume looks washed");
+      } else {
+        reasons.push("Low trading interest so far");
+      }
     } else {
-      reasons.push("Low trading interest so far");
+      dataGaps.push(liq === null ? "volume-ratio:liquidity-unmeasured" : "volume");
+      reasons.push("Volume/liquidity ratio unavailable — not scored");
     }
 
-    if (h24 > 20 && h6 > 0) {
-      s += 20;
-      reasons.push("Strong momentum +" + h24.toFixed(0) + "% 24h");
-    } else if (h24 < -30) {
-      s -= 15;
-      reasons.push("Dumping hard " + h24.toFixed(0) + "% 24h");
+    // ── Momentum (measured semantics preserved) ──
+    if (h24 !== null) {
+      if (h6 !== null && h24 > 20 && h6 > 0) {
+        s += 20;
+        reasons.push("Strong momentum +" + h24.toFixed(0) + "% 24h");
+      } else if (h24 < -30) {
+        s -= 15;
+        reasons.push("Dumping hard " + h24.toFixed(0) + "% 24h");
+      } else {
+        s += 8;
+        if (h6 === null) dataGaps.push("h6");
+      }
     } else {
-      s += 8;
+      dataGaps.push("momentum-h24");
+      reasons.push("Momentum unavailable — not scored");
     }
 
-    if (ageH >= 6 && ageH <= 336) {
-      s += 20;
-      reasons.push("Age " + ageText(ageH) + " — past infancy, still early");
-    } else if (ageH < 6) {
-      s += 5;
-      reasons.push("⚠️ Brand new (<6h) — extreme risk");
+    // ── Age (measured only) ──
+    if (ageH !== null) {
+      if (ageH >= 6 && ageH <= 336) {
+        s += 20;
+        reasons.push("Age " + ageText(ageH) + " — past infancy, still early");
+      } else if (ageH < 6) {
+        s += 5;
+        reasons.push("⚠️ Brand new (<6h) — extreme risk");
+      } else {
+        s += 10;
+      }
     } else {
-      s += 10;
+      dataGaps.push("age");
+      reasons.push("Age unavailable — not scored");
     }
 
-    if (h1 > 0 && h6 > 0) {
+    // ── Buyers stepping in (h1 & h6 both measured) ──
+    if (h1 !== null && h6 !== null && h1 > 0 && h6 > 0) {
       s += 15;
       reasons.push("Buyers stepping in (1h & 6h green)");
     }
@@ -29103,7 +30152,18 @@ W.gems = (() => {
         : null;
 
     return {
-      score: opportunity ? opportunity.opportunityScore : s,
+      // WP-02C F1: the frozen engine honestly returns a null
+      // opportunityScore for unscoreable evidence. The engine score
+      // applies only when it is FINITE; otherwise the honest gem-v2
+      // heuristic score stands. Assigning the null verbatim made the
+      // min-score render filter drop the candidate entirely,
+      // contradicting the Phase D contract ("incomplete candidates
+      // stay visible … provisional marker"). No weight, threshold or
+      // methodology input is changed.
+      score:
+        opportunity && Number.isFinite(opportunity.opportunityScore)
+          ? opportunity.opportunityScore
+          : s,
       reasons,
       verdict,
       liq,
@@ -29112,17 +30172,199 @@ W.gems = (() => {
       h1,
       h6,
       h24,
-      scoreVersion: opportunity
-        ? opportunity.methodologyVersion
-        : SCORE_VERSION,
+      dataGaps,
+      scoreVersion:
+        opportunity && Number.isFinite(opportunity.opportunityScore)
+          ? opportunity.methodologyVersion
+          : SCORE_VERSION,
       opportunity,
     };
+  }
+
+  // ── WP-02B Phase D: evidence-completeness eligibility ──────────────
+  // The measured heuristic score (above) and evidence completeness are
+  // SEPARATE concepts. A missing risk-critical measurement never adds
+  // or subtracts score points (gem-v2), but it also must not let a
+  // candidate enter the ACTIONABLE recommendation tier: an alert or a
+  // user-facing recommendation is an assertion the evidence must be
+  // complete enough to support. Candidates with critical gaps stay
+  // visible for inspection, carry the explicit dataGaps record and are
+  // rendered with a provisional marker — they are simply not promoted
+  // to actionable recommendations.
+  // Critical axes = the ones whose absence gem-v1 used to fabricate a
+  // conclusion from (liquidity, age, momentum-h24). The
+  // liquidity:worker-normalized-zero gap always co-occurs with the
+  // plain "liquidity" gap and is therefore covered by it.
+  const CRITICAL_EVIDENCE_GAPS = ["liquidity", "age", "momentum-h24"];
+
+  function hasCriticalEvidenceGap(analysis) {
+    const gaps =
+      analysis && Array.isArray(analysis.dataGaps) ? analysis.dataGaps : [];
+    return gaps.some((gp) => CRITICAL_EVIDENCE_GAPS.indexOf(gp) !== -1);
+  }
+
+  // ── WP-02C F6: the actionable-recommendation eligibility authority ──
+  // One explicit decision for every consumer that promotes a discovery
+  // candidate into something the user could act on: the user-facing
+  // discovery notification, the Telegram message, the automatic thesis
+  // and the track-record entry (all four sit behind the single
+  // notification gate in the scan loop).
+  //
+  // Receipted finding F6: the previous gate relied on
+  //   !isDanger && !hasCriticalEvidenceGap(analysis)
+  // which reads as "not PROVEN dangerous" — an UNKNOWN verdict (no
+  // security evidence at all), a missing risk object or a malformed one
+  // all passed the notification gate. The product contract
+  // (docs/product-boundary.md §2.6: "unknown ≠ safe") and the WP-02
+  // unknown-≠-zero contract require the opposite reading: a
+  // recommendation is an assertion, and missing/unavailable/UNKNOWN
+  // evidence cannot support it.
+  //
+  // The decision considers, in order:
+  //   1. Risk-verdict validity — a well-formed verdict of "pass" or
+  //      "caution" from the current risk methodology is required.
+  //      missing / malformed / UNKNOWN never qualify; DANGER never
+  //      qualifies (unchanged from the previous gate).
+  //   2. Methodology currency — the assessment must carry the current
+  //      RISK_VERSION; a stale-methodology verdict is not actionable
+  //      evidence.
+  //   3. Risk-evidence completeness — the score-critical market axes
+  //      (liquidity, age, h24 momentum) must be measured
+  //      (hasCriticalEvidenceGap, the WP-02B Phase D contract).
+  //   4. Provider-assessment availability — at least one evidence
+  //      source must actually have been present when the verdict was
+  //      computed (shield/structure/deployer/graph). Explicit here so
+  //      the contract is auditable; a non-UNKNOWN verdict implies it.
+  //   5. Temporal validity — the verdict must have been computed
+  //      against non-expired evidence during a live scan evaluation.
+  //      This is enforced structurally by the pipeline: the gate only
+  //      ever sees candidates whose shield evidence came from
+  //      getCachedShield (TTL-enforced, stale entries dropped) and
+  //      whose risk was computed inside the current scan; the version
+  //      pin in (2) is the explicit currency check the eligibility
+  //      function itself can make.
+  //   6. The existing score threshold (≥ 70, unchanged — frozen
+  //      configuration per docs/product-boundary.md §3).
+  //   7. Smart-money convergence where the consuming gate requires it
+  //      (the notification tier keeps the convergence requirement; the
+  //      Phase 4 research persistence does NOT — its pre-registered
+  //      §Control cohort requires non-converged records, so research
+  //      persistence keeps its own observation gate and its records
+  //      stay labeled, non-actionable observation data).
+  //
+  // CAUTION policy (reviewed against the authoritative product
+  // contract): a CAUTION verdict is a valid intermediate assessment —
+  // it qualifies for the actionable tier exactly like PASS when every
+  // other condition holds. This preserves the intended semantics; only
+  // DANGER and non-valid/UNKNOWN verdicts are excluded.
+  function isActionableRecommendation(gem, options) {
+    const opts = options || {};
+    const analysis = gem && gem.analysis;
+    const risk = gem && gem.risk;
+
+    // 1. Risk-verdict validity.
+    const verdictKey = risk && risk.verdict ? risk.verdict.key : null;
+    if (verdictKey !== "pass" && verdictKey !== "caution") return false;
+
+    // 2. Methodology currency (temporal validity: current methodology).
+    if (risk.version !== RISK_VERSION) return false;
+
+    // 3. Risk-evidence completeness.
+    if (hasCriticalEvidenceGap(analysis)) return false;
+
+    // 4. Provider-assessment availability (explicit audit point).
+    if (
+      !risk.shieldPresent &&
+      !risk.structurePresent &&
+      !risk.deployerPresent &&
+      !risk.graphPresent
+    ) {
+      return false;
+    }
+
+    // 5. Temporal validity is enforced structurally (TTL-enforced
+    //    evidence cache + live-scan-only application; see above).
+
+    // 6. The existing scoring threshold (frozen ≥ 70), parsed through
+    //    the canonical strict parser — a missing/malformed score is
+    //    unknown and never qualifies.
+    const score = analysis ? gemsNumStrict(analysis.score) : null;
+    if (score === null || score < 70) return false;
+
+    // 7. Smart-money convergence where the consuming gate requires it.
+    if (opts.requireSmartMoneyConvergence) {
+      const signal = gem.smartMoneySignal;
+      if (!signal || signal.hasConvergence !== true) return false;
+    }
+
+    return true;
+  }
+
+  // ── WP-02C F7: the shared deterministic ranking comparator ──────
+  // Both ranking sites (the pre-cutoff sort over all scored candidates
+  // and the final post-enrichment ranking) previously relied on the
+  // bare `b.analysis.score - a.analysis.score`. Array#sort is stable,
+  // so EQUAL scores preserved the INPUT order — and the input order of
+  // a discovery scan is provider-response order, not a canonical one.
+  // With more equal-score candidates than the top-24 enrichment
+  // cutoff, WHICH candidates were selected (their Shield enrichment
+  // assignments, budget consumption, notification eligibility and
+  // persisted records) depended on that arbitrary order.
+  //
+  // The comparator makes the entire ranking deterministic:
+  //   1. measured score, descending (semantics unchanged);
+  //   2. a missing/malformed score is UNKNOWN — explicitly unranked,
+  //      sorted LAST (the established honesty contract; never read as
+  //      0);
+  //   3. ties broken by the CHAIN-AWARE canonical asset identity
+  //      (pair.identity.assetId — the CAIP-namespace form built by
+  //      js/intelligence/asset-identity.js, which canonicalizes EVM
+  //      hex case-insensitively per chain and PRESERVES Solana base58
+  //      case), falling back to the same chain-aware cache-key
+  //      normalization. Case-sensitive asset identifiers are never
+  //      globally lowercased.
+  function canonicalRankIdentity(gem) {
+    const pair = gem && gem.pair;
+    if (
+      pair &&
+      pair.identity &&
+      typeof pair.identity.assetId === "string" &&
+      pair.identity.assetId
+    ) {
+      return pair.identity.assetId;
+    }
+    const addr = pair && pair.baseToken ? pair.baseToken.address : "";
+    const chainKey = pair ? pair.chainId : "";
+    const key = shieldCacheKey(addr, chainKey);
+    if (key) return key;
+    return String(chainKey) + ":" + String(addr);
+  }
+
+  function compareRankedCandidates(a, b) {
+    const sa = a && a.analysis ? gemsNumStrict(a.analysis.score) : null;
+    const sb = b && b.analysis ? gemsNumStrict(b.analysis.score) : null;
+    if (sa === null && sb === null) {
+      const ia = canonicalRankIdentity(a);
+      const ib = canonicalRankIdentity(b);
+      if (ia === ib) return 0;
+      return ia < ib ? -1 : 1;
+    }
+    if (sa === null) return 1; // missing/unknown score: explicitly last
+    if (sb === null) return -1;
+    if (sa !== sb) return sb - sa;
+    const ia = canonicalRankIdentity(a);
+    const ib = canonicalRankIdentity(b);
+    if (ia === ib) return 0;
+    return ia < ib ? -1 : 1;
   }
 
   let auto = false;
   let timer = null;
   let seen = newMap();
   let shieldCache = newMap();
+  // WP-02A Phase D: the frozen metrics receipt of the most recent scan
+  // execution (success or failure). Read via W.gems.lastRunMetrics().
+  let lastRunReceipt = null;
 
   function getCachedShield(key) {
     const entry = shieldCache[key];
@@ -29151,7 +30393,7 @@ W.gems = (() => {
     shieldCache[key] = { assessment, observedAt: Date.now() };
   }
 
-  async function checkShield(addr, chainKey, identity = {}) {
+  async function checkShield(addr, chainKey, identity = {}, run = null) {
     const key = shieldCacheKey(addr, chainKey);
     if (!key) return { error: true, message: "Invalid address or chain" };
 
@@ -29177,6 +30419,7 @@ W.gems = (() => {
         try {
           const ext = await W.securityAdapters.assess(chainKey, addr, {
             merge: true,
+            run,
           });
           const result = ext.ok ? { ...ext, external: true } : { noData: true };
           setCachedShield(key, result);
@@ -29193,7 +30436,13 @@ W.gems = (() => {
     }
 
     try {
-      const assessment = await W.shield.check(addr, chainKey);
+      const assessment = await W.shield.check(addr, chainKey, {
+        // WP-02C F4 part 2: the Shield transport hops record their
+        // measured attempt/timeout/retry/outcome counters on THIS scan's
+        // run receipt (per-provider keys), keeping concurrent scans
+        // isolated. No fabricated metrics when no run is threaded.
+        run: run || null,
+      });
       let result = assessment ? { ...assessment, ok: true } : { noData: true };
 
       const thin =
@@ -29205,6 +30454,7 @@ W.gems = (() => {
         try {
           const ext = await W.securityAdapters.assess(chainKey, addr, {
             merge: true,
+            run,
           });
           if (ext.ok) result = { ...result, ...ext, mergedExternal: true };
         } catch {
@@ -29233,6 +30483,7 @@ W.gems = (() => {
   async function enrichShieldResults(
     candidates,
     concurrency = SHIELD_CONCURRENCY,
+    run = null,
   ) {
     const queue = candidates.slice();
     if (!queue.length) return;
@@ -29245,10 +30496,15 @@ W.gems = (() => {
             const gem = queue.shift();
             if (!gem) break;
             try {
-              await checkShield(gem.pair.baseToken.address, gem.pair.chainId, {
-                symbol: gem.pair.baseToken.symbol,
-                name: gem.pair.baseToken.name,
-              });
+              await checkShield(
+                gem.pair.baseToken.address,
+                gem.pair.chainId,
+                {
+                  symbol: gem.pair.baseToken.symbol,
+                  name: gem.pair.baseToken.name,
+                },
+                run,
+              );
             } catch (e) {
               console.warn("[Gems] Shield enrichment failed:", e && e.message);
             }
@@ -29463,7 +30719,14 @@ W.gems = (() => {
     const chain = gem.pair && gem.pair.chainId;
     if (typeof addr !== "string" || !addr || !chain) return;
 
-    const priceUsd = Number(gem.pair.priceUsd);
+    // WP-02C F5: the record boundary parses through the canonical strict
+    // parser — an UNKNOWN price/liquidity is null (the record is skipped
+    // without a usable price), never a fabricated zero. Behavior is
+    // unchanged for every production-reachable input (the completeness
+    // gate above already blocks persistence without measured liquidity);
+    // malformed/boolean-typed values that Number() silently coerced are
+    // now unknown.
+    const priceUsd = gemsNumStrict(gem.pair.priceUsd);
     if (!Number.isFinite(priceUsd) || priceUsd <= 0) {
       console.warn(
         "[Gems] Skipping alert persistence: no usable priceUsd for",
@@ -29473,7 +30736,18 @@ W.gems = (() => {
       return;
     }
 
-    const liquidityUsd = Number(gem.pair.liquidity && gem.pair.liquidity.usd);
+    const liqObj = gem.pair && gem.pair.liquidity;
+    // WP-02A Phase E containment: a worker-normalized zero is NOT a
+    // measured liquidity — persisting it as liquidityUsd 0 would write
+    // a fabricated reading into the alert evidence record. It is sent
+    // as null (unknown) instead.
+    const liquidityUnverifiedZero =
+      liqObj &&
+      gemsNumStrict(liqObj.usd) === 0 &&
+      liqObj.provenance === "worker-normalized";
+    const liquidityUsd = liquidityUnverifiedZero
+      ? NaN
+      : gemsNumStrict(liqObj ? liqObj.usd : null);
 
     // Phase 4 — cohort marker for the pre-registered §Control comparison.
     // Treatment = smart-money convergence observed at alert time.
@@ -29491,6 +30765,18 @@ W.gems = (() => {
         observedAtMs: Date.now(),
         identity: { chain, tokenAddress: addr },
         cohort,
+        // WP-02C F6: the research record explicitly carries the risk
+        // verdict observed at record time. This record is a
+        // NON-ACTIONABLE research observation for the pre-registered
+        // §Control comparison (its cohort split must not be altered),
+        // so verdict validity is deliberately NOT a persistence
+        // criterion here — the label is what makes an unverified
+        // observation distinguishable in the corpus, and the
+        // actionable tier (isActionableRecommendation) is the only
+        // path that promotes a candidate into a user-facing
+        // recommendation.
+        riskVerdict:
+          gem.risk && gem.risk.verdict ? gem.risk.verdict.key : null,
       }),
       market: {
         priceUsd,
@@ -29519,9 +30805,50 @@ W.gems = (() => {
   async function _scanImpl(view, body) {
     body.innerHTML = W.ui.spinner();
 
+    // ── WP-02A Phase D: one metrics run per scan execution ───────
+    // Measured values are recorded as they happen; the receipt is
+    // frozen at the end of the scan (success or failure) and exposed
+    // via W.gems.lastRunMetrics(). Nothing is fabricated: a metric
+    // that was never measured is absent from the receipt (never 0),
+    // and repeated scans never share state, so one run cannot
+    // contaminate another's metrics.
+    const run =
+      W.runMetrics && typeof W.runMetrics.createRun === "function"
+        ? W.runMetrics.createRun("gems-scan")
+        : null;
+    let discoveredPairs = [];
+    let addresses = [];
+    let candidates = [];
+    let providerAnswered = 0;
+    let providerOutages = 0;
+
+    // Per-provider outcome classification for the run receipt (Phase
+    // D). The delegation entry points throw Error("<kind>:<detail>")
+    // on failure, so the kind is recovered from the message prefix.
+    const kindFromError = (e) => {
+      const k = String((e && e.message) || "").split(":")[0];
+      return k === "invalid" || k === "unavailable" ? k : "unavailable";
+    };
+    const recordOutcome = (name, kind) => {
+      if (run) run.count("scan:provider:" + name + ":" + kind, 1);
+    };
+    const providerAttempt = async (name, isEmptyFn, fn) => {
+      try {
+        const value = await fn();
+        providerAnswered += 1;
+        recordOutcome(
+          name,
+          isEmptyFn && isEmptyFn(value) ? "confirmed-empty" : "ok",
+        );
+        return { answered: true, value };
+      } catch (e) {
+        providerOutages += 1;
+        recordOutcome(name, kindFromError(e));
+        return { answered: false, error: e };
+      }
+    };
+
     try {
-      let discoveredPairs = [];
-      let addresses = [];
       let map = newMap();
       let loadedFromWorker = false;
 
@@ -29532,10 +30859,43 @@ W.gems = (() => {
       const workerBase = resolveWorkerBase();
 
       if (workerBase) {
+        // WP-02A Phase B: the Worker snapshot is a discovery-provider
+        // request and now flows through the same resilient boundary as
+        // every other provider (per-attempt timeout, bounded retries,
+        // four-outcome classification, response schema, run metrics).
+        // A snapshot whose tokens fail their identity schema is
+        // "invalid" and the scan falls back to the live path exactly
+        // as the baseline did on transport failures — the fallback is
+        // now measured instead of silent.
         try {
-          const snapRes = await fetch(`${workerBase}/discovery/snapshot`);
-          if (snapRes.ok) {
-            const snapData = await snapRes.json();
+          if (
+            !W.providerFetch ||
+            typeof W.providerFetch.fetchJson !== "function"
+          ) {
+            throw new Error("provider-fetch:module-missing");
+          }
+          const snap = await W.providerFetch.fetchJson(
+            workerBase.replace(/\/$/, "") + "/discovery/snapshot",
+            {
+              timeoutMs: FETCH_TIMEOUT_MS,
+              attempts: 2,
+              schema: "discoverySnapshot",
+              isEmpty: (b) =>
+                b && Array.isArray(b.tokens) && b.tokens.length === 0,
+              run,
+            },
+          );
+          recordOutcome("worker-snapshot", snap.kind);
+          if (!snap.ok) {
+            providerOutages += 1;
+            console.warn(
+              "[Gems] Worker snapshot " +
+                snap.kind +
+                ", falling back to live scan",
+            );
+          } else {
+            providerAnswered += 1;
+            const snapData = snap.value;
 
             const meta = snapData._meta;
             if (meta && Number.isFinite(meta.staleAfter)) {
@@ -29559,10 +30919,14 @@ W.gems = (() => {
                     : ""),
               );
 
+              let snapshotRejected = 0;
               discoveredPairs = snapData.tokens
                 .map((t) => {
                   const pair = mapWorkerSnapshotToken(t);
-                  if (!pair) return null;
+                  if (!pair) {
+                    snapshotRejected += 1;
+                    return null;
+                  }
 
                   if (t.security) {
                     const key = shieldCacheKey(t.address, t.chainId);
@@ -29576,10 +30940,17 @@ W.gems = (() => {
                   return pair;
                 })
                 .filter(Boolean);
+              if (run) {
+                run.count("scan:snapshot-tokens", snapData.tokens.length);
+                if (snapshotRejected)
+                  run.count("scan:snapshot-tokens-rejected", snapshotRejected);
+              }
               loadedFromWorker = true;
             }
           }
         } catch (e) {
+          providerOutages += 1;
+          recordOutcome("worker-snapshot", kindFromError(e));
           console.warn(
             "[Gems] Worker snapshot failed, falling back to live scan:",
             e.message,
@@ -29588,15 +30959,40 @@ W.gems = (() => {
       }
 
       if (!loadedFromWorker) {
-        const [boosts, profiles, trending] = await Promise.allSettled([
-          fetchDexScreener(DEXSCREENER_API + "/token-boosts/latest/v1"),
-          fetchDexScreener(DEXSCREENER_API + "/token-profiles/latest/v1"),
-          W.api && typeof W.api.trending === "function"
-            ? W.api.trending()
-            : Promise.reject(new Error("Trending provider unavailable")),
-        ]);
+        // WP-02A Phase B: every live discovery provider is requested
+        // through the resilient boundary WITH its response schema, and
+        // every outcome (ok / confirmed-empty / invalid / unavailable)
+        // is recorded on the run receipt. A provider that answered with
+        // an explicitly empty payload is CONFIRMED-EMPTY data — never
+        // laundered into a failure, never substituted with zero.
+        const boosts = await providerAttempt(
+          "dex-boosts",
+          (b) => Array.isArray(b) && b.length === 0,
+          () =>
+            fetchDexScreener(DEXSCREENER_API + "/token-boosts/latest/v1", {
+              schema: "dexBoosts",
+              run,
+            }),
+        );
+        const profiles = await providerAttempt(
+          "dex-profiles",
+          (b) => Array.isArray(b) && b.length === 0,
+          () =>
+            fetchDexScreener(DEXSCREENER_API + "/token-profiles/latest/v1", {
+              schema: "dexBoosts",
+              run,
+            }),
+        );
+        const trending = await providerAttempt(
+          "coinpaprika-trending",
+          (b) => b && Array.isArray(b.coins) && b.coins.length === 0,
+          () =>
+            W.api && typeof W.api.trending === "function"
+              ? W.api.trending()
+              : Promise.reject(new Error("unavailable:trending-provider-absent")),
+        );
 
-        if (boosts.status === "fulfilled" && boosts.value) {
+        if (boosts.answered && boosts.value) {
           boosts.value.forEach((b) => {
             if (b && b.tokenAddress) {
               map[b.tokenAddress] = map[b.tokenAddress] || {
@@ -29607,7 +31003,7 @@ W.gems = (() => {
             }
           });
         }
-        if (profiles.status === "fulfilled" && profiles.value) {
+        if (profiles.answered && profiles.value) {
           profiles.value.forEach((p) => {
             if (p && p.tokenAddress) {
               map[p.tokenAddress] = map[p.tokenAddress] || {
@@ -29620,11 +31016,11 @@ W.gems = (() => {
         }
 
         const trendingCoins =
-          trending.status === "fulfilled" &&
+          trending.answered &&
           Array.isArray(trending.value?.coins)
             ? trending.value.coins.slice(0, 8)
             : [];
-        const trendingSearches = await Promise.allSettled(
+        const trendingSearches = await Promise.all(
           trendingCoins
             .map((coin) =>
               String(
@@ -29633,23 +31029,56 @@ W.gems = (() => {
             )
             .filter(Boolean)
             .map((symbol) =>
-              fetchDexScreener(
-                DEXSCREENER_API +
-                  "/latest/dex/search?q=" +
-                  encodeURIComponent(symbol),
+              providerAttempt(
+                "dex-search",
+                (b) => b && Array.isArray(b.pairs) && b.pairs.length === 0,
+                () =>
+                  fetchDexScreener(
+                    DEXSCREENER_API +
+                      "/latest/dex/search?q=" +
+                      encodeURIComponent(symbol),
+                    { schema: "dexPairList", run },
+                  ),
               ),
             ),
         );
 
         addresses = Object.keys(map).slice(0, 30);
-        if (!addresses.length && !trendingCoins.length)
-          throw new Error("No candidates");
+        if (!addresses.length && !trendingCoins.length) {
+          if (providerAnswered === 0) {
+            // WP-02A Phase D: every provider is unavailable — a FAILED
+            // scan that established no reliable coverage.
+            throw new Error(
+              "No candidates — discovery providers unavailable",
+            );
+          }
+          // WP-02A Phase D: every provider ANSWERED (ok or
+          // confirmed-empty) and there are no candidates — a COMPLETED
+          // scan with a confirmed absence of data, never reported as a
+          // failure.
+          if (run)
+            run.count("scan:confirmed-empty-providers", providerAnswered);
+        }
 
-        const pairsResp = addresses.length
-          ? await fetchDexScreener(
-              DEXSCREENER_API + "/latest/dex/tokens/" + addresses.join(","),
-            )
-          : { pairs: [] };
+        let pairsResp = { pairs: [] };
+        if (addresses.length) {
+          const pairsAttempt = await providerAttempt(
+            "dex-pairs",
+            (b) => {
+              const arr = Array.isArray(b) ? b : b && b.pairs;
+              return Array.isArray(arr) && arr.length === 0;
+            },
+            () =>
+              fetchDexScreener(
+                DEXSCREENER_API +
+                  "/latest/dex/tokens/" +
+                  addresses.join(","),
+                { schema: "dexPairList", run },
+              ),
+          );
+          if (!pairsAttempt.answered) throw pairsAttempt.error;
+          pairsResp = pairsAttempt.value;
+        }
 
         const pairs = Array.isArray(pairsResp)
           ? pairsResp
@@ -29659,7 +31088,7 @@ W.gems = (() => {
 
         discoveredPairs = pairs.slice();
         trendingSearches.forEach((result) => {
-          if (result.status !== "fulfilled") return;
+          if (!result.answered || !result.value) return;
           const searched = Array.isArray(result.value?.pairs)
             ? result.value.pairs
             : [];
@@ -29672,7 +31101,22 @@ W.gems = (() => {
         });
       }
 
+      // ── WP-02A Phase C: chain-aware deduplication ──────────────
+      // The baseline keyed candidates by baseToken.address alone, so
+      // the same contract deployed on two supported chains (identical
+      // address, different chainId) collided and one VALID distinct
+      // asset was silently discarded. The canonical key is chainId +
+      // address (EVM addresses lower-cased; Solana addresses are
+      // case-sensitive base58 and are compared verbatim).
+      const tokenKey = (chainId, address) => {
+        if (typeof chainId !== "string" || !chainId) return null;
+        if (typeof address !== "string" || !address) return null;
+        return chainId === "solana"
+          ? chainId + ":" + address
+          : chainId + ":" + address.toLowerCase();
+      };
       const byToken = newMap();
+      let duplicatesRemoved = 0;
       discoveredPairs.forEach((p) => {
         if (!p || typeof p !== "object") return;
         const a = p.baseToken && p.baseToken.address;
@@ -29686,13 +31130,17 @@ W.gems = (() => {
         else sources.add("dex-market-pair");
 
         const candidate = { ...p, discoverySources: [...sources] };
-        const existing = byToken[a];
+        const k = tokenKey(p.chainId, a);
+        if (!k) return;
+        const existing = byToken[k];
         if (
           !existing ||
           (candidate.liquidity?.usd || 0) > (existing.liquidity?.usd || 0)
         ) {
-          byToken[a] = candidate;
+          if (existing) duplicatesRemoved += 1;
+          byToken[k] = candidate;
         } else {
+          duplicatesRemoved += 1;
           existing.discoverySources = [
             ...new Set([
               ...(existing.discoverySources || []),
@@ -29701,12 +31149,31 @@ W.gems = (() => {
           ];
         }
       });
+      if (run) {
+        run.count("scan:raw-candidates", discoveredPairs.length);
+        if (duplicatesRemoved)
+          run.count("scan:duplicates-removed", duplicatesRemoved);
+      }
 
-      const candidates = Object.values(byToken).map((p) => ({
+      candidates = Object.values(byToken).map((p) => ({
         pair: p,
         analysis: score(p),
       }));
-      candidates.sort((a, b) => b.analysis.score - a.analysis.score);
+      if (run) {
+        run.count("scan:scored", candidates.length);
+        const incomplete = candidates.filter(
+          (g) => g.analysis.dataGaps && g.analysis.dataGaps.length,
+        ).length;
+        if (incomplete) run.count("scan:incomplete-evidence", incomplete);
+        run.count(
+          "scan:chains-covered",
+          new Set(candidates.map((g) => g.pair.chainId)).size,
+        );
+      }
+      // WP-02C F7: deterministic ranking — score desc, then the
+      // chain-aware canonical identity. The pre-cutoff selection of the
+      // top-24 must not depend on provider-response input order.
+      candidates.sort(compareRankedCandidates);
       const enriched = candidates
         .filter((g) => g.analysis.score >= minScore)
         .slice(0, 24);
@@ -29719,8 +31186,13 @@ W.gems = (() => {
         if (key && getCachedShield(key)) continue;
         uncached.push(g);
       }
+      if (run) {
+        run.count("scan:eligible-for-shield", eligible.length);
+        if (uncached.length)
+          run.count("scan:shield-checks-fresh", uncached.length);
+      }
       if (uncached.length)
-        await enrichShieldResults(uncached, SHIELD_CONCURRENCY);
+        await enrichShieldResults(uncached, SHIELD_CONCURRENCY, run);
 
       for (const g of enriched) {
         recordObservation(g);
@@ -29761,13 +31233,35 @@ W.gems = (() => {
         const shield = key ? getCachedShield(key) : null;
         const observation = buildObservation(shield, g.pair);
 
+        // WP-02C convergence delivery correction: the holder-level
+        // evidence the smart-money entry assessment consumes is carried
+        // by the market-structure observation contract at
+        // concentration.top10Wallets — the measured, F4-normalized
+        // top-holder rows of the Shield assessment (canonical identity,
+        // provider provenance and sample/receipt freshness ride on the
+        // observation itself). The previous read of a top-level
+        // `observation.holders` array referenced a field the contract
+        // never carried, so candidateWallets was never built, the entry
+        // assessment never ran, and the convergence-requiring actionable
+        // gate could never pass (the disclosed delivery reality in the
+        // wp02cAcceptanceCorrections ledger entry — the positive
+        // actionable path and the treatment cohort were unreachable).
+        // No wallet candidates are fabricated: the addresses come only
+        // from the measured provider rows, and an observation without
+        // measured holder rows exposes no array at all.
+        const holderRows =
+          observation &&
+          observation.concentration &&
+          Array.isArray(observation.concentration.top10Wallets)
+            ? observation.concentration.top10Wallets
+            : null;
+
         let smartMoneySignal = null;
         if (
           (chainKey === "ethereum" || chainKey === "solana") &&
-          observation &&
-          Array.isArray(observation.holders)
+          holderRows
         ) {
-          const candidateWallets = observation.holders
+          const candidateWallets = holderRows
             .map((h) => h.address)
             .filter(Boolean);
 
@@ -29801,6 +31295,17 @@ W.gems = (() => {
         const observation = buildObservation(shield, g.pair);
 
         let graphReport = null;
+        // The behavioural wallet graph stays gated on evidence the
+        // current providers do not deliver: its rows require per-holder
+        // buy timing/amount/funding-source fields (boughtAt, amount,
+        // fundingSource) that the Shield holder rows (address, percent,
+        // lock/contract flags) do not carry. Feeding the observation's
+        // measured rows would fabricate co-timing (every row would read
+        // boughtAt 0 — an all-pairs "cluster" with 0% supply) — exactly
+        // the unknown-becomes-evidence defect class WP-02C closed.
+        // Revisit when a provider delivers graph-shaped holder evidence
+        // (separate work package; the observation contract then gains
+        // the graph's row shape).
         if (
           W.walletGraph &&
           observation &&
@@ -29839,8 +31344,14 @@ W.gems = (() => {
                 (shield && !shield.error ? 1 : 0),
             ),
           });
-          g.analysis.score = g.analysis.opportunity.opportunityScore;
-          g.analysis.scoreVersion = g.analysis.opportunity.methodologyVersion;
+          // WP-02C F1 (second overlay site): the engine score applies
+          // only when finite — an unscoreable engine verdict leaves the
+          // honest gem-v2 heuristic score (and its scoreVersion) in
+          // place instead of nulling the candidate out of the render.
+          if (Number.isFinite(g.analysis.opportunity.opportunityScore)) {
+            g.analysis.score = g.analysis.opportunity.opportunityScore;
+            g.analysis.scoreVersion = g.analysis.opportunity.methodologyVersion;
+          }
           g.analysis.reasons = [
             ...g.analysis.reasons,
             ...g.analysis.opportunity.reasons,
@@ -29877,8 +31388,14 @@ W.gems = (() => {
         g.analysis.score = Math.max(0, Math.min(100, g.analysis.score));
       }
 
-      enriched.sort((a, b) => b.analysis.score - a.analysis.score);
+      // WP-02C F7: the final ranking applies the SAME deterministic
+      // comparator — equal measured scores order by canonical identity,
+      // never by the enrichment pass's input order.
+      enriched.sort(compareRankedCandidates);
       const results = enriched.filter((g) => g.analysis.score >= minScore);
+      if (run) {
+        run.count("scan:ranked", results.length);
+      }
 
       try {
         if (results.length) {
@@ -29904,6 +31421,12 @@ W.gems = (() => {
           return false;
         return true;
       });
+      if (run) {
+        run.count("scan:shown", shown.length);
+        run.count("scan:completed", 1);
+        if (!candidates.length)
+          run.count("scan:completed-zero-candidates", 1);
+      }
 
       for (const g of results) {
         const addr = g.pair.baseToken.address;
@@ -29920,7 +31443,17 @@ W.gems = (() => {
         // persistence on hasConvergence makes the control cohort
         // impossible to construct. See docs/phase-status.md
         // §"Phase 4 — persistence gate discovery".
-        if (isFirstSeen && g.analysis.score >= 70 && !isDanger) {
+        // WP-02B Phase D: an actionable recommendation requires COMPLETE
+        // risk-critical evidence. A candidate missing liquidity, age or
+        // h24 momentum stays visible and provisional but cannot be
+        // promoted into the alert corpus — missing evidence is never
+        // converted into a positive recommendation assertion.
+        if (
+          isFirstSeen &&
+          g.analysis.score >= 70 &&
+          !isDanger &&
+          !hasCriticalEvidenceGap(g.analysis)
+        ) {
           persistMemeAlert(g).catch(() => {});
         }
 
@@ -29928,13 +31461,20 @@ W.gems = (() => {
         // Remains gated on smart-money convergence: the toast, Telegram,
         // thesis, and track-record entries are user-visible signals that
         // need the extra evidence. Persistence is NOT here.
-        if (
-          isFirstSeen &&
-          g.analysis.score >= 70 &&
-          g.smartMoneySignal &&
-          g.smartMoneySignal.hasConvergence &&
-          !isDanger
-        ) {
+        // WP-02B Phase D: same completeness eligibility as the alert
+        // corpus — an incomplete candidate cannot become a user-facing
+        // recommendation solely because an unmeasured risk was omitted.
+        // WP-02C F6: the whole actionable-eligibility decision is now
+        // the explicit isActionableRecommendation contract (valid PASS/
+        // CAUTION verdict from the current methodology, complete
+        // risk-critical evidence, provider assessment available, frozen
+        // ≥70 threshold, smart-money convergence). The previous
+        // "!isDanger && !hasCriticalEvidenceGap" reading let a MISSING,
+        // malformed or UNKNOWN risk assessment pass the gate — "not
+        // proven dangerous" is not "safe" (docs/product-boundary.md
+        // §2.6: unknown ≠ safe). DANGER stays blocked; the CAUTION
+        // policy is unchanged.
+        if (isFirstSeen && isActionableRecommendation(g, { requireSmartMoneyConvergence: true })) {
           const shield = g.shield || null;
           const symbolRaw = g.pair.baseToken.symbol;
           const symbolSafe = esc(symbolRaw);
@@ -30017,13 +31557,20 @@ W.gems = (() => {
           };
         });
       } else {
+        // WP-02A Phase F: the rendered scanner distinguishes a
+        // COMPLETED scan with a confirmed absence of candidates from a
+        // FAILED scan that established no reliable coverage.
+        const emptyNote = !candidates.length
+          ? "Discovery providers answered — confirmed absence of candidates right now."
+          : "Lower the min score or wait for the next auto-scan";
         body.innerHTML = W.ui.empty(
           "🤖",
           "No gems above the threshold right now",
-          "Lower the min score or wait for the next auto-scan",
+          emptyNote,
         );
       }
     } catch (e) {
+      if (run) run.count("scan:failed", 1);
       try {
         const chainFilter = view.querySelector("#g-chain")?.value || "";
         const hideRisk = view.querySelector("#g-hide-risk")?.checked || false;
@@ -30034,7 +31581,58 @@ W.gems = (() => {
       } catch (_) {
         /* fall through */
       }
-      body.innerHTML = `<p class="muted">Gem scan failed: ${esc(e.message)} — DEX Screener unreachable on this network (try ⟳ or another network).</p>`;
+      // WP-02A Phase D: the failure message distinguishes a partial
+      // outage (some providers answered) from a total outage (no
+      // reliable coverage was established).
+      const coverageNote = providerAnswered
+        ? "Some discovery providers answered — coverage is partial."
+        : "Discovery providers unavailable — no reliable coverage was established";
+      body.innerHTML = `<p class="muted">Gem scan failed: ${esc(e.message)} — ${coverageNote} (try ⟳ or another network).</p>`;
+    } finally {
+      // ── WP-02A Phase D: freeze the run receipt ───────────────
+      if (run) {
+        let receipt = null;
+        try {
+          receipt = run.snapshot();
+        } catch (_) {
+          receipt = null;
+        }
+        lastRunReceipt = receipt;
+        const statsEl =
+          view && view.querySelector ? view.querySelector("#g-stats") : null;
+        if (statsEl && receipt) {
+          const c = receipt.measured.counters;
+          const kinds = ["ok", "confirmed-empty", "invalid", "unavailable"];
+          const totals = kinds.map((k) => {
+            let total = 0;
+            for (const key of Object.keys(c)) {
+              if (
+                key.startsWith("scan:provider:") &&
+                key.endsWith(":" + k)
+              )
+                total += c[key];
+            }
+            return total;
+          });
+          const answered = totals[0] + totals[1];
+          const attemptsTotal = totals[0] + totals[1] + totals[2] + totals[3];
+          const card = document.createElement("div");
+          card.className = "card stat";
+          card.innerHTML =
+            '<div class="stat-label">Run coverage (measured)</div>' +
+            `<div class="stat-big">${esc(String(answered))}/${esc(String(attemptsTotal))} provider answers</div>` +
+            '<div class="muted text-2xs">' +
+            `ok ${esc(String(totals[0]))} · confirmed-empty ${esc(String(totals[1]))} · invalid ${esc(String(totals[2]))} · unavailable ${esc(String(totals[3]))}` +
+            ` · scored ${esc(String(c["scan:scored"] || 0))}` +
+            ` · ranked ${esc(String(c["scan:ranked"] || 0))}` +
+            ` · ${esc(String(receipt.durationMs))}ms` +
+            (receipt.unknown.length
+              ? " · unknown: " + esc(receipt.unknown.join(", "))
+              : "") +
+            "</div>";
+          statsEl.appendChild(card);
+        }
+      }
     }
   }
 
@@ -30100,6 +31698,7 @@ W.gems = (() => {
           </div>
           <div class="text-right">
             <span class="tag tag-lg ${esc(a.verdict[1])}">${esc(a.verdict[0])}</span>
+            ${Array.isArray(a.dataGaps) && a.dataGaps.length ? '<span class="tag tag-provisional">provisional — incomplete evidence</span>' : ""}
             <div class="alt-num text-3xl">${esc(a.score)}</div>
             <div class="muted text-2xs">${esc(a.scoreVersion)}</div>
             <div class="mt-8">${riskBadge(assessment)}</div>
@@ -30107,9 +31706,10 @@ W.gems = (() => {
         </div>
         <div class="meter-bar"><div class="meter-fill meter-fill-${pctBucket(a.score)}"></div></div>
         ${Number.isFinite(g._cachedAt) ? '<div class="muted text-2xs mt-8">cached ' + esc(hoursAgoText(g._cachedAt)) + "</div>" : ""}
-        <div class="kv-row"><span class="muted">Price</span><span>$${esc(p.priceUsd)}</span></div>
-        <div class="kv-row"><span class="muted">Liquidity / 24h Vol</span><span>$${esc(kfmt(a.liq))} / $${esc(kfmt(a.vol))}</span></div>
-        <div class="kv-row"><span class="muted">1h / 6h / 24h</span><span>${esc(W.fmt.pct(a.h1))} ${esc(W.fmt.pct(a.h6))} ${esc(W.fmt.pct(a.h24))}</span></div>
+        <div class="kv-row"><span class="muted">Price</span><span>${p.priceUsd != null ? "$" + esc(p.priceUsd) : "—"}</span></div>
+        <div class="kv-row"><span class="muted">Liquidity / 24h Vol</span><span>${esc(moneyOrDash(a.liq))} / ${esc(moneyOrDash(a.vol))}</span></div>
+        <div class="kv-row"><span class="muted">1h / 6h / 24h</span><span>${esc(pctOrDash(a.h1))} ${esc(pctOrDash(a.h6))} ${esc(pctOrDash(a.h24))}</span></div>
+        ${Array.isArray(a.dataGaps) && a.dataGaps.length ? `<div class="kv-row"><span class="muted">Data gaps</span><span class="muted small">${esc(a.dataGaps.join(", "))} — not scored</span></div>` : ""}
         <div class="shield-slot">${shieldSection}</div>
         ${smartMoneySection}
 
@@ -30346,11 +31946,18 @@ W.gems = (() => {
     render,
     scan,
     checkShield,
+    score,
     SCORE_VERSION,
     RISK_VERSION,
     RISK_WEIGHTS,
     VERDICT,
+    // WP-02A Phase D: the frozen run-metrics receipt of the most
+    // recent scan (null before the first scan). Consumers must treat
+    // absent keys as "not measured", never as zero.
+    lastRunMetrics: () => lastRunReceipt,
     _internal: {
+      mergeRecentGems,
+      fetchDexScreener,
       shieldCacheKey,
       isShieldEligible,
       isHighRisk,
@@ -30368,6 +31975,17 @@ W.gems = (() => {
       observeDeployer,
       enrichDeployerResults,
       persistMemeAlert,
+      // WP-02B Phase D: evidence-completeness eligibility authority
+      // (separate from the measured heuristic score).
+      hasCriticalEvidenceGap,
+      // WP-02C F6: the actionable-recommendation eligibility authority
+      // (verdict validity + completeness + provider availability +
+      // frozen threshold + convergence where required).
+      isActionableRecommendation,
+      // WP-02C F7: the shared deterministic ranking comparator (score
+      // desc → missing scores last → chain-aware canonical identity).
+      compareRankedCandidates,
+      canonicalRankIdentity,
       getShieldCache: () => shieldCache,
       resetShieldCache: () => {
         shieldCache = newMap();
@@ -30564,6 +32182,63 @@ W.shield = (() => {
     return div.innerHTML;
   }
 
+  // ── WP-02C F4 closure — provider numeric normalization ────────
+  // The intake paths used `parseFloat(...)` + an isFinite check with a
+  // "0.0" STRING fallback (or `|| 0`), so a MISSING provider
+  // measurement rendered — and scored — as a measured zero: fabricated
+  // "0.0% tax", "0 holders", underestimated holder concentration.
+  // Receipted as finding F4; this is the authorized closure.
+  //
+  // Contract (mirrors js/intelligence/numeric.js, the canonical
+  // authority, reused here whenever it is loaded):
+  //   - Explicitly REJECTED → null (unknown): null, undefined, empty or
+  //     whitespace-only strings, booleans, arrays, objects, NaN,
+  //     ±Infinity, malformed numeric strings (parseFloat accepted
+  //     "12abc" as 12).
+  //   - Preserved: legitimate MEASURED zeros (a real 0% tax, a real 0
+  //     holder count) — never laundered into unknown.
+  //   - Provider-specific VALID DOMAINS are enforced on top; an
+  //     out-of-domain finite value is invalid data (null), never
+  //     clamped into plausibility.
+  function numStrict(v) {
+    const N = W.numericIntegrity;
+    if (N && typeof N.parseFiniteNumber === "function") {
+      return N.parseFiniteNumber(v);
+    }
+    if (typeof v !== "number" && typeof v !== "string") return null;
+    if (typeof v === "string" && v.trim() === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  // Fractions in [0, 1]: GoPlus EVM buy_tax/sell_tax/holder percent are
+  // fractions of supply ("0.1" = 10%).
+  function numFraction01(v) {
+    const n = numStrict(v);
+    return n !== null && n >= 0 && n <= 1 ? n : null;
+  }
+
+  // Percentages in [0, 100]: honeypot-style taxes and the Solana
+  // Token-2022 transfer fee arrive as percent numbers.
+  function numPercent0100(v) {
+    const n = numStrict(v);
+    return n !== null && n >= 0 && n <= 100 ? n : null;
+  }
+
+  // Non-negative integer counts: holder_count. A missing count is
+  // unknown — the previous `Number(null) === 0` fabricated "0 holders".
+  function numNonNegativeInt(v) {
+    const N = W.numericIntegrity;
+    const n =
+      N && typeof N.parseNonNegativeInteger === "function"
+        ? N.parseNonNegativeInteger(v)
+        : (() => {
+            const p = numStrict(v);
+            return p !== null && Number.isInteger(p) && p >= 0 ? p : null;
+          })();
+    return n;
+  }
+
   function shortAddr(addr) {
     if (!addr) return "—";
     return addr.slice(0, 6) + "…" + addr.slice(-4);
@@ -30614,32 +32289,142 @@ W.shield = (() => {
 
   // ── Fetch from GoPlus ─────────────────────────────────
 
-  async function fetchTokenSecurity(chainId, address) {
+  // ── WP-02C F4 part 2 — Shield provider request metrics ─────────
+  // Every Shield transport hop goes through the resilient provider-fetch
+  // boundary (W.providerFetch.fetchJson) and records MEASURED counters
+  // on the run receipt of the scan that originated the request:
+  //
+  //   shield:provider:<provider>:requests     — logical requests (1 per
+  //                                             Shield fetch call)
+  //   shield:provider:<provider>:attempts     — network attempts made
+  //                                             (worker hop + fallback
+  //                                             hop)
+  //   shield:provider:<provider>:timeouts     — attempts that ended in
+  //                                             a timeout abort
+  //   shield:provider:<provider>:retries      — fallback hops actually
+  //                                             used (0 or 1 — measured,
+  //                                             never assumed)
+  //   shield:provider:<provider>:outcomes:ok|confirmed-empty|invalid|
+  //     unavailable|rate-limited              — final request outcome
+  //                                             (exactly one)
+  //
+  // Nothing is inferred or fabricated: a counter is written only for
+  // what actually happened, and a 0 is written as a measured zero when
+  // the event did not occur. Each scan threads its OWN run recorder, so
+  // concurrent scans stay isolated (one scan's receipt can never count
+  // another scan's traffic). The legacy request pattern is preserved:
+  // worker first, then one direct fallback, one attempt each — the
+  // fallback hop IS the retry.
+  const SHIELD_METRIC_PREFIX = "shield:provider";
+
+  function shieldMetricsKey(provider, measurement) {
+    return `${SHIELD_METRIC_PREFIX}:${provider}:${measurement}`;
+  }
+
+  function countMeasured(run, key, delta) {
+    if (!run || typeof run.count !== "function") return;
+    try {
+      run.count(key, delta === undefined ? 1 : delta);
+    } catch (e) {
+      // A closed run must never break a fetch — metrics are
+      // bookkeeping, not control flow.
+    }
+  }
+
+  function shieldOutcomeOf(res, body) {
+    // Classification per hop result (providerFetch contract kinds):
+    //   transport/HTTP failure       → unavailable
+    //   4xx / non-JSON / bad schema  → invalid
+    //   provider body code 4012/4029 → rate-limited (GoPlus body code,
+    //                                  not an HTTP status)
+    //   otherwise                    → ok (caller inspects the payload)
+    if (!res || res.kind === "unavailable") return "unavailable";
+    if (res.kind === "invalid") return "invalid";
+    const code = body && typeof body === "object" ? body.code : undefined;
+    if (code === 4012 || code === 4029) return "rate-limited";
+    return "ok";
+  }
+
+  function shieldTimeoutsOf(res) {
+    if (!res || !Array.isArray(res.errors)) return 0;
+    return res.errors.filter((e) =>
+      typeof e === "string" && e.startsWith("timeout"),
+    ).length;
+  }
+
+  // One transport hop through the resilient boundary. Records the
+  // measured attempt/timeout counters for this hop on the run.
+  async function shieldHop(url, provider, run, transportOpts) {
+    const res = await W.providerFetch.fetchJson(url, {
+      attempts: 1,
+      timeoutMs: 10000,
+      fetchFn: transportOpts.fetchFn,
+      delayFn: transportOpts.delayFn,
+    });
+    countMeasured(run, shieldMetricsKey(provider, "attempts"), 1);
+    const timeouts = shieldTimeoutsOf(res);
+    if (timeouts > 0) {
+      countMeasured(run, shieldMetricsKey(provider, "timeouts"), timeouts);
+    }
+    return res;
+  }
+
+  function finalizeShieldOutcome(run, provider, outcome) {
+    countMeasured(run, shieldMetricsKey(provider, "outcomes:" + outcome), 1);
+  }
+
+  async function fetchTokenSecurity(chainId, address, opts = {}) {
     // Check local cache first
     const cached = getCached(chainId, address);
     if (cached) return cached;
+
+    const run =
+      opts && opts.run && typeof opts.run === "object" ? opts.run : null;
+    const provider = "goplus-evm";
+    const transportOpts = {
+      fetchFn: opts && typeof opts.fetchFn === "function" ? opts.fetchFn : undefined,
+      delayFn: opts && typeof opts.delayFn === "function" ? opts.delayFn : undefined,
+    };
 
     const targetUrl = `${GOPLUS_API}/${chainId}?contract_addresses=${encodeURIComponent(address.toLowerCase())}`;
     const workerUrl = `${WORKER_PROXY_BASE}/goplus/evm/${chainId}?contract_addresses=${encodeURIComponent(address.toLowerCase())}`;
 
     let lastError = null;
 
+    countMeasured(run, shieldMetricsKey(provider, "requests"), 1);
+    // Measured zeros first: at request start, zero retries and zero
+    // timeouts are OBSERVED facts (the hop code increments them when
+    // they actually occur) — never absent-and-assumed.
+    countMeasured(run, shieldMetricsKey(provider, "retries"), 0);
+    countMeasured(run, shieldMetricsKey(provider, "timeouts"), 0);
+
     // 1. Try the Worker first (it has built-in caching)
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10000);
-      const response = await fetch(workerUrl, { signal: controller.signal });
-      clearTimeout(timeout);
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.code === 1) {
+      const res = await shieldHop(workerUrl, provider, run, transportOpts);
+      if (res.kind === "ok") {
+        const data = res.value;
+        const outcome = shieldOutcomeOf(res, data);
+        if (outcome === "ok" && data && data.code === 1) {
+          finalizeShieldOutcome(run, provider, "ok");
           setCache(chainId, address, data);
           return data;
         }
-        if (data.code !== 4029 && data.code !== 4012 && data.code !== 0) {
-          throw new Error(data.message || "API error");
+        if (outcome === "rate-limited" || (data && data.code === 0)) {
+          // GoPlus said "rate limited" / "no data" — fall through to
+          // the direct hop; the outcome is recorded when the request
+          // finishes (never fabricated as a success here).
+        } else {
+          throw new Error(
+            (data && data.message) || "API error",
+          );
         }
+      } else {
+        // unavailable/invalid at the worker hop — fall through.
+        lastError = new Error(
+          res.errors && res.errors.length
+            ? res.errors.join(", ")
+            : `worker hop ${res.kind}`,
+        );
       }
     } catch (e) {
       console.warn(
@@ -30649,17 +32434,28 @@ W.shield = (() => {
       lastError = e;
     }
 
-    // 2. Fallback to direct GoPlus fetch
+    // 2. Fallback to direct GoPlus fetch — the measured retry hop.
+    countMeasured(run, shieldMetricsKey(provider, "retries"), 1);
+    let outcomeRecorded = false;
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10000);
-      const response = await fetch(targetUrl, { signal: controller.signal });
-      clearTimeout(timeout);
-
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = await response.json();
-
-      if (data.code === 4012 || data.code === 4029) {
+      const res = await shieldHop(targetUrl, provider, run, transportOpts);
+      if (res.kind !== "ok") {
+        const outcome = shieldOutcomeOf(res, null);
+        finalizeShieldOutcome(run, provider, outcome);
+        outcomeRecorded = true;
+        throw new Error(
+          res.lastStatus
+            ? `HTTP ${res.lastStatus}`
+            : (res.errors && res.errors.length
+              ? res.errors.join(", ")
+              : res.kind),
+        );
+      }
+      const data = res.value;
+      const outcome = shieldOutcomeOf(res, data);
+      if (outcome === "rate-limited") {
+        finalizeShieldOutcome(run, provider, "rate-limited");
+        outcomeRecorded = true;
         const err = new Error(
           "GoPlus is rate-limiting right now. Please wait a few seconds and retry.",
         );
@@ -30667,13 +32463,18 @@ W.shield = (() => {
         throw err;
       }
       if (data.code !== 1) {
+        finalizeShieldOutcome(run, provider, "invalid");
+        outcomeRecorded = true;
         throw new Error(data.message || "API error");
       }
-
+      finalizeShieldOutcome(run, provider, "ok");
+      outcomeRecorded = true;
       setCache(chainId, address, data);
       return data;
     } catch (e) {
-      clearTimeout(timeout);
+      if (run && typeof run.count === "function" && !outcomeRecorded) {
+        finalizeShieldOutcome(run, provider, "unavailable");
+      }
       lastError = e;
       console.warn("[Shield] GoPlus direct request failed:", e.message);
     }
@@ -30686,9 +32487,17 @@ W.shield = (() => {
   // schema (mint/freeze/close authorities instead of honeypot/proxy/tax
   // fields) — see renderSolanaResults below.
 
-  async function fetchSolanaTokenSecurity(address) {
+  async function fetchSolanaTokenSecurity(address, opts = {}) {
     const cached = getCached("solana", address);
     if (cached) return cached;
+
+    const run =
+      opts && opts.run && typeof opts.run === "object" ? opts.run : null;
+    const provider = "goplus-solana";
+    const transportOpts = {
+      fetchFn: opts && typeof opts.fetchFn === "function" ? opts.fetchFn : undefined,
+      delayFn: opts && typeof opts.delayFn === "function" ? opts.delayFn : undefined,
+    };
 
     // Address case matters for Solana — never lowercase it.
     const targetUrl = `${GOPLUS_SOLANA_API}?contract_addresses=${encodeURIComponent(address)}`;
@@ -30696,22 +32505,33 @@ W.shield = (() => {
 
     let lastError = null;
 
+    countMeasured(run, shieldMetricsKey(provider, "requests"), 1);
+    // Measured zeros first (see fetchTokenSecurity).
+    countMeasured(run, shieldMetricsKey(provider, "retries"), 0);
+    countMeasured(run, shieldMetricsKey(provider, "timeouts"), 0);
+
     // 1. Try the Worker first
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10000);
-      const response = await fetch(workerUrl, { signal: controller.signal });
-      clearTimeout(timeout);
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.code === 1) {
+      const res = await shieldHop(workerUrl, provider, run, transportOpts);
+      if (res.kind === "ok") {
+        const data = res.value;
+        const outcome = shieldOutcomeOf(res, data);
+        if (outcome === "ok" && data && data.code === 1) {
+          finalizeShieldOutcome(run, provider, "ok");
           setCache("solana", address, data);
           return data;
         }
-        if (data.code !== 4029 && data.code !== 4012 && data.code !== 0) {
-          throw new Error(data.message || "API error");
+        if (outcome === "rate-limited" || (data && data.code === 0)) {
+          // rate limited / no data — fall through to the direct hop.
+        } else {
+          throw new Error((data && data.message) || "API error");
         }
+      } else {
+        lastError = new Error(
+          res.errors && res.errors.length
+            ? res.errors.join(", ")
+            : `worker hop ${res.kind}`,
+        );
       }
     } catch (e) {
       console.warn(
@@ -30721,17 +32541,28 @@ W.shield = (() => {
       lastError = e;
     }
 
-    // 2. Fallback to direct fetch
+    // 2. Fallback to direct fetch — the measured retry hop.
+    countMeasured(run, shieldMetricsKey(provider, "retries"), 1);
+    let outcomeRecorded = false;
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10000);
-      const response = await fetch(targetUrl, { signal: controller.signal });
-      clearTimeout(timeout);
-
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = await response.json();
-
-      if (data.code === 4012 || data.code === 4029) {
+      const res = await shieldHop(targetUrl, provider, run, transportOpts);
+      if (res.kind !== "ok") {
+        const outcome = shieldOutcomeOf(res, null);
+        finalizeShieldOutcome(run, provider, outcome);
+        outcomeRecorded = true;
+        throw new Error(
+          res.lastStatus
+            ? `HTTP ${res.lastStatus}`
+            : (res.errors && res.errors.length
+              ? res.errors.join(", ")
+              : res.kind),
+        );
+      }
+      const data = res.value;
+      const outcome = shieldOutcomeOf(res, data);
+      if (outcome === "rate-limited") {
+        finalizeShieldOutcome(run, provider, "rate-limited");
+        outcomeRecorded = true;
         const err = new Error(
           "GoPlus is rate-limiting right now. Please wait a few seconds and retry.",
         );
@@ -30739,13 +32570,18 @@ W.shield = (() => {
         throw err;
       }
       if (data.code !== 1) {
+        finalizeShieldOutcome(run, provider, "invalid");
+        outcomeRecorded = true;
         throw new Error(data.message || "API error");
       }
-
+      finalizeShieldOutcome(run, provider, "ok");
+      outcomeRecorded = true;
       setCache("solana", address, data);
       return data;
     } catch (e) {
-      clearTimeout(timeout);
+      if (run && typeof run.count === "function" && !outcomeRecorded) {
+        finalizeShieldOutcome(run, provider, "unavailable");
+      }
       lastError = e;
       console.warn("[Shield] GoPlus Solana direct request failed:", e.message);
     }
@@ -30757,14 +32593,23 @@ W.shield = (() => {
 
   // ── Risk Assessment (pure — no DOM, reusable by other modules) ────
 
+  // ── Tri-state boolean flag decoders ──────────────────
+  // GoPlus field types have drifted between responses: boolean flags
+  // arrive as either number (0/1) or string ("0"/"1") depending on
+  // endpoint and version. Both the risk assessment and the result
+  // renderer decode with these — hoisted to module scope so the
+  // renderer shares the exact same decoder (WP-02C: a render-time
+  // ReferenceError on the holder tables when the provider reports
+  // holder rows was a latent defect surfaced by the acceptance gate).
+  const flagOn = (v) => v === 1 || v === "1";
+  const flagOff = (v) => v === 0 || v === "0";
+
   function assessEvmRisk(result) {
     // GoPlus field types have drifted between responses: boolean flags
     // arrive as either number (0/1) or string ("0"/"1") depending on
     // endpoint and version. A strict numeric comparison on is_locked
     // would misreport a string "1" as unlocked — a false "not locked"
     // verdict. Coerce defensively on both shapes (unknown ≠ safe).
-    const flagOn = (v) => v === 1 || v === "1";
-    const flagOff = (v) => v === 0 || v === "0";
     const isHoneypot = result.is_honeypot === "1";
     const isMintable = result.is_mintable === "1";
     const isProxy = result.is_proxy === "1";
@@ -30796,14 +32641,15 @@ W.shield = (() => {
           : null
       : null;
 
-    const buyTaxRaw = parseFloat(result.buy_tax);
-    const buyTax = Number.isFinite(buyTaxRaw)
-      ? (buyTaxRaw * 100).toFixed(1)
-      : "0.0";
-    const sellTaxRaw = parseFloat(result.sell_tax);
-    const sellTax = Number.isFinite(sellTaxRaw)
-      ? (sellTaxRaw * 100).toFixed(1)
-      : "0.0";
+    // WP-02C F4: GoPlus EVM taxes arrive as supply-fraction strings
+    // ("0.1" = 10%). Missing/malformed/out-of-domain → null (unknown);
+    // a measured zero stays 0. The previous code rendered the NaN fall-
+    // through as the STRING "0.0" — a fabricated zero-tax reading for
+    // absent data, displayed with a green "safe" class.
+    const buyTaxFraction = numFraction01(result.buy_tax);
+    const sellTaxFraction = numFraction01(result.sell_tax);
+    const buyTax = buyTaxFraction !== null ? buyTaxFraction * 100 : null;
+    const sellTax = sellTaxFraction !== null ? sellTaxFraction * 100 : null;
 
     let riskScore = 0;
     const risks = [];
@@ -30824,13 +32670,17 @@ W.shield = (() => {
       riskScore += 15;
       risks.push("⚠️ Liquidity not locked");
     }
-    if (parseFloat(buyTax) > 5) {
+    // Measured trigger only: a MISSING tax measurement never adds the
+    // tax weight (identical to the previous NaN>5 === false behavior —
+    // the weights and thresholds are unchanged), but the unknown tax is
+    // no longer DISPLAYED as a measured 0.0% either.
+    if (buyTax !== null && buyTax > 5) {
       riskScore += 10;
-      risks.push(`⚠️ High buy tax (${buyTax}%)`);
+      risks.push(`⚠️ High buy tax (${buyTax.toFixed(1)}%)`);
     }
-    if (parseFloat(sellTax) > 5) {
+    if (sellTax !== null && sellTax > 5) {
       riskScore += 10;
-      risks.push(`⚠️ High sell tax (${sellTax}%)`);
+      risks.push(`⚠️ High sell tax (${sellTax.toFixed(1)}%)`);
     }
     if (!isOwnerRenounced) {
       riskScore += 5;
@@ -30848,31 +32698,40 @@ W.shield = (() => {
           : ["🟢 No identified risk indicators", "no-identified-risk"];
 
     // ── Holder concentration (measured, not judged) ─────────
-    // GoPlus's response already contains this; we surface it on the
-    // assessment so downstream modules (market-structure.js) can read
-    // it without re-fetching. This is a measurement, not a
-    // classification: the shield assessment reports what the
-    // provider said. Interpretation belongs to consumers.
-    const rawHolderCount = Number(result.holder_count);
-    const holderCount = Number.isFinite(rawHolderCount) ? rawHolderCount : null;
+    // WP-02C F4: holder_count is a non-negative integer observation; a
+    // missing count is unknown (the previous Number(null) === 0
+    // fabricated "0 holders").
+    const holderCount = numNonNegativeInt(result.holder_count);
 
     const holdersList = Array.isArray(result.holders) ? result.holders : [];
     const top10Holders = holdersList
       .slice(0, 10)
       .map((h) => {
-        const pct = parseFloat(h.percent);
+        // GoPlus holder percentages are supply fractions ("0.42" =
+        // 42%); malformed or out-of-domain values are unknown, not 0.
+        const pctFraction = numFraction01(h && h.percent);
         return {
-          address: typeof h.address === "string" ? h.address : null,
-          percent: Number.isFinite(pct) ? pct * 100 : null,
-          isContract: flagOn(h.is_contract),
-          isLocked: flagOn(h.is_locked),
-          tag: typeof h.tag === "string" ? h.tag : null,
+          address: h && typeof h.address === "string" ? h.address : null,
+          percent: pctFraction !== null ? pctFraction * 100 : null,
+          isContract: flagOn(h && h.is_contract),
+          isLocked: flagOn(h && h.is_locked),
+          tag: h && typeof h.tag === "string" ? h.tag : null,
         };
       })
       .filter((h) => h.address);
 
-    const top10Pct = top10Holders.length
-      ? top10Holders.reduce((sum, h) => sum + (h.percent || 0), 0)
+    // WP-02C F4: top10Pct is a MEASUREMENT only when the top-10
+    // distribution is FULLY measured. The previous `h.percent || 0`
+    // summed a partial distribution — presenting an underestimated
+    // concentration as a complete reading (fabricated LOW
+    // concentration). Any unknown member → unknown total (null);
+    // downstream (market-structure, eligibility) already renders a
+    // null top10Pct as "unknown" and never as a safe reading.
+    const top10FullyMeasured =
+      top10Holders.length > 0 &&
+      top10Holders.every((h) => h.percent !== null);
+    const top10Pct = top10FullyMeasured
+      ? top10Holders.reduce((sum, h) => sum + h.percent, 0)
       : null;
 
     const lpHoldersList = Array.isArray(result.lp_holders)
@@ -30972,12 +32831,30 @@ W.shield = (() => {
     const isLpLocked = assessment.flags.isLpLocked;
     const buyTax = assessment.buyTax;
     const sellTax = assessment.sellTax;
-    const holderCount = result.holder_count || 0;
-    const totalSupply = result.total_supply
-      ? parseFloat(result.total_supply).toLocaleString(undefined, {
-          maximumFractionDigits: 0,
-        })
-      : "Unknown";
+    // WP-02C F4: the assessment carries the strictly parsed count; an
+    // unknown holder count renders as an explicit sentinel, never as a
+    // fabricated "0 Holders".
+    const holderCount = assessment.holders.count;
+    const totalSupply =
+      numStrict(result.total_supply) !== null
+        ? numStrict(result.total_supply).toLocaleString(undefined, {
+            maximumFractionDigits: 0,
+          })
+        : "Unknown";
+
+    // Tax display sentinels — unknown tax is "—", never "0.0%".
+    const taxCell = (t) =>
+      t === null
+        ? '<b class="muted">—</b>'
+        : `<b class="${t > 5 ? "text-down" : "text-up"}">${t.toFixed(1)}%</b>`;
+    const taxMeterPct =
+      buyTax !== null && sellTax !== null
+        ? Math.min(100, (buyTax + sellTax) * 2)
+        : null;
+    const taxMaxMeasured = Math.max(
+      buyTax === null ? 0 : buyTax,
+      sellTax === null ? 0 : sellTax,
+    );
 
     // ── Top holders ──────────────────────────────────
     const topHolders = (result.holders || []).slice(0, 5);
@@ -30989,7 +32866,7 @@ W.shield = (() => {
         <div class="watch-head">
           <div>
             <h2>${escapeHTML(result.token_name || "Unknown")} <span class="muted">${escapeHTML(result.token_symbol || "")}</span></h2>
-            <p class="muted small">${chain.icon} ${chain.name} · ${holderCount} Holders · Supply: ${totalSupply}</p>
+            <p class="muted small">${chain.icon} ${chain.name} · ${holderCount === null ? "—" : holderCount} Holders · Supply: ${totalSupply}</p>
           </div>
          <div class="text-right">
               <span class="tag tag-xl ${riskLevel[1]}">${riskLevel[0]}</span>
@@ -31019,13 +32896,17 @@ W.shield = (() => {
         </div>
         <div class="card">
           <h3>💰 Taxes & Fees</h3>
-          <div class="kv-row"><span>Buy Tax</span> <b class="${parseFloat(buyTax) > 5 ? "text-down" : "text-up"}">${buyTax}%</b></div>
-          <div class="kv-row"><span>Sell Tax</span> <b class="${parseFloat(sellTax) > 5 ? "text-down" : "text-up"}">${sellTax}%</b></div>
+          <div class="kv-row"><span>Buy Tax</span> ${taxCell(buyTax)}</div>
+          <div class="kv-row"><span>Sell Tax</span> ${taxCell(sellTax)}</div>
           <div class="meter-label mt">Tax Severity</div>
           <div class="meter-bar">
-            <div class="meter-fill meter-fill-${pctBucket(Math.min(100, (parseFloat(buyTax) + parseFloat(sellTax)) * 2))} ${Math.max(parseFloat(buyTax), parseFloat(sellTax)) > 5 ? "meter-fill-down" : "meter-fill-up"}"></div>
+            <div class="meter-fill meter-fill-${taxMeterPct === null ? 0 : pctBucket(taxMeterPct)} ${taxMaxMeasured > 5 ? "meter-fill-down" : "meter-fill-up"}"></div>
           </div>
-          <p class="muted small mt">Taxes > 5% are often used to drain buyer funds. 0/0 is ideal.</p>
+          ${
+            taxMeterPct === null
+              ? '<p class="muted small">Tax severity unknown — the provider did not report a complete tax measurement.</p>'
+              : '<p class="muted small mt">Taxes > 5% are often used to drain buyer funds. 0/0 is ideal.</p>'
+          }
         </div>
       </div>
 
@@ -31037,16 +32918,23 @@ W.shield = (() => {
               <thead><tr><th>Address</th><th>Tag</th><th>Supply %</th><th>Status</th></tr></thead>
               <tbody>
                 ${topHolders
-                  .map(
-                    (h) => `
+                  .map((h) => {
+                    // WP-02C F4: strict per-holder percent — malformed or
+                    // missing values render as "—", never as 0.00%.
+                    const pctFraction = numFraction01(h && h.percent);
+                    const pctCell =
+                      pctFraction === null
+                        ? '<span class="muted">—</span>'
+                        : `<b>${(pctFraction * 100).toFixed(2)}%</b>`;
+                    return `
                   <tr>
                     <td><code>${shortAddr(h.address)}</code></td>
                     <td>${h.tag ? `<span class="tag rank">${escapeHTML(h.tag)}</span>` : '<span class="muted">—</span>'}</td>
-                    <td><b>${(parseFloat(h.percent) * 100).toFixed(2)}%</b></td>
+                    <td>${pctCell}</td>
                     <td>${flagOn(h.is_contract) ? '<span class="tag">Contract</span>' : flagOn(h.is_locked) ? '<span class="tag buy">Locked</span>' : '<span class="tag neutral">Wallet</span>'}</td>
                   </tr>
-                `,
-                  )
+                `;
+                  })
                   .join("")}
               </tbody>
             </table>
@@ -31062,15 +32950,21 @@ W.shield = (() => {
                 <thead><tr><th>Address</th><th>LP Share</th><th>Locked</th></tr></thead>
                 <tbody>
                   ${lpHolders
-                    .map(
-                      (lp) => `
+                    .map((lp) => {
+                      // WP-02C F4: strict LP share — unknown is "—".
+                      const lpPctFraction = numFraction01(lp && lp.percent);
+                      const lpPctCell =
+                        lpPctFraction === null
+                          ? '<span class="muted">—</span>'
+                          : `<b>${(lpPctFraction * 100).toFixed(2)}%</b>`;
+                      return `
                     <tr>
                       <td><code>${shortAddr(lp.address)}</code></td>
-                      <td>${(parseFloat(lp.percent) * 100).toFixed(2)}%</td>
+                      <td>${lpPctCell}</td>
                       <td>${lp && flagOn(lp.is_locked) ? '<span class="tag buy">🔒 Locked</span>' : lp && flagOff(lp.is_locked) ? '<span class="tag sell">⚠️ Unlocked</span>' : '<span class="tag muted">Unknown</span>'}</td>
                     </tr>
-                  `,
-                    )
+                  `;
+                    })
                     .join("")}
                 </tbody>
               </table>
@@ -31122,8 +33016,15 @@ W.shield = (() => {
     const closable = readSolanaFlag(result.closable);
     const metadataMutable = readSolanaFlag(result.metadata_mutable);
     const balanceMutable = readSolanaFlag(result.balance_mutable_authority);
-    const transferFeePct =
-      parseFloat(result.transfer_fee?.pct ?? result.transfer_fee ?? 0) || 0;
+    // WP-02C F4: the transfer fee is a percent measurement (0–100).
+    // Missing/malformed → unknown (null). The previous
+    // `parseFloat(...) || 0` fabricated a measured 0% fee — displayed
+    // with a green "ideal" reading — for absent data.
+    const transferFeePct = numPercent0100(
+      result.transfer_fee && typeof result.transfer_fee === "object"
+        ? result.transfer_fee.pct
+        : result.transfer_fee,
+    );
     const isTrusted =
       result.trusted_token === "1" || result.trusted_token === 1;
 
@@ -31152,7 +33053,7 @@ W.shield = (() => {
       riskScore += 10;
       risks.push("⚠️ Token metadata can still be changed");
     }
-    if (transferFeePct > 0) {
+    if (transferFeePct !== null && transferFeePct > 0) {
       riskScore += transferFeePct > 5 ? 15 : 5;
       risks.push(`⚠️ Transfer fee: ${transferFeePct}%`);
     }
@@ -31226,12 +33127,16 @@ W.shield = (() => {
     const transferFeePct = assessment.transferFeePct;
     const isTrusted = assessment.isTrusted;
 
-    const holderCount = result.holder_count || 0;
-    const totalSupply = result.total_supply
-      ? parseFloat(result.total_supply).toLocaleString(undefined, {
-          maximumFractionDigits: 0,
-        })
-      : "Unknown";
+    // WP-02C F4: the Solana endpoint does not return a holder
+    // distribution (declared gap in the assessment) — the holder count
+    // renders as the unknown sentinel, never as "0 Holders".
+    const holderCount = numNonNegativeInt(result.holder_count);
+    const totalSupply =
+      numStrict(result.total_supply) !== null
+        ? numStrict(result.total_supply).toLocaleString(undefined, {
+            maximumFractionDigits: 0,
+          })
+        : "Unknown";
 
     const flagBadge = (flag, activeLabel, safeLabel) => {
       if (flag.active === null) return `<b class="muted">UNKNOWN</b>`;
@@ -31245,7 +33150,7 @@ W.shield = (() => {
         <div class="watch-head">
           <div>
             <h2>${escapeHTML(result.token_name || "Unknown")} <span class="muted">${escapeHTML(result.token_symbol || "")}</span></h2>
-            <p class="muted small">${chain.icon} ${chain.name} · ${holderCount} Holders · Supply: ${totalSupply}${isTrusted ? ' · <span class="tag buy">✓ Trusted</span>' : ""}</p>
+            <p class="muted small">${chain.icon} ${chain.name} · ${holderCount === null ? "—" : holderCount} Holders · Supply: ${totalSupply}${isTrusted ? ' · <span class="tag buy">✓ Trusted</span>' : ""}</p>
           </div>
              <div class="text-right">
              <span class="tag tag-xl ${riskLevel[1]}">${riskLevel[0]}</span>
@@ -31275,7 +33180,7 @@ W.shield = (() => {
         </div>
         <div class="card">
           <h3>💰 Transfer Fee</h3>
-          <div class="kv-row"><span>Current Fee</span> <b class="${transferFeePct > 5 ? "text-down" : "text-up"}">${transferFeePct}%</b></div>
+          <div class="kv-row"><span>Current Fee</span> <b class="${transferFeePct === null ? "muted" : transferFeePct > 5 ? "text-down" : "text-up"}">${transferFeePct === null ? "—" : transferFeePct + "%"}</b></div>
           <p class="muted small mt">Solana Token-2022 tokens can charge a fee on every transfer. 0% is ideal.</p>
           <p class="muted small mt">⚠️ This audit uses GoPlus's Solana Token Security API, which is in beta — cross-check important findings on <a href="https://solscan.io/token/${escapeHTML(address)}" target="_blank" rel="noopener noreferrer">Solscan</a> or RugCheck before trading.</p>
         </div>
@@ -31306,9 +33211,22 @@ W.shield = (() => {
       return;
     }
 
+    // WP-02C F4 part 2: this scan gets its OWN run recorder — the
+    // provider hops record their measured counters here, isolated from
+    // any concurrent scan. The receipt is taken at the end (frozen) and
+    // exposed via W.shield.lastRunMetrics() for observability.
+    let run = null;
+    if (W.runMetrics && typeof W.runMetrics.createRun === "function") {
+      try {
+        run = W.runMetrics.createRun("shield:scan");
+      } catch (e) {
+        run = null; // observability must never break the scan
+      }
+    }
+
     try {
       if (chainKey === "solana") {
-        const data = await fetchSolanaTokenSecurity(addr);
+        const data = await fetchSolanaTokenSecurity(addr, { run });
         const result = data.result && data.result[addr];
 
         if (!result) {
@@ -31324,7 +33242,7 @@ W.shield = (() => {
         return;
       }
 
-      const data = await fetchTokenSecurity(chain.id, addr);
+      const data = await fetchTokenSecurity(chain.id, addr, { run });
       const result = data.result && data.result[addr.toLowerCase()];
 
       if (!result) {
@@ -31344,8 +33262,23 @@ W.shield = (() => {
         "Scan failed",
         `Error: ${escapeHTML(e.message)}. Try again later or use a different chain.`,
       );
+    } finally {
+      // Freeze the run receipt even on failure paths — the measured
+      // counters up to the failure are real observations.
+      if (run) {
+        try {
+          _lastRunMetrics = run.snapshot();
+        } catch (e) {
+          /* already snapshotted */
+        }
+      }
     }
   }
+
+  // WP-02C F4 part 2: the frozen metrics receipt of the most recent
+  // scan() (null before the first scan completes). Observers read this
+  // instead of reaching into the run, which is closed after snapshot.
+  let _lastRunMetrics = null;
 
   // ── Render ─────────────────────────────────────────────
 
@@ -31462,19 +33395,26 @@ W.shield = (() => {
   // the HTML card — returns the same assessment shape scan() renders
   // from, or null if no data was found. Errors propagate to the caller
   // so they can be surfaced honestly rather than swallowed here.
-  async function check(address, chainKey) {
+  //
+  // WP-02C F4 part 2: opts.run threads the CALLING scan's run recorder
+  // so these requests contribute their measured per-provider counters
+  // to the scan that originated them (gems enrichment passes its scan
+  // run). Without a run, the fetches still work — no metrics are
+  // fabricated.
+  async function check(address, chainKey, opts = {}) {
     if (!isValidAddress(address, chainKey)) {
       throw new Error(`Invalid ${chainKey} address`);
     }
+    const runOpts = { run: opts && opts.run ? opts.run : null };
     if (chainKey === "solana") {
-      const data = await fetchSolanaTokenSecurity(address);
+      const data = await fetchSolanaTokenSecurity(address, runOpts);
       const result = data.result && data.result[address];
       if (!result) return null;
       return assessSolanaRisk(result);
     }
     const chain = CHAINS[chainKey];
     if (!chain) throw new Error(`Unsupported chain: ${chainKey}`);
-    const data = await fetchTokenSecurity(chain.id, address);
+    const data = await fetchTokenSecurity(chain.id, address, runOpts);
     const result = data.result && data.result[address.toLowerCase()];
     if (!result) return null;
     return assessEvmRisk(result);
@@ -31491,6 +33431,10 @@ W.shield = (() => {
     fetchSolanaTokenSecurity,
     rememberEvidence,
     getEvidence,
+    // WP-02C F4 part 2: frozen metrics receipt of the most recent
+    // scan() — measured attempt/timeout/retry/outcome counters per
+    // provider, unknown keys never zero-filled.
+    lastRunMetrics: () => _lastRunMetrics,
     // Authoritative high-risk predicate and threshold. Consumers (e.g.
     // Gem Agent) MUST call isHighRisk() rather than duplicating the
     // numeric threshold.

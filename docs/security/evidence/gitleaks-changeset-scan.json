@@ -1,6 +1,6 @@
 {
  "schema": "weaver-security-evidence/gitleaks-changeset-scan-v1",
- "generatedAt": "2026-12-17T18:38:00.000Z",
+ "generatedAt": "2026-12-20T15:58:00Z",
  "tool": {
   "name": "gitleaks",
   "version": "8.30.1",
@@ -103,6 +103,284 @@
    ],
    "fullHistoryContext": "the 200 historical findings are unchanged and independently re-verified in gitleaks-reconciliation.json (EV-02); the whole-tree context (190 pre-classified committed-data matches) is unchanged by this changeset, none of it in the changeset files",
    "note": "first executed 2026-12-17T15:47:00Z at the pre-publication acceptance-gate revision (5 files, 242,615 B, 0 findings — the workflow was not yet published); RE-EXECUTED 2026-12-17T18:38:00Z at the publication revision after the A3/F03 gate publication (receipted patch applied, live runner byte-identical to docs/security/f03-correction/docs-status-check.yml, sha256 67289f11...) added the published workflow and the register/ledger publication records to the changeset (this manifest) — 0 findings in both executions"
-  }
+  },
+  {
+   "id": "wp02-discovery-reliability",
+   "kind": "executed",
+   "executedAt": "2026-12-18T13:21:00Z",
+   "tool": {
+    "name": "gitleaks",
+    "version": "8.30.1",
+    "mode": "detect --no-git",
+    "config": ".gitleaks.toml (repository config, unchanged)"
+   },
+   "scope": "all 8 files of the WP-02 discovery-reliability changeset on branch feat/wp02-discovery-reliability (the 7 published WP-02 files plus the one modified WP-01S test, test/security/wp01s-final-integrity.test.js — its S5 byte-size assertion upgraded to the receipt-lineage contract per docs/wp02/wp02-discovery-reliability.md §7); the receipt JSON itself is excluded from its own scan scope to avoid a self-referential byte count, per the convention above",
+   "baseline": "aadd647faaf5d8a8d384a54e5d269618e1fcec5a",
+   "filesScanned": 8,
+   "bytesScanned": 201670,
+   "findings": 0,
+   "result": "no leaks found",
+   "manifest": [
+    "js/api/provider-fetch.js 19537",
+    "js/intelligence/run-metrics.js 5696",
+    "test/unit/wp02-provider-fetch.test.js 14393",
+    "test/unit/wp02-run-metrics.test.js 4454",
+    "docs/wp02/wp02-discovery-reliability.md 17459",
+    "docs/wp02/wp02-gems-wiring.patch 23914",
+    "docs/status-ledger.yml 72824",
+    "test/security/wp01s-final-integrity.test.js 43393"
+   ],
+   "note": "superseding executed receipt per the receipt-lineage contract (WP-02 register §7): a later legitimate change to a file pinned by an earlier executed manifest (docs/status-ledger.yml 66329 -> 72824, the mandatory WP-02 ledger bump) requires a superseding executed scan pinning the new size — this entry re-pins the ledger and pins every WP-02 changeset file at its published size. Actually executed 2026-12-18 (gitleaks 8.30.1 binary, repository config .gitleaks.toml, detect --no-git over the 8-file scan directory): 13:05Z 201554 B; 13:12Z 201568 B after the outcome line; FINAL 13:21Z 201670 B after the outcome sentence was completed to record the execution history — exit 0 and 0 findings in ALL THREE executions; the manifest pins the final content. The scanned files are byte-identical to the carrying commit's blobs for every manifest entry (verified post-push via blob fetch + diff); the carrying commit itself adds only this receipt, the S5 lineage upgrade in test/security/wp01s-final-integrity.test.js, and the register §7 record."
+  },
+  {
+   "id": "wp02a-register-publication",
+   "kind": "executed",
+   "executedAt": "2026-12-18T15:55:00Z",
+   "tool": {
+    "name": "gitleaks",
+    "version": "8.30.1",
+    "mode": "detect --no-git",
+    "config": ".gitleaks.toml (repository config, unchanged)"
+   },
+   "scope": "the one file changed on this branch by the WP-02A register publication (docs/wp02/wp02-discovery-reliability.md, published through the inline contents channel at its new byte size with register section 8 - the WP-02A integration, verification and publication record). The superseding executed scan re-pins the register per the receipt-lineage contract after its legitimate size change. The full WP-02A changeset receipt (wp02a-discovery-integration, 14 source files incl. the wired js files and the rebuilt dist manifests) lives in the recoverable wired-tree bundle and is NOT valid for this unwired branch tree - this branch is scanned at its own content baseline. The receipt JSON excludes itself from its own scan scope per the established convention.",
+   "baseline": "e36d72067bb53d25cb6917c4ce35c27110f8e324",
+   "filesScanned": 1,
+   "bytesScanned": 33133,
+   "findings": 0,
+   "result": "no leaks found",
+   "manifest": [
+    "docs/wp02/wp02-discovery-reliability.md 33133"
+   ],
+   "note": "superseding executed receipt per the receipt-lineage contract (WP-02 register section 8.7/8.8): the register publication through the dist-less channel legitimately changed the register size pinned by the wp02-discovery-reliability executed manifest (17459 -> 33133); this scan pins the register at its published size on THIS branch tree. The receipt JSON excludes itself from its own scan scope per the established convention."
+  },
+  {
+   "id": "wp02b-discovery-integration",
+   "kind": "executed",
+   "executedAt": "2026-12-20T05:41:00Z",
+   "tool": {
+    "name": "gitleaks",
+    "version": "8.30.1",
+    "mode": "detect --no-git",
+    "config": ".gitleaks.toml (repository config, unchanged)"
+   },
+   "scope": "all 8 files of the WP-02B final publication changeset on branch feat/wp02-discovery-reliability (the receipted integration-suite artifact parts, the bundle-exec helper at its receipted blob, the re-authored Phase D eligibility suite artifact, the repaired schemas delta patch, the publication marker, the register restored to its receipted 33,133 B identity and the ledger at its freshness-bumped 72,824 B size). The receipt JSON itself is excluded from its own scan scope per the established convention.",
+   "baseline": "c873ca328a5691fd9ed9268fed6dafe6eefdf312",
+   "filesScanned": 8,
+   "bytesScanned": 158188,
+   "findings": 0,
+   "result": "no leaks found",
+   "manifest": [
+    "docs/wp02/artifacts/wp02a-integration.test.js.part1 15107",
+    "docs/wp02/artifacts/wp02a-integration.test.js.part2 17203",
+    "docs/wp02/artifacts/wp02a-bundle-exec-child.js 3385",
+    "docs/wp02/artifacts/wp02b-eligibility.test.js 12387",
+    "docs/wp02/wp02b-schemas-delta.patch 3563",
+    "docs/wp02/PUBLISH-WIRED-TREE 586",
+    "docs/wp02/wp02-discovery-reliability.md 33133",
+    "docs/status-ledger.yml 72824"
+   ],
+   "note": "superseding executed receipt per the receipt-lineage contract: the WP-02B publication series legitimately re-published files pinned by earlier executed manifests (the register restored to EXACTLY its pinned 33,133 B identity — blob 1582f80c, byte-identical to the 28cb6d2 base — and the ledger freshness-bumped at its pinned 72,824 B size) and added the WP-02B evidence artifacts. This scan pins the full WP-02B changeset at its content baseline; actually executed 2026-12-20 (gitleaks 8.30.1 binary, repository config .gitleaks.toml, detect --no-git over the 8-file scan directory preserving relative paths): exit 0, 0 findings."
+  },
+  {
+   "id": "wp02c-final-integration",
+   "kind": "executed",
+   "executedAt": "2026-12-20T12:45:00Z",
+   "tool": {
+    "name": "gitleaks",
+    "version": "8.30.1",
+    "mode": "detect --no-git",
+    "config": ".gitleaks.toml (repository config; two reviewed exact-literal false-positive dispositions added by this changeset, see note)"
+   },
+   "scope": "all 20 files of the WP-02C final numeric integrity changeset on branch feat/wp02-discovery-reliability at the final delivery revision vs the WP-02B publication head bc50129 (the receipted patch-activation set concat.js, schemas.js, provider-fetch.js, style.css, test/setup.js; the freshness-bumped status ledger and the WP-02C delivery record in wp02b-final-report.md section 8; the F4-closed gems.js and shield.js; the deferred test artifacts at their receipted blobs; the two new WP-02C regression suites and the 15-scenario browser acceptance spec; the guard-invariant allowlist correction; both regenerated dist bundles; the .gitleaks.toml dispositions). The receipt JSON itself is excluded from its own scan scope per the established convention.",
+   "baseline": "bc50129db35d1b903a69226ceb3534ab185d17be",
+   "filesScanned": 20,
+   "bytesScanned": 3005099,
+   "findings": 0,
+   "result": "no leaks found",
+   "manifest": [
+    ".gitleaks.toml 1043",
+    "concat.js 8316",
+    "dist/bundle.js 1654774",
+    "dist/bundle.min.js 788525",
+    "docs/status-ledger.yml 77938",
+    "docs/wp02/wp02b-final-report.md 22249",
+    "js/api/provider-fetch.js 19815",
+    "js/api/schemas.js 13684",
+    "js/features/gems.js 130119",
+    "js/features/shield.js 57511",
+    "style.css 108678",
+    "test/e2e/wp02c-browser-acceptance.spec.js 27403",
+    "test/setup.js 4294",
+    "test/unit/guard-fallback-invariant.test.js 4105",
+    "test/unit/helpers/wp02a-bundle-exec-child.js 3385",
+    "test/unit/wp02-discovery-correctness.test.js 10869",
+    "test/unit/wp02a-integration.test.js 32310",
+    "test/unit/wp02b-eligibility.test.js 12387",
+    "test/unit/wp02c-f4-numeric-integrity.test.js 17098",
+    "test/unit/wp02c-shield-metrics.test.js 10596"
+   ],
+   "note": "superseding executed receipt per the receipt-lineage contract: this scan covers every file pinned by earlier executed manifests at its CURRENT byte size. First pass WITHOUT the dispositions found exactly 2 generic-api-key matches, both on localStorage NAMESPACE CONSTANTS pre-existing on the audited baseline (js/features/smart-radar-auto.js:30 SIGNALS_KEY = 'sm.radar-signals.v1'; js/features/journal.js:12 JOURNAL_KEY = 'decision_journal_v2'; both verified present on baseline bc50129 and in the main baseline bundle) - assessed false positives on evidence (no credentials, no entropy, public client-side storage keys). Two FULLY-ANCHORED exact-literal allowlist entries were added to .gitleaks.toml with documentation; re-run 0 findings. Negative-control verification: sm.radar-signals.v2, decision_journal_v1 and suffixed variants remain FLAGGED (the disposition matches only the exact literals, nothing else). No broad secret-scanning exclusions were introduced."
+  },
+  {
+   "id": "wp02c-ci-remediation-minify-pipeline",
+   "kind": "executed",
+   "executedAt": "2026-12-20T15:41:33Z",
+   "tool": {
+    "name": "gitleaks",
+    "version": "8.30.1",
+    "mode": "detect --no-git",
+    "config": ".gitleaks.toml (repository config, unchanged from wp02c-final-integration; no allowlist changes in this remediation)"
+   },
+   "scope": "all 20 files of the WP-02C final numeric integrity changeset re-scanned at the CI remediation revision vs the WP-02C publication head c4b7055 (identical file set and identical bytes to the wp02c-final-integration manifest EXCEPT dist/bundle.min.js, regenerated at 788498 bytes by the CI-canonical pipeline 'npm run build && npm run minify' — esbuild CLI — replacing the 788525-byte variant produced by concat.js's internal esbuild transformSync, which is not byte-equivalent to the CLI oracle used by the CI bundle-freshness gate). The receipt JSON itself is excluded from its own scan scope per the established convention.",
+   "baseline": "c4b7055991a4ac33ba685ef9a6ead6c7f4751a20",
+   "filesScanned": 20,
+   "bytesScanned": 3005072,
+   "findings": 0,
+   "result": "no leaks found",
+   "manifest": [
+    ".gitleaks.toml 1043",
+    "concat.js 8316",
+    "dist/bundle.js 1654774",
+    "dist/bundle.min.js 788498",
+    "docs/status-ledger.yml 77938",
+    "docs/wp02/wp02b-final-report.md 22249",
+    "js/api/provider-fetch.js 19815",
+    "js/api/schemas.js 13684",
+    "js/features/gems.js 130119",
+    "js/features/shield.js 57511",
+    "style.css 108678",
+    "test/e2e/wp02c-browser-acceptance.spec.js 27403",
+    "test/setup.js 4294",
+    "test/unit/guard-fallback-invariant.test.js 4105",
+    "test/unit/helpers/wp02a-bundle-exec-child.js 3385",
+    "test/unit/wp02-discovery-correctness.test.js 10869",
+    "test/unit/wp02a-integration.test.js 32310",
+    "test/unit/wp02b-eligibility.test.js 12387",
+    "test/unit/wp02c-f4-numeric-integrity.test.js 17098",
+    "test/unit/wp02c-shield-metrics.test.js 10596"
+   ],
+   "note": "superseding executed receipt per the receipt-lineage contract (S5 no-silent-drift invariant, test/security/wp01s-final-integrity.test.js): re-pins dist/bundle.min.js at its CURRENT byte size 788498 after the authorized WP-02C CI remediation. All other 19 files are byte-identical to the wp02c-final-integration manifest. Negative-control verification EXECUTED against the same staged scope: removing the two exact-literal dispositions from a copy of the config yields exactly 2 generic-api-key findings, both the receipted localStorage namespace constants inside dist/bundle.js (lines 36858 and 41689 of the concatenated bundle) — no other file or value is flagged, so the two dispositions remain minimal and load-bearing. No allowlist changes, no receipt assertion weakened, no scan result fabricated (tool run: gitleaks 8.30.1, official release binary)."
+  },
+  {
+   "id": "wp02c-ci-remediation-ledger-bump",
+   "kind": "executed",
+   "executedAt": "2026-12-20T15:49:22Z",
+   "tool": {
+    "name": "gitleaks",
+    "version": "8.30.1",
+    "mode": "detect --no-git",
+    "config": ".gitleaks.toml (repository config, unchanged from wp02c-final-integration; no allowlist changes in this remediation)"
+   },
+   "scope": "all 20 files of the WP-02C final numeric integrity changeset re-scanned at the ledger-bump revision vs the WP-02C publication head c4b7055 (identical file set; dist/bundle.min.js remains the CI-pipeline regeneration at 788498 bytes pinned by wp02c-ci-remediation-minify-pipeline, and docs/status-ledger.yml is re-pinned at its NEW byte size after the freshness-discipline ledger bump that accompanies the dist/ system-path change; all other files byte-identical to the wp02c-final-integration manifest). The receipt JSON itself is excluded from its own scan scope per the established convention.",
+   "baseline": "c4b7055991a4ac33ba685ef9a6ead6c7f4751a20",
+   "filesScanned": 20,
+   "bytesScanned": 3007979,
+   "findings": 0,
+   "result": "no leaks found",
+   "manifest": [
+    ".gitleaks.toml 1043",
+    "concat.js 8316",
+    "dist/bundle.js 1654774",
+    "dist/bundle.min.js 788498",
+    "docs/status-ledger.yml 80845",
+    "docs/wp02/wp02b-final-report.md 22249",
+    "js/api/provider-fetch.js 19815",
+    "js/api/schemas.js 13684",
+    "js/features/gems.js 130119",
+    "js/features/shield.js 57511",
+    "style.css 108678",
+    "test/e2e/wp02c-browser-acceptance.spec.js 27403",
+    "test/setup.js 4294",
+    "test/unit/guard-fallback-invariant.test.js 4105",
+    "test/unit/helpers/wp02a-bundle-exec-child.js 3385",
+    "test/unit/wp02-discovery-correctness.test.js 10869",
+    "test/unit/wp02a-integration.test.js 32310",
+    "test/unit/wp02b-eligibility.test.js 12387",
+    "test/unit/wp02c-f4-numeric-integrity.test.js 17098",
+    "test/unit/wp02c-shield-metrics.test.js 10596"
+   ],
+   "note": "superseding executed receipt per the receipt-lineage contract (S5 no-silent-drift invariant, test/security/wp01s-final-integrity.test.js): re-pins docs/status-ledger.yml at its CURRENT byte size after the freshness-discipline ledger bump (verifiedAt refresh + wp02cCiRemediationBuildPipeline entry) that accompanies the authorized dist/ bundle regeneration, and re-confirms dist/bundle.min.js at 788498 bytes. Negative-control verification EXECUTED against the same staged scope at the wp02c-ci-remediation-minify-pipeline revision: removing the two exact-literal dispositions from a copy of the config yields exactly 2 generic-api-key findings, both the receipted localStorage namespace constants inside dist/bundle.js (lines 36858 and 41689 of the concatenated bundle) — no other file or value is flagged, so the two dispositions remain minimal and load-bearing. No allowlist changes, no receipt assertion weakened, no scan result fabricated (tool run: gitleaks 8.30.1, official release binary)."
+  },
+  {
+   "id": "wp02c-dist-remediation",
+   "kind": "executed",
+   "executedAt": "2026-12-20T15:58:00Z",
+   "tool": {
+    "name": "gitleaks",
+    "version": "8.30.1",
+    "mode": "detect --no-git",
+    "config": ".gitleaks.toml (repository config, unchanged)"
+   },
+   "scope": "the WP-02C acceptance-integration changeset on branch feat/wp02-discovery-reliability vs the published delivery head c4b7055, executed by the second acceptance session and re-executed at 2026-12-20T15:58:00Z over the FINAL integrated bytes of the three files it covers (the regenerated dist/bundle.min.js, the corrected WP-02B report receipts in docs/wp02/wp02b-final-report.md, the integrated docs/status-ledger.yml). The receipt JSON itself is excluded from its own scan scope per the established convention.",
+   "baseline": "c4b7055991a4ac33ba685ef9a6ead6c7f4751a20",
+   "manifest": [
+    "dist/bundle.min.js 788498",
+    "docs/status-ledger.yml 81977",
+    "docs/wp02/wp02b-final-report.md 27045"
+   ],
+   "filesScanned": 3,
+   "bytesScanned": 897520,
+   "findings": 0,
+   "result": "no leaks found",
+   "note": "second independently-executed superseding receipt of the same CI remediation (disclosure, per the receipt-lineage contract): two parallel acceptance sessions each independently confirmed the identical corrected dist/bundle.min.js under the canonical CLI minify (commit 131066d session one, receipt wp02c-ci-remediation-minify-pipeline; this session produced the byte-identical ec3c77ab... 788,498 B artifact before observing 131066d) - double-build determinism verified across independent environments. Root cause (accurate, per the wp02cCiRemediationBuildPipeline ledger entry): the c4b7055 committed artifact was emitted by concat.js's internal esbuild transformSync at target es2020, which is not byte-equivalent to the canonical targetless npm run minify CLI path. This entry is ordered LAST because it re-pins the two documentation files corrected by the integrated acceptance record (docs/status-ledger.yml and docs/wp02/wp02b-final-report.md) at their final byte sizes, superseding the earlier receipts' pins for those two files only; every other pin of wp02c-ci-remediation-minify-pipeline and wp02c-ci-remediation-ledger-bump remains the latest covering pin. 0 findings on this changeset; no allowlist change was needed or made."
+  },
+  {
+   "id": "wp02c-acceptance-corrections",
+   "kind": "executed",
+   "executedAt": "2026-12-20T17:21:59Z",
+   "tool": {
+    "name": "gitleaks",
+    "version": "8.30.1",
+    "mode": "detect --no-git",
+    "config": ".gitleaks.toml (repository config, unchanged from main baseline c873ca3)"
+   },
+   "scope": "the WP-02C acceptance-corrections changeset on branch feat/wp02-discovery-reliability vs the inspected head 51695c3c10be8f2477b0e69074724be26d661630: the corrected js/features/gems.js, the regenerated dist/ artifacts (bundle.js, bundle.min.js), the three new regression suites, the extended browser acceptance spec, the isolation-repaired gems-persist suite, the corrected WP-02B report (section 8.9) and the bumped status ledger. The receipt JSON itself is excluded from its own scan scope per the established convention.",
+   "baseline": "51695c3c10be8f2477b0e69074724be26d661630",
+   "manifest": [
+    "dist/bundle.js 1666833",
+    "dist/bundle.min.js 789819",
+    "js/features/gems.js 142178",
+    "test/unit/gems-persist.test.js 7128",
+    "test/unit/wp02c-f5-concentration-integrity.test.js 14374",
+    "test/unit/wp02c-f6-actionable-eligibility.test.js 25035",
+    "test/unit/wp02c-f7-deterministic-selection.test.js 12934",
+    "test/e2e/wp02c-browser-acceptance.spec.js 57117",
+    "docs/status-ledger.yml 87699",
+    "docs/wp02/wp02b-final-report.md 35411"
+   ],
+   "filesScanned": 10,
+   "bytesScanned": 2838528,
+   "findings": 0,
+   "result": "no leaks found",
+   "note": "superseding executed scan per the receipt-lineage contract: this entry re-measures and re-pins the ten listed files at their FINAL integrated bytes (the two regenerated dist artifacts at the canonical CLI minify output, dab7c33c... 789,819 B, double-build byte-identical; the corrected gems.js at 142,178 B; the four touched/new test suites; the two documentation files and the bumped ledger at their final sizes). Every pin listed by earlier covering entries for OTHER files remains the latest covering pin for those files. Executed locally under the repository-pinned toolchain with the repository config (allowlist unchanged - negative controls previously receipted remain intact). TIMESTAMP CORRECTION (follow-up acceptance session, recorded 2026-12-20): the originally recorded executedAt 2026-12-21T09:20:00Z was a FUTURE wall-clock time - a recording error, not an execution fact. The corrected value 2026-12-20T17:21:59Z is the provable execution completion bound (the author date of the carrying commit edac58e27782a3cb8acc2860cea9046eb1791f7d, no later than which the scan must have completed for its byte manifest to be committed and pinned by that commit; the repository-level CI gitleaks run on the same head started 2026-12-20T17:22:26Z). The exact wall-clock second of the local execution is not independently recoverable from the recycled delivery session's artifacts. The manifest, byte totals and findings in this receipt are unchanged."
+  },
+   {
+    "id": "wp02c-convergence-delivery",
+    "kind": "executed",
+    "executedAt": "2026-12-20T18:43:39Z",
+    "tool": {
+      "name": "gitleaks",
+      "version": "8.30.1",
+      "mode": "detect --no-git",
+      "config": ".gitleaks.toml (repository config, unchanged from main baseline c873ca3)"
+    },
+    "baseline": "edac58e27782a3cb8acc2860cea9046eb1791f7d",
+    "scope": "the WP-02C convergence-delivery changeset on branch feat/wp02-discovery-reliability vs the acceptance-corrections head edac58e27782a3cb8acc2860cea9046eb1791f7d (the two docs-only truthfulness corrections of the intervening commit included): the corrected js/features/gems.js (the one-site holder-evidence read fix connecting the measured rows to the smart-money evaluation), the new production-path convergence suite, the two contract-corrected pre-existing suites, the regenerated dist artifacts (canonical build+minify, double-build byte-identical), the updated status ledger (new wp02cConvergenceDelivery entry + superseded delivery-reality disclosure + truthful timestamps) and the updated WP-02B report (sections 8.10 and 8.11). The receipt JSON itself is excluded from its own scan scope per the established convention.",
+    "manifest": [
+      "dist/bundle.js 1668866",
+      "dist/bundle.min.js 789889",
+      "docs/status-ledger.yml 94693",
+      "docs/wp02/wp02b-final-report.md 42932",
+      "js/features/gems.js 144211",
+      "test/unit/gems-persist.test.js 7790",
+      "test/unit/gems-shield-filter.test.js 19766",
+      "test/unit/wp02c-convergence-delivery.test.js 32634"
+    ],
+    "filesScanned": 8,
+    "bytesScanned": 2800781,
+    "findings": 0,
+    "result": "no leaks found",
+    "note": "superseding executed scan per the receipt-lineage contract: this entry re-measures and re-pins the eight listed files at their FINAL bytes (the two regenerated dist artifacts at the canonical build+minify output, double-build byte-identical, eeafb4f1... 1,668,866 B and da5c91e0... 789,889 B; the corrected gems.js; the new wp02c-convergence-delivery suite and the two contract-corrected suites; the updated ledger and report at their final sizes). Every pin listed by earlier covering entries for OTHER files remains the latest covering pin for those files. Executed locally under the repository-pinned Node 22.23.3 toolchain with the repository config (allowlist unchanged - no dispositions added or removed). EXECUTED 2026-12-20T18:43:38Z-18:43:39Z (gitleaks 8.30.1 official release binary, detect --no-git, exit 0, 0 findings, scanned 2,800,781 bytes). The executedAt recorded here is the measured wall-clock completion of THIS scan."
+   }
  ]
 }

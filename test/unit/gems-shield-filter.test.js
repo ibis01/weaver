@@ -422,18 +422,23 @@ describe("Gem Agent — Shield filter correctness (P0)", () => {
     // Mock marketStructure.observe() directly. test/setup.js does not load
     // market-structure.js, so buildObservation() returns null without this,
     // and the smart-money gate in _scanImpl is never reached. The mock
-    // returns holders directly, bypassing whatever shape the real
-    // observe() requires from the shield assessment.
+    // carries the holder rows at the REAL observation-contract location
+    // (concentration.top10Wallets — the WP-02C convergence delivery
+    // correction: the scan reads the measured rows there, not a top-level
+    // holders array).
     global.W.marketStructure = {
       observe: () => ({
         source: "mock",
-        concentration: { top10Pct: 6, status: "distributed" },
+        concentration: {
+          top10Pct: 6,
+          status: "distributed",
+          top10Wallets: [
+            { address: "0xaaa0000000000000000000000000000000000001", pct: 2 },
+            { address: "0xaaa0000000000000000000000000000000000002", pct: 2 },
+            { address: "0xaaa0000000000000000000000000000000000003", pct: 2 },
+          ],
+        },
         liquidity: { status: "locked", usd: 200000 },
-        holders: [
-          { address: "0xaaa0000000000000000000000000000000000001", pct: 2 },
-          { address: "0xaaa0000000000000000000000000000000000002", pct: 2 },
-          { address: "0xaaa0000000000000000000000000000000000003", pct: 2 },
-        ],
       }),
       summariseTrajectory: () => null,
     };

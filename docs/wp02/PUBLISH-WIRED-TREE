@@ -1,0 +1,9 @@
+WP-02B publication marker. The presence of this file instructs
+.github/workflows/wp02b-publish-wired-tree.yml to reconstruct the
+verified wired tree from the receipted patch parts, rebuild dist/ with
+the pinned toolchain, verify every receipted sha256, and commit the
+result as an ordinary fast-forward commit. The file is intentionally
+persistent: the workflow is idempotent (a no-op when the verified tree
+is already live) and hard-fails without committing on any receipt
+drift. See docs/wp02/wp02b-final-report.md section 4 for the full
+channel analysis and the hash gate inventory.

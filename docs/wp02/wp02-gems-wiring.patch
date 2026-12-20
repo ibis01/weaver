@@ -1,0 +1,610 @@
+diff --git a/concat.js b/concat.js
+index 03146fe..cf32512 100644
+--- a/concat.js
++++ b/concat.js
+@@ -39,6 +39,12 @@ const files = [
+   // ── API Layer ─────────────────────────────────────────────────
+   "js/api/schemas.js",
+   "js/api/request-guard.js",
++  // WP-02 Phase D observability (run receipts) must load before the
++  // Phase B provider-fetch layer that records into it.
++  "js/intelligence/run-metrics.js",
++  // WP-02 Phase B resilient ingestion boundary (retries, backoff,
++  // Retry-After, outcome classification, per-origin concurrency cap).
++  "js/api/provider-fetch.js",
+   "js/api/prices.js",
+   "js/api/snapshot.js",
+ 
+diff --git a/js/features/gems.js b/js/features/gems.js
+index 4800766..97b7209 100644
+--- a/js/features/gems.js
++++ b/js/features/gems.js
+@@ -386,17 +386,29 @@ W.securityAdapters = (() => {
+   });
+ 
+   async function fetchJson(url, opts = {}) {
+-    const controller = new AbortController();
+-    const t = setTimeout(() => controller.abort(), TIMEOUT_MS);
+-    try {
+-      const resp = await fetch(url, { ...opts, signal: controller.signal });
+-      clearTimeout(t);
+-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+-      return await resp.json();
+-    } catch (e) {
+-      clearTimeout(t);
+-      throw e;
+-    }
++    // WP-02 Phase B: discovery ingestion flows through the resilient
++    // provider-fetch layer — bounded deterministic retries, Retry-After
++    // honoring on 429/503, per-origin concurrency cap, circuit-breaker
++    // integration and run metrics. The caller-facing contract is
++    // unchanged: the parsed JSON body resolves on success; a rejected
++    // promise carries the outcome kind plus reason in its message, and
++    // a provider-confirmed empty result is resolved as data (never
++    // laundered into a transport error).
++    if (!W.providerFetch || typeof W.providerFetch.fetchJson !== "function") {
++      throw new Error("provider-fetch:module-missing");
++    }
++    const res = await W.providerFetch.fetchJson(url, {
++      timeoutMs: TIMEOUT_MS,
++      attempts: opts.attempts || 2,
++      schema: opts.schema || null,
++      isEmpty: opts.isEmpty || null,
++      guardKey: opts.guardKey || null,
++      run: opts.run || null,
++    });
++    if (res.ok) return res.value;
++    const detail =
++      res.errors && res.errors.length ? res.errors.join(",") : res.kind;
++    throw new Error(res.kind + ":" + detail);
+   }
+ 
+   function bool(v) {
+@@ -699,7 +711,7 @@ W.gems = (() => {
+     avalanche: "❄️",
+   });
+ 
+-  const SCORE_VERSION = "gem-v1";
++  const SCORE_VERSION = "gem-v2"; // WP-02 Phase C: missing-input honesty (gem-v1 zero-substituted missing inputs)
+   const RISK_VERSION = "risk-v1";
+ 
+   const MAX_FRESH_SHIELD_PER_SCAN = 12;
+@@ -839,14 +851,28 @@ W.gems = (() => {
+     }
+     const merged = Array.from(byKey.values());
+     merged.sort((x, y) => {
+-      const sx = Number.isFinite(x && x.analysis && x.analysis.score)
+-        ? x.analysis.score
+-        : 0;
+-      const sy = Number.isFinite(y && y.analysis && y.analysis.score)
+-        ? y.analysis.score
+-        : 0;
+-      if (sy !== sx) return sy - sx;
+-      return (y.observedAt || 0) - (x.observedAt || 0);
++      // WP-02 Phase C: deterministic presentation ordering.
++      // 1) Entries with a MEASURED score sort before entries without
++      //    one — a missing score is never coerced to 0 to compete
++      //    against measured evidence.
++      const fx = Number.isFinite(x && x.analysis && x.analysis.score);
++      const fy = Number.isFinite(y && y.analysis && y.analysis.score);
++      if (fx !== fy) return fx ? -1 : 1;
++      if (fx && fy) {
++        const sx = x.analysis.score;
++        const sy = y.analysis.score;
++        if (sy !== sx) return sy - sx;
++      }
++      // 2) Newer observations first.
++      const ox = (x && x.observedAt) || 0;
++      const oy = (y && y.observedAt) || 0;
++      if (oy !== ox) return oy - ox;
++      // 3) Explicit final tie-break on the canonical cache key —
++      //    ordering never depends on insertion order.
++      const kx = gemCacheKey(x) || "";
++      const ky = gemCacheKey(y) || "";
++      if (kx !== ky) return kx < ky ? -1 : 1;
++      return 0;
+     });
+     const capped = merged.slice(0, RECENT_MAX);
+     saveRecentGems(capped);
+@@ -1588,80 +1614,133 @@ W.gems = (() => {
+     ) {
+       throw new Error("Invalid DEX Screener URL");
+     }
+-    let lastErr;
+-    {
+-      const controller = new AbortController();
+-      const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+-      try {
+-        const resp = await fetch(url, { signal: controller.signal });
+-        clearTimeout(timeout);
+-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+-        return await resp.json();
+-      } catch (e) {
+-        lastErr = e;
+-        clearTimeout(timeout);
+-      }
+-    }
+-    throw lastErr || new Error("All proxies failed");
++    // WP-02 Phase B: resilient fetch — bounded deterministic retry on
++    // 5xx/429 (Retry-After honored, capped), per-origin concurrency cap
++    // and circuit-breaker integration. An empty pair array from the
++    // provider is CONFIRMED-EMPTY data (ok:true), never an error.
++    if (!W.providerFetch || typeof W.providerFetch.fetchJson !== "function") {
++      throw new Error("provider-fetch:module-missing");
++    }
++    const res = await W.providerFetch.fetchJson(url, {
++      timeoutMs: FETCH_TIMEOUT_MS,
++      attempts: 2,
++      guardKey: "api.dexscreener.com",
++      isEmpty: (b) => Array.isArray(b) && b.length === 0,
++    });
++    if (res.ok) return res.value;
++    const detail =
++      res.errors && res.errors.length ? res.errors.join(",") : res.kind;
++    throw new Error(res.kind + ":" + detail);
+   }
+ 
+   function score(pair) {
+-    const liq = (pair.liquidity && pair.liquidity.usd) || 0;
+-    const vol = (pair.volume && pair.volume.h24) || 0;
+-    const ageH = pair.pairCreatedAt
+-      ? (Date.now() - pair.pairCreatedAt) / 36e5
+-      : 0;
++    // WP-02 Phase C: honesty about missing observations. Every input is
++    // MEASURED (finite number) or explicitly UNKNOWN (null). Unknown
++    // inputs never borrow the zero-substituted branch of a measured
++    // threshold — gem-v1 scored a MISSING liquidity as "micro liquidity
++    // rug risk" (-20), a MISSING age as "brand new" (+5) and MISSING
++    // momentum as the neutral +8 default; all three were fabricated
++    // conclusions for absent data. Points for MEASURED inputs are
++    // unchanged from gem-v1; skipped components are listed in dataGaps
++    // and never silently scored as zero. A MEASURED zero (the provider
++    // genuinely reported 0 liquidity) still carries its real evidence.
+     const c = pair.priceChange || {};
+-    const h1 = Number(c.h1) || 0,
+-      h6 = Number(c.h6) || 0,
+-      h24 = Number(c.h24) || 0;
++    // Local strict parser (gem-v2): finite numbers only, everything
++    // else is UNKNOWN (null) — never a zero substitution.
++    const toNum = (v) => {
++      const n = Number(v);
++      return Number.isFinite(n) ? n : null;
++    };
++    const liq =
++      pair.liquidity && typeof pair.liquidity === "object"
++        ? toNum(pair.liquidity.usd)
++        : null;
++    const vol =
++      pair.volume && typeof pair.volume === "object"
++        ? toNum(pair.volume.h24)
++        : null;
++    const createdRaw = Number(pair.pairCreatedAt);
++    const ageH =
++      Number.isFinite(createdRaw) && createdRaw > 0
++        ? (Date.now() - createdRaw) / 36e5
++        : null;
++    const h1 = toNum(c.h1);
++    const h6 = toNum(c.h6);
++    const h24 = toNum(c.h24);
++    const dataGaps = [];
+ 
+     let s = 0;
+     const reasons = [];
+ 
+-    if (liq >= 100e3 && liq <= 10e6) {
+-      s += 25;
+-      reasons.push("Healthy liquidity ($" + kfmt(liq) + ")");
+-    } else if (liq >= 30e3) {
+-      s += 12;
+-      reasons.push("Liquidity on the thin side");
++    // ── Liquidity (measured only) ──
++    if (liq !== null) {
++      if (liq >= 100e3 && liq <= 10e6) {
++        s += 25;
++        reasons.push("Healthy liquidity ($" + kfmt(liq) + ")");
++      } else if (liq >= 30e3) {
++        s += 12;
++        reasons.push("Liquidity on the thin side");
++      } else {
++        s -= 20;
++        reasons.push("⚠️ Micro liquidity — rug risk");
++      }
+     } else {
+-      s -= 20;
+-      reasons.push("⚠️ Micro liquidity — rug risk");
+-    }
+-
+-    const vl = liq ? vol / liq : 0;
+-    if (vl >= 1 && vl <= 30) {
+-      s += 20;
+-      reasons.push("Real interest — volume " + vl.toFixed(1) + "× liquidity");
+-    } else if (vl > 30) {
+-      s += 5;
+-      reasons.push("⚠️ Volume looks washed");
++      dataGaps.push("liquidity");
++      reasons.push("Liquidity unavailable — not scored");
++    }
++
++    // ── Volume-to-liquidity ratio (measured only) ──
++    if (liq !== null && vol !== null) {
++      const vl = liq ? vol / liq : 0;
++      if (vl >= 1 && vl <= 30) {
++        s += 20;
++        reasons.push("Real interest — volume " + vl.toFixed(1) + "× liquidity");
++      } else if (vl > 30) {
++        s += 5;
++        reasons.push("⚠️ Volume looks washed");
++      } else {
++        reasons.push("Low trading interest so far");
++      }
+     } else {
+-      reasons.push("Low trading interest so far");
+-    }
+-
+-    if (h24 > 20 && h6 > 0) {
+-      s += 20;
+-      reasons.push("Strong momentum +" + h24.toFixed(0) + "% 24h");
+-    } else if (h24 < -30) {
+-      s -= 15;
+-      reasons.push("Dumping hard " + h24.toFixed(0) + "% 24h");
++      dataGaps.push(liq === null ? "volume-ratio:liquidity-unmeasured" : "volume");
++      reasons.push("Volume/liquidity ratio unavailable — not scored");
++    }
++
++    // ── Momentum (measured semantics preserved) ──
++    if (h24 !== null) {
++      if (h6 !== null && h24 > 20 && h6 > 0) {
++        s += 20;
++        reasons.push("Strong momentum +" + h24.toFixed(0) + "% 24h");
++      } else if (h24 < -30) {
++        s -= 15;
++        reasons.push("Dumping hard " + h24.toFixed(0) + "% 24h");
++      } else {
++        s += 8;
++        if (h6 === null) dataGaps.push("h6");
++      }
+     } else {
+-      s += 8;
+-    }
+-
+-    if (ageH >= 6 && ageH <= 336) {
+-      s += 20;
+-      reasons.push("Age " + ageText(ageH) + " — past infancy, still early");
+-    } else if (ageH < 6) {
+-      s += 5;
+-      reasons.push("⚠️ Brand new (<6h) — extreme risk");
++      dataGaps.push("momentum-h24");
++      reasons.push("Momentum unavailable — not scored");
++    }
++
++    // ── Age (measured only) ──
++    if (ageH !== null) {
++      if (ageH >= 6 && ageH <= 336) {
++        s += 20;
++        reasons.push("Age " + ageText(ageH) + " — past infancy, still early");
++      } else if (ageH < 6) {
++        s += 5;
++        reasons.push("⚠️ Brand new (<6h) — extreme risk");
++      } else {
++        s += 10;
++      }
+     } else {
+-      s += 10;
++      dataGaps.push("age");
++      reasons.push("Age unavailable — not scored");
+     }
+ 
+-    if (h1 > 0 && h6 > 0) {
++    // ── Buyers stepping in (h1 & h6 both measured) ──
++    if (h1 !== null && h6 !== null && h1 > 0 && h6 > 0) {
+       s += 15;
+       reasons.push("Buyers stepping in (1h & 6h green)");
+     }
+@@ -1692,6 +1771,7 @@ W.gems = (() => {
+       h1,
+       h6,
+       h24,
++      dataGaps,
+       scoreVersion: opportunity
+         ? opportunity.methodologyVersion
+         : SCORE_VERSION,
+@@ -2926,11 +3006,13 @@ W.gems = (() => {
+     render,
+     scan,
+     checkShield,
++    score,
+     SCORE_VERSION,
+     RISK_VERSION,
+     RISK_WEIGHTS,
+     VERDICT,
+     _internal: {
++      mergeRecentGems,
+       shieldCacheKey,
+       isShieldEligible,
+       isHighRisk,
+diff --git a/test/setup.js b/test/setup.js
+index ff4eb75..a6d9aae 100644
+--- a/test/setup.js
++++ b/test/setup.js
+@@ -98,6 +98,11 @@ require("../js/intelligence/evidence-builder.js");
+ require("../js/intelligence/thesis-health.js");
+ require("../js/intelligence/decision-engine.js");
+ require("../js/intelligence/calibration.js");
++// WP-02 Phase B/D: resilient provider ingestion and run observability.
++// Loaded before gems.js, whose discovery ingestion now delegates to
++// W.providerFetch and records into W.runMetrics.
++require("../js/intelligence/run-metrics.js");
++require("../js/api/provider-fetch.js");
+ 
+ // Load the real gems and shield modules so the chain-parity test
+ // exercises the actual chain lists. If either throws, the parity
+diff --git a/test/unit/wp02-discovery-correctness.test.js b/test/unit/wp02-discovery-correctness.test.js
+new file mode 100644
+index 0000000..c77f230
+--- /dev/null
++++ b/test/unit/wp02-discovery-correctness.test.js
+@@ -0,0 +1,264 @@
++'use strict';
++
++// WP-02 Phase C — discovery correctness regression tests.
++//
++// Contracts under test:
++//   1. gems.js score() — missing observations are NEVER scored as if
++//      they were measured zeros (gem-v1 fabricated a -20 "micro
++//      liquidity" penalty for a MISSING liquidity, a +5 "brand new"
++//      bonus for a MISSING age and the +8 neutral momentum default for
++//      MISSING h24). gem-v2 keeps every MEASURED input's points
++//      byte-identical to gem-v1 and records skipped components in
++//      dataGaps.
++//   2. mergeRecentGems — deterministic presentation ordering: measured
++//      scores first, missing scores LAST (never coerced to 0), newer
++//      observations first, canonical-key ascending final tie-break.
++//   3. The WP-01C worker-snapshot mapper is preserved unchanged: the
++//      Worker's zero-filled liquidity stays "worker-normalized" /
++//      "unverified" (the upstream zero-fill repair is BLOCKED on the
++//      frozen Worker directory — recorded, not silently claimed).
++
++const { expect } = require("chai");
++
++describe("WP-02 Phase C — gems score() honesty about missing observations", () => {
++  const G = () => global.W.gems;
++
++  // Hermetic heuristic path: when the frozen meme-opportunity engine is
++  // loaded (other suites require it), score() returns
++  // opportunity.opportunityScore instead of the WP-02 heuristic being
++  // tested. These contracts exercise the HEURISTIC path, so the frozen
++  // engine is detached for the duration of each case and restored
++  // afterwards (methodology untouched — the frozen path keeps its own
++  // dedicated suites).
++  let savedOpportunity;
++  beforeEach(() => {
++    savedOpportunity = global.W.memeOpportunity;
++    global.W.memeOpportunity = undefined;
++  });
++  afterEach(() => {
++    global.W.memeOpportunity = savedOpportunity;
++  });
++
++  const MEASURED_PAIR = {
++    chainId: "ethereum",
++    liquidity: { usd: 500000 },
++    volume: { h24: 250000 },
++    pairCreatedAt: Date.now() - 48 * 3600 * 1000, // 48h old
++    priceChange: { h1: 3, h6: 5, h24: 30 },
++  };
++
++  it("measured inputs keep EXACTLY the gem-v1 points (80 = 25 liq + 0 vol-ratio + 20 momentum + 20 age + 15 buyers)", () => {
++    const r = G().score(MEASURED_PAIR);
++    // liq 500k in [100k, 10M] → +25; vl 0.5 → +0 ("Low trading interest");
++    // h24 30 > 20 with h6 5 > 0 → +20; age 48h in [6, 336] → +20;
++    // h1 3 > 0 and h6 5 > 0 → +15. Total 80.
++    expect(r.score).to.equal(80);
++    expect(r.dataGaps).to.deep.equal([]);
++    expect(r.reasons.join(" | ")).to.include("Healthy liquidity");
++    expect(r.reasons.join(" | ")).to.include("Strong momentum");
++    expect(r.reasons.join(" | ")).to.include("past infancy");
++    expect(r.reasons.join(" | ")).to.include("Buyers stepping in");
++    expect(r.scoreVersion).to.equal("gem-v2");
++  });
++
++  it("a MISSING liquidity is no longer scored as 'micro liquidity rug risk' (-20 fabricated)", () => {
++    const pair = {
++      chainId: "ethereum",
++      volume: { h24: 250000 },
++      pairCreatedAt: Date.now() - 48 * 3600 * 1000,
++      priceChange: { h1: 3, h6: 5, h24: 30 },
++    };
++    const r = G().score(pair);
++    // gem-v1: liq=0 → -20 (micro rug) → score 35. gem-v2: gap, not scored.
++    expect(r.liq).to.equal(null);
++    expect(r.dataGaps).to.include("liquidity");
++    expect(r.dataGaps).to.include("volume-ratio:liquidity-unmeasured");
++    expect(r.reasons.join(" | ")).to.include("Liquidity unavailable — not scored");
++    expect(r.reasons.join(" | ")).to.not.include("Micro liquidity");
++    // 0 (vol-ratio skipped) + 20 momentum + 20 age + 15 buyers = 55.
++    expect(r.score).to.equal(55);
++  });
++
++  it("a MISSING age is no longer scored as 'brand new' (+5 fabricated)", () => {
++    const pair = {
++      chainId: "ethereum",
++      liquidity: { usd: 500000 },
++      volume: { h24: 250000 },
++      priceChange: { h1: 3, h6: 5, h24: 30 },
++    };
++    const r = G().score(pair);
++    expect(r.ageH).to.equal(null);
++    expect(r.dataGaps).to.include("age");
++    expect(r.reasons.join(" | ")).to.include("Age unavailable — not scored");
++    expect(r.reasons.join(" | ")).to.not.include("Brand new");
++    // 25 + 0 + 20 momentum + 0 age + 15 buyers = 60 (gem-v1: 65).
++    expect(r.score).to.equal(60);
++  });
++
++  it("a MISSING h24 no longer collects the +8 neutral momentum default", () => {
++    const pair = {
++      chainId: "ethereum",
++      liquidity: { usd: 500000 },
++      volume: { h24: 250000 },
++      pairCreatedAt: Date.now() - 48 * 3600 * 1000,
++      priceChange: { h1: 3, h6: 5 },
++    };
++    const r = G().score(pair);
++    expect(r.h24).to.equal(null);
++    expect(r.dataGaps).to.include("momentum-h24");
++    expect(r.reasons.join(" | ")).to.include("Momentum unavailable — not scored");
++    // 25 + 0 + 0 momentum + 20 age + 15 buyers = 60 (gem-v1: 68).
++    expect(r.score).to.equal(60);
++  });
++
++  it("a MEASURED zero liquidity still carries its real rug evidence (not laundered into unknown)", () => {
++    const pair = {
++      chainId: "ethereum",
++      liquidity: { usd: 0 }, // provider genuinely reported zero
++      volume: { h24: 0 },
++      pairCreatedAt: Date.now() - 48 * 3600 * 1000,
++      priceChange: { h1: 3, h6: 5, h24: 30 },
++    };
++    const r = G().score(pair);
++    expect(r.liq).to.equal(0);
++    expect(r.reasons.join(" | ")).to.include("Micro liquidity — rug risk");
++    expect(r.dataGaps).to.not.include("liquidity");
++  });
++
++  it("a measured-strong momentum with UNKNOWN h6 cannot claim the strong-momentum bonus", () => {
++    const pair = {
++      chainId: "ethereum",
++      liquidity: { usd: 500000 },
++      volume: { h24: 250000 },
++      pairCreatedAt: Date.now() - 48 * 3600 * 1000,
++      priceChange: { h24: 40 }, // h6 missing
++    };
++    const r = G().score(pair);
++    expect(r.dataGaps).to.include("h6");
++    // h24 > 20 but h6 unknown → the +20 strong-momentum branch is not
++    // confirmable; the neutral +8 applies (as gem-v1), with the gap
++    // recorded so the presentation layer can disclose it.
++    expect(r.score).to.equal(25 + 8 + 20);
++  });
++
++  it("a non-numeric priceChange value is a gap, not a zero", () => {
++    const pair = {
++      chainId: "ethereum",
++      liquidity: { usd: 500000 },
++      volume: { h24: 250000 },
++      pairCreatedAt: Date.now() - 48 * 3600 * 1000,
++      priceChange: { h1: "not-a-number", h6: 5, h24: 30 },
++    };
++    const r = G().score(pair);
++    expect(r.h1).to.equal(null);
++    // No buyers-stepping-in bonus (h1 unknown) — identical outcome to
++    // gem-v1 for this input, but the value is now explicitly null.
++    expect(r.score).to.equal(25 + 20 + 20);
++  });
++});
++
++describe("WP-02 Phase C — mergeRecentGems deterministic ordering", () => {
++  const G = () => global.W.gems;
++
++  // The recent-gems cache persists in the shared W.store mock across
++  // test files; every test starts from an empty cache so ordering
++  // assertions are hermetic.
++  beforeEach(() => {
++    global.W.store.clearAll();
++  });
++
++  function entry(key, score, observedAt) {
++    return {
++      pair: { chainId: "ethereum", baseToken: { address: key } },
++      analysis: score === undefined ? undefined : { score },
++      observedAt,
++    };
++  }
++
++  it("measured scores first (desc), missing scores LAST — never coerced to 0", () => {
++    const noScore = entry("0x" + "c".repeat(40), undefined, 500);
++    const low = entry("0x" + "a".repeat(40), 10, 600);
++    const high = entry("0x" + "b".repeat(40), 90, 400);
++    const merged = G()._internal.mergeRecentGems([noScore, high, low]);
++    const keys = merged.map((g) => g.pair.baseToken.address);
++    expect(keys.indexOf("0x" + "b".repeat(40))).to.be.below(keys.indexOf("0x" + "a".repeat(40)));
++    expect(keys[keys.length - 1]).to.equal("0x" + "c".repeat(40));
++  });
++
++  it("ordering is deterministic: canonical-key ascending final tie-break, independent of input order", () => {
++    const keyA = "0x" + "a".repeat(40);
++    const keyB = "0x" + "b".repeat(40);
++    const keyC = "0x" + "c".repeat(40);
++    const run1 = G()._internal.mergeRecentGems([
++      entry(keyC, 50, 1000),
++      entry(keyA, 50, 1000),
++      entry(keyB, 50, 1000),
++    ]);
++    const order1 = run1.map((g) => g.pair.baseToken.address);
++    expect(order1).to.deep.equal([keyA, keyB, keyC]);
++    // Same entries in a different input order → same output order.
++    const run2 = G()._internal.mergeRecentGems([
++      entry(keyB, 50, 1000),
++      entry(keyC, 50, 1000),
++      entry(keyA, 50, 1000),
++    ]);
++    const order2 = run2.map((g) => g.pair.baseToken.address);
++    expect(order2).to.deep.equal(order1);
++  });
++
++  it("newer observations win within equal scores; missing observedAt sorts last within its class", () => {
++    const oldHigh = entry("0x" + "d".repeat(40), 80, 100);
++    const newHigh = entry("0x" + "e".repeat(40), 80, 900);
++    const merged = G()._internal.mergeRecentGems([oldHigh, newHigh]);
++    expect(merged[0].pair.baseToken.address).to.equal("0x" + "e".repeat(40));
++  });
++});
++
++describe("WP-02 Phase C — WP-01C worker-snapshot honesty preserved (regression guard)", () => {
++  // Hermetic module restoration: some suites swap W.numericIntegrity /
++  // W.assetIdentity for mocks; this contract exercises the REAL
++  // ingestion authorities, so restore them before each case.
++  const realNumeric = require("../../js/intelligence/numeric.js");
++  const realIdentity = require("../../js/intelligence/asset-identity.js");
++  beforeEach(() => {
++    global.W.numericIntegrity = realNumeric;
++    global.W.assetIdentity = realIdentity;
++    global.W.store.clearAll();
++  });
++
++  it("the Worker's zero-filled liquidity stays worker-normalized / unverified (upstream repair is BLOCKED on the frozen Worker)", () => {
++    const G = () => global.W.gems;
++    const t = {
++      address: "0x" + "1".repeat(40),
++      chainId: "ethereum",
++      symbol: "TEST",
++      liquidity: 0, // Worker produced Number(x) || 0
++      priceUsd: "1.5",
++      pairAddress: "0x" + "2".repeat(40),
++    };
++    const pair = G().mapWorkerSnapshotToken(t);
++    expect(pair).to.not.equal(null);
++    expect(pair.liquidity.usd).to.equal(0);
++    expect(pair.liquidity.provenance).to.equal("worker-normalized");
++    // Chain-aware identity is still minted at the ingestion boundary.
++    expect(pair.baseToken.address).to.equal("0x" + "1".repeat(40));
++  });
++
++  it("the canonical CAIP-19 asset identity authority is loaded and unchanged", () => {
++    const A = global.W.assetIdentity;
++    expect(A).to.exist;
++    const id = A.createAssetIdentity({
++      chainId: "ethereum",
++      address: "0x6982508145454CE325DDBE47A25D4EC3D2311933",
++    });
++    expect(id.assetId).to.equal(
++      "eip155:1/erc20:0x6982508145454ce325ddbe47a25d4ec3d2311933",
++    );
++    // Cross-chain PEPE does not collapse into one identity.
++    const bsc = A.createAssetIdentity({
++      chainId: "bsc",
++      address: "0x6982508145454ce325ddbe47a25d4ec3d2311933",
++    });
++    expect(A.sameAsset(id, bsc)).to.equal(false);
++  });
++});

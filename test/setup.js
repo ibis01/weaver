@@ -98,6 +98,11 @@ require("../js/intelligence/evidence-builder.js");
 require("../js/intelligence/thesis-health.js");
 require("../js/intelligence/decision-engine.js");
 require("../js/intelligence/calibration.js");
+// WP-02 Phase B/D: resilient provider ingestion and run observability.
+// Loaded before gems.js, whose discovery ingestion now delegates to
+// W.providerFetch and records into W.runMetrics.
+require("../js/intelligence/run-metrics.js");
+require("../js/api/provider-fetch.js");
 
 // Load the real gems and shield modules so the chain-parity test
 // exercises the actual chain lists. If either throws, the parity
