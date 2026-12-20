@@ -132,14 +132,24 @@ describe("Gem Agent — persistence gate (Phase 4)", () => {
   it("persists non-converged alerts with cohort=control", async () => {
     installFetch([mockPair("ethereum", ADDR_A, "CONTROL")]);
 
-    // Mock smart-money to explicitly NOT converge.
+    // Mock smart-money to explicitly NOT converge, with the honest
+    // reason the REAL entry-assessment module returns for this exact
+    // configuration (3 holder candidates, wallet profiler unavailable →
+    // "insufficient-profiled-wallets", an informational reason: the
+    // designed ok-but-negative penalty branch is reserved for
+    // detector-level reasons like insufficient-independent-wallets).
+    // WP-02C convergence delivery: the signal is now reachable in the
+    // scan, so the mock's reason must be in the real module's
+    // vocabulary or the test would exercise the penalty branch instead
+    // of the non-converged persistence path it exists to pin.
     const savedSmartMoney = global.W.smartMoney;
     global.W.smartMoney = {
       entryAssessment: {
         evaluate: async () => ({
           ok: true,
           hasConvergence: false,
-          reason: "not-enough-independent-wallets",
+          reason: "insufficient-profiled-wallets",
+          independentCount: 0,
         }),
       },
     };

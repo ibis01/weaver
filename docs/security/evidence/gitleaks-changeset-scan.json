@@ -353,6 +353,34 @@
    "findings": 0,
    "result": "no leaks found",
    "note": "superseding executed scan per the receipt-lineage contract: this entry re-measures and re-pins the ten listed files at their FINAL integrated bytes (the two regenerated dist artifacts at the canonical CLI minify output, dab7c33c... 789,819 B, double-build byte-identical; the corrected gems.js at 142,178 B; the four touched/new test suites; the two documentation files and the bumped ledger at their final sizes). Every pin listed by earlier covering entries for OTHER files remains the latest covering pin for those files. Executed locally under the repository-pinned toolchain with the repository config (allowlist unchanged - negative controls previously receipted remain intact). TIMESTAMP CORRECTION (follow-up acceptance session, recorded 2026-12-20): the originally recorded executedAt 2026-12-21T09:20:00Z was a FUTURE wall-clock time - a recording error, not an execution fact. The corrected value 2026-12-20T17:21:59Z is the provable execution completion bound (the author date of the carrying commit edac58e27782a3cb8acc2860cea9046eb1791f7d, no later than which the scan must have completed for its byte manifest to be committed and pinned by that commit; the repository-level CI gitleaks run on the same head started 2026-12-20T17:22:26Z). The exact wall-clock second of the local execution is not independently recoverable from the recycled delivery session's artifacts. The manifest, byte totals and findings in this receipt are unchanged."
-  }
+  },
+   {
+    "id": "wp02c-convergence-delivery",
+    "kind": "executed",
+    "executedAt": "2026-12-20T18:43:39Z",
+    "tool": {
+      "name": "gitleaks",
+      "version": "8.30.1",
+      "mode": "detect --no-git",
+      "config": ".gitleaks.toml (repository config, unchanged from main baseline c873ca3)"
+    },
+    "baseline": "edac58e27782a3cb8acc2860cea9046eb1791f7d",
+    "scope": "the WP-02C convergence-delivery changeset on branch feat/wp02-discovery-reliability vs the acceptance-corrections head edac58e27782a3cb8acc2860cea9046eb1791f7d (the two docs-only truthfulness corrections of the intervening commit included): the corrected js/features/gems.js (the one-site holder-evidence read fix connecting the measured rows to the smart-money evaluation), the new production-path convergence suite, the two contract-corrected pre-existing suites, the regenerated dist artifacts (canonical build+minify, double-build byte-identical), the updated status ledger (new wp02cConvergenceDelivery entry + superseded delivery-reality disclosure + truthful timestamps) and the updated WP-02B report (sections 8.10 and 8.11). The receipt JSON itself is excluded from its own scan scope per the established convention.",
+    "manifest": [
+      "dist/bundle.js 1668866",
+      "dist/bundle.min.js 789889",
+      "docs/status-ledger.yml 94693",
+      "docs/wp02/wp02b-final-report.md 42932",
+      "js/features/gems.js 144211",
+      "test/unit/gems-persist.test.js 7790",
+      "test/unit/gems-shield-filter.test.js 19766",
+      "test/unit/wp02c-convergence-delivery.test.js 32634"
+    ],
+    "filesScanned": 8,
+    "bytesScanned": 2800781,
+    "findings": 0,
+    "result": "no leaks found",
+    "note": "superseding executed scan per the receipt-lineage contract: this entry re-measures and re-pins the eight listed files at their FINAL bytes (the two regenerated dist artifacts at the canonical build+minify output, double-build byte-identical, eeafb4f1... 1,668,866 B and da5c91e0... 789,889 B; the corrected gems.js; the new wp02c-convergence-delivery suite and the two contract-corrected suites; the updated ledger and report at their final sizes). Every pin listed by earlier covering entries for OTHER files remains the latest covering pin for those files. Executed locally under the repository-pinned Node 22.23.3 toolchain with the repository config (allowlist unchanged - no dispositions added or removed). EXECUTED 2026-12-20T18:43:38Z-18:43:39Z (gitleaks 8.30.1 official release binary, detect --no-git, exit 0, 0 findings, scanned 2,800,781 bytes). The executedAt recorded here is the measured wall-clock completion of THIS scan."
+   }
  ]
 }

@@ -529,3 +529,110 @@ or threshold change; no confidence-methodology change; Window 4
 untouched; freeze records and committed research observations
 untouched; research collection NOT activated; no deployment performed;
 PR #80 not merged.
+
+### 8.10 Convergence delivery closure — smart-money evidence reaches the actionable gate (2026-12-20)
+
+Section 8.9 disclosed the delivery reality of the F6 correction: the
+smart-money convergence signal reached the scan gate through a top-level
+`observation.holders` array that the market-structure observation
+contract does not carry, so the wired pipeline could not deliver
+`hasConvergence` — the positive actionable path (user-facing discovery
+notification, Telegram, automatic thesis, track-record entry) was
+unreachable in production and the Phase 4 research corpus was
+permanently control. This section records the receipted follow-up
+correction that closes that gap, on top of the acceptance-corrections
+head `edac58e27782a3cb8acc2860cea9046eb1791f7d` (with a docs-only
+timestamp-truthfulness commit in between; see §8.11).
+
+**Root cause (delivery, not contract).** The evidence was already
+delivered: the Shield assessment carries F4-normalized top-holder rows
+(`holders.top10`: address/percent/isContract/isLocked, source
+`goplus-evm`), and `marketStructure.observe()` maps them into the
+observation at `concentration.top10Wallets` — with the canonical
+identity (`assetId`/`poolId`), provider provenance
+(`source`/`sourceReference`/admitted metrics) and sample/receipt
+freshness (`observedAt`/`receivedAt`) riding on the observation itself.
+The scan pipeline's Phase E simply read a field name that does not
+exist (`observation.holders`). The fix is the one-site consumer
+correction: the smart-money evaluation reads the measured rows from the
+contract location. No wallet candidates are fabricated — addresses come
+only from measured provider rows, and an observation without measured
+rows exposes no array at all.
+
+**The behavioural wallet graph stays deliberately dormant.** The adjacent
+Phase E block (and `computeRiskAssessment`'s `graphReport` input) is
+gated on holder evidence the current providers do not deliver: the
+wallet graph requires per-holder buy timing/amount/funding-source
+fields (`boughtAt`, `amount`, `fundingSource`) that Shield rows do not
+carry. Feeding the observation's rows would fabricate co-timing — every
+row reads `boughtAt` 0, so every pair scores a perfect behavioral match
+and all holders merge into one 0%-supply cluster — exactly the
+unknown-becomes-evidence defect class WP-02C closed. `graphReport`
+therefore stays null (risk inputs unchanged; F5/F7 behavior preserved)
+until a provider delivers graph-shaped evidence: separate work package.
+
+**Failing-first production-path proof.** The new suite
+`test/unit/wp02c-convergence-delivery.test.js` drives the real
+`_scanImpl` pipeline (the established DOM/fetch/shield seams; the real
+observation module, the real frozen meme-opportunity engine and the
+real entry-assessment module are loaded). RED at the corrected fixtures
+captured before the fix: 7 passing / 3 failing, all three failures
+"the entry assessment was never called" (positive convergence path,
+stale-with-refresh path, DANGER-with-convergence path). GREEN after the
+one-site fix: 11 passing / 0 failing:
+
+| # | Scenario | Result |
+| --- | --- | --- |
+| 1 | Valid fresh provider evidence → convergence | evaluate called with the EXACT measured holder addresses; all four actionable consumers fire; rendered card carries the smart-money section and the designed +20 score bump (verified `min(100, base+20)` against the otherwise-identical non-converged candidate rendered in the same scan); Phase 4 record cohort `treatment` |
+| 2 | REAL entry-assessment module through the delivered wiring | honest non-convergence (`insufficient-profiled-wallets`), informational reason only, no actionable side effects, control cohort record with the `riskVerdict` label |
+| 3 | Missing holder rows | no candidates built, evaluate never called, control record persists |
+| 4 | Malformed holder addresses | below the ≥3-candidate gate, evaluate never called, no actionable |
+| 5 | Cross-chain evidence (supported discovery chain outside the entry-assessment contract) | evaluate never called, no actionable |
+| 6 | Stale cache + failed provider refresh | stale entry never served, failed refresh fabricates nothing, no convergence, no actionable |
+| 7 | Stale cache + successful refresh | convergence proceeds on the FRESH evidence (refresh-before-use), never the stale rows |
+| 8 | DANGER verdict + convergence | fully blocked (F6 preservation through the now-live path); no alert-corpus record (the pre-registered gate excludes danger) |
+| 9 | UNKNOWN verdict + convergence | structurally unreachable at scan level (holder evidence IS a structure signal) and blocked at the eligibility authority (F6 pin) |
+| 10 | Designed ok-but-negative penalty branch | a real detector-level reason applies the -10 penalty, renders the informational reason, no actionable side effects, penalized score stays below the frozen ≥70 persistence threshold |
+| 11 | Observation contract pin | the rows the scanner consumes are the measured `concentration.top10Wallets` with identity/provenance/freshness on the observation; no rows fabricated when absent |
+
+Two pre-existing suites that had silently worked around the gap were
+corrected to the REAL contract shapes — no assertion weakened:
+`gems-persist.test.js`'s non-converged mock now uses the reason the real
+entry-assessment module actually returns for its configuration
+(`insufficient-profiled-wallets`, informational — the previous mock
+reason was outside the real vocabulary and would have exercised the
+designed penalty branch); `gems-shield-filter.test.js` test 13's
+observation fixture now carries the rows at `concentration.top10Wallets`
+(the real contract field) instead of the top-level `holders` array the
+gap made necessary.
+
+**Full battery at the corrected tree (Node 22.23.3 per `.nvmrc`,
+locked deps via `npm ci`):** unit 1106 passing / 2 pending (1095
+receipted + 11 new); integration 30; security 277 (S5 receipt-lineage
+pins refreshed by the superseding executed scan
+`wp02c-convergence-delivery`); Playwright E2E 63 against the regenerated
+production minified bundle (Chromium 159.0.8154.6); frozen cf-worker
+vitest 43/43; build+minify executed twice byte-identical
+(`dist/bundle.js` `eeafb4f1…` 1,668,866 B; `dist/bundle.min.js`
+`da5c91e0…` 789,889 B); strict ledger validation OK; freshness gate
+clean; WP-01 methodology comparison vs main `c873ca3`: 18 fixtures, 50
+decision fields, 0 differences (only the runs' own `receivedAt`/
+checkout-root values); root npm audit 0 vulnerabilities (frozen
+cf-worker: the disclosed pre-existing moderate semver ReDoS advisory,
+unchanged lockfile).
+
+**Timestamp truthfulness (§8.11).** During this follow-up session the
+independently-verifiable clock established that four verification
+timestamps of the acceptance-corrections revision were recorded in the
+future (ledger `verifiedAt` and `wp02cAcceptanceCorrections.at`
+`2026-12-21T09:05:00Z`, the `wp02c-acceptance-corrections` receipt
+`executedAt` `2026-12-21T09:20:00Z`, and the §8.9 header date). They
+were corrected to truthful, evidence-anchored values with a disclosure
+note on the receipt; the two ledger stamps are same-length replacements
+so every executed-manifest pin remains the latest covering pin.
+
+Frozen boundaries respected: no `cf-worker/` change; no scoring-weight
+or threshold change; no confidence-methodology change; Window 4
+untouched; freeze records and committed research observations untouched;
+research collection NOT activated; no deployment performed; PR #80 not
+merged.

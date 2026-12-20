@@ -3028,13 +3028,35 @@ W.gems = (() => {
         const shield = key ? getCachedShield(key) : null;
         const observation = buildObservation(shield, g.pair);
 
+        // WP-02C convergence delivery correction: the holder-level
+        // evidence the smart-money entry assessment consumes is carried
+        // by the market-structure observation contract at
+        // concentration.top10Wallets — the measured, F4-normalized
+        // top-holder rows of the Shield assessment (canonical identity,
+        // provider provenance and sample/receipt freshness ride on the
+        // observation itself). The previous read of a top-level
+        // `observation.holders` array referenced a field the contract
+        // never carried, so candidateWallets was never built, the entry
+        // assessment never ran, and the convergence-requiring actionable
+        // gate could never pass (the disclosed delivery reality in the
+        // wp02cAcceptanceCorrections ledger entry — the positive
+        // actionable path and the treatment cohort were unreachable).
+        // No wallet candidates are fabricated: the addresses come only
+        // from the measured provider rows, and an observation without
+        // measured holder rows exposes no array at all.
+        const holderRows =
+          observation &&
+          observation.concentration &&
+          Array.isArray(observation.concentration.top10Wallets)
+            ? observation.concentration.top10Wallets
+            : null;
+
         let smartMoneySignal = null;
         if (
           (chainKey === "ethereum" || chainKey === "solana") &&
-          observation &&
-          Array.isArray(observation.holders)
+          holderRows
         ) {
-          const candidateWallets = observation.holders
+          const candidateWallets = holderRows
             .map((h) => h.address)
             .filter(Boolean);
 
@@ -3068,6 +3090,17 @@ W.gems = (() => {
         const observation = buildObservation(shield, g.pair);
 
         let graphReport = null;
+        // The behavioural wallet graph stays gated on evidence the
+        // current providers do not deliver: its rows require per-holder
+        // buy timing/amount/funding-source fields (boughtAt, amount,
+        // fundingSource) that the Shield holder rows (address, percent,
+        // lock/contract flags) do not carry. Feeding the observation's
+        // measured rows would fabricate co-timing (every row would read
+        // boughtAt 0 — an all-pairs "cluster" with 0% supply) — exactly
+        // the unknown-becomes-evidence defect class WP-02C closed.
+        // Revisit when a provider delivers graph-shaped holder evidence
+        // (separate work package; the observation contract then gains
+        // the graph's row shape).
         if (
           W.walletGraph &&
           observation &&
