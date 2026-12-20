@@ -260,6 +260,46 @@
         "test/unit/wp02c-shield-metrics.test.js 10596"
       ],
       "note": "superseding executed receipt per the receipt-lineage contract (S5 no-silent-drift invariant, test/security/wp01s-final-integrity.test.js): re-pins dist/bundle.min.js at its CURRENT byte size 788498 after the authorized WP-02C CI remediation. All other 19 files are byte-identical to the wp02c-final-integration manifest. Negative-control verification EXECUTED against the same staged scope: removing the two exact-literal dispositions from a copy of the config yields exactly 2 generic-api-key findings, both the receipted localStorage namespace constants inside dist/bundle.js (lines 36858 and 41689 of the concatenated bundle) — no other file or value is flagged, so the two dispositions remain minimal and load-bearing. No allowlist changes, no receipt assertion weakened, no scan result fabricated (tool run: gitleaks 8.30.1, official release binary)."
+    },
+    {
+      "id": "wp02c-ci-remediation-ledger-bump",
+      "kind": "executed",
+      "executedAt": "2026-12-20T15:49:22Z",
+      "tool": {
+        "name": "gitleaks",
+        "version": "8.30.1",
+        "mode": "detect --no-git",
+        "config": ".gitleaks.toml (repository config, unchanged from wp02c-final-integration; no allowlist changes in this remediation)"
+      },
+      "scope": "all 20 files of the WP-02C final numeric integrity changeset re-scanned at the ledger-bump revision vs the WP-02C publication head c4b7055 (identical file set; dist/bundle.min.js remains the CI-pipeline regeneration at 788498 bytes pinned by wp02c-ci-remediation-minify-pipeline, and docs/status-ledger.yml is re-pinned at its NEW byte size after the freshness-discipline ledger bump that accompanies the dist/ system-path change; all other files byte-identical to the wp02c-final-integration manifest). The receipt JSON itself is excluded from its own scan scope per the established convention.",
+      "baseline": "c4b7055991a4ac33ba685ef9a6ead6c7f4751a20",
+      "filesScanned": 20,
+      "bytesScanned": 3007979,
+      "findings": 0,
+      "result": "no leaks found",
+      "manifest": [
+        ".gitleaks.toml 1043",
+        "concat.js 8316",
+        "dist/bundle.js 1654774",
+        "dist/bundle.min.js 788498",
+        "docs/status-ledger.yml 80845",
+        "docs/wp02/wp02b-final-report.md 22249",
+        "js/api/provider-fetch.js 19815",
+        "js/api/schemas.js 13684",
+        "js/features/gems.js 130119",
+        "js/features/shield.js 57511",
+        "style.css 108678",
+        "test/e2e/wp02c-browser-acceptance.spec.js 27403",
+        "test/setup.js 4294",
+        "test/unit/guard-fallback-invariant.test.js 4105",
+        "test/unit/helpers/wp02a-bundle-exec-child.js 3385",
+        "test/unit/wp02-discovery-correctness.test.js 10869",
+        "test/unit/wp02a-integration.test.js 32310",
+        "test/unit/wp02b-eligibility.test.js 12387",
+        "test/unit/wp02c-f4-numeric-integrity.test.js 17098",
+        "test/unit/wp02c-shield-metrics.test.js 10596"
+      ],
+      "note": "superseding executed receipt per the receipt-lineage contract (S5 no-silent-drift invariant, test/security/wp01s-final-integrity.test.js): re-pins docs/status-ledger.yml at its CURRENT byte size after the freshness-discipline ledger bump (verifiedAt refresh + wp02cCiRemediationBuildPipeline entry) that accompanies the authorized dist/ bundle regeneration, and re-confirms dist/bundle.min.js at 788498 bytes. Negative-control verification EXECUTED against the same staged scope at the wp02c-ci-remediation-minify-pipeline revision: removing the two exact-literal dispositions from a copy of the config yields exactly 2 generic-api-key findings, both the receipted localStorage namespace constants inside dist/bundle.js (lines 36858 and 41689 of the concatenated bundle) — no other file or value is flagged, so the two dispositions remain minimal and load-bearing. No allowlist changes, no receipt assertion weakened, no scan result fabricated (tool run: gitleaks 8.30.1, official release binary)."
     }
   ]
 }

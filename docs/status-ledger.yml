@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-20T12:00:00Z'
+verifiedAt: '2026-12-20T15:48:40Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -1193,6 +1193,52 @@ evidence:
       dispositions are reviewed and negative-control verified; no broad
       exclusions were introduced. Claim class: built - independent
       acceptance required before any production claim.
+  wp02cCiRemediationBuildPipeline:
+    at: '2026-12-20T15:48:40Z'
+    source: >-
+      CI remediation for the WP-02C branch on feat/wp02-discovery-reliability:
+      the WP-02C publication commit c4b7055 shipped dist/bundle.min.js as
+      produced by concat.js's internal esbuild transformSync (788525 bytes),
+      but the CI bundle-freshness gate verifies the complete sequence
+      'npm run build && npm run minify' (esbuild CLI), which is not
+      byte-equivalent and produced 788498 bytes - Test and Build failed at
+      'Verify bundle is up to date' (run 50642971977). Authorized follow-up
+      commit 131066d regenerates ONLY dist/bundle.min.js through the exact
+      CI sequence (dist/bundle.js byte-identical; no source, scoring,
+      security-policy, workflow or gate changes) and appends the superseding
+      executed scan wp02c-ci-remediation-minify-pipeline; this ledger bump
+      accompanies the dist/ system-path change per the update discipline.
+    state: >-
+      Regenerated artifact committed and verified: four consecutive
+      'npm run build && npm run minify' rounds byte-identical
+      (dist/bundle.js af61d1d8..., dist/bundle.min.js ec3c77ab..., 788498
+      bytes). Local battery at the remediation revision: unit 1054 passing
+      / 2 pending (the two pre-existing proxy.test.js de-duplication skips,
+      covered by test/security/ssrf.test.js); integration 30; security 277
+      (S5 receipt-lineage tests validate the superseding receipt); worker
+      vitest 43; Playwright E2E 51 against the regenerated bundle
+      (index.html loads dist/bundle.min.js; hash unchanged across the run);
+      strict ledger validation OK; npm audit 0 vulnerabilities (root and
+      cf-worker). Fresh executed gitleaks scan at the remediation revision:
+      20 files / 3,005,072 bytes, 0 findings; negative control re-executed
+      (dispositions removed -> exactly the 2 receipted namespace-constant
+      matches in dist/bundle.js, nothing else). Claim class: built.
+    claimClass: built
+    evidenceRef:
+      - dist/bundle.min.js
+      - docs/security/evidence/gitleaks-changeset-scan.json
+      - https://github.com/ibis01/weaver/actions/runs/50642971977
+    note: >-
+      Honest limitations: (1) this entry records a build-pipeline artifact
+      correction only - no application behavior change is claimed (the
+      unminified bundle is byte-identical; the minified bundle differs by
+      the two non-byte-equivalent minification paths, both esbuild 0.28.2).
+      (2) The two in-repo minification paths remain non-byte-equivalent;
+      consolidating them is left to a future authorized change to avoid
+      scope creep in this remediation. (3) CI on the remediation commits
+      is pending at the time of writing; acceptance requires the complete
+      remote run to succeed. Claim class: built - independent acceptance
+      required before any production claim.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
     source: probe.yml snapshot content + bundle + headers checks (probe workflow change, NOT a cf-worker change)
