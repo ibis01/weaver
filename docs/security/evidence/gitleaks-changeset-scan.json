@@ -327,7 +327,7 @@
   {
    "id": "wp02c-acceptance-corrections",
    "kind": "executed",
-   "executedAt": "2026-12-21T09:20:00Z",
+   "executedAt": "2026-12-20T17:21:59Z",
    "tool": {
     "name": "gitleaks",
     "version": "8.30.1",
@@ -352,7 +352,7 @@
    "bytesScanned": 2838528,
    "findings": 0,
    "result": "no leaks found",
-   "note": "superseding executed scan per the receipt-lineage contract: this entry re-measures and re-pins the ten listed files at their FINAL integrated bytes (the two regenerated dist artifacts at the canonical CLI minify output, dab7c33c... 789,819 B, double-build byte-identical; the corrected gems.js at 142,178 B; the four touched/new test suites; the two documentation files and the bumped ledger at their final sizes). Every pin listed by earlier covering entries for OTHER files remains the latest covering pin for those files. Executed locally under the repository-pinned toolchain with the repository config (allowlist unchanged - negative controls previously receipted remain intact)."
+   "note": "superseding executed scan per the receipt-lineage contract: this entry re-measures and re-pins the ten listed files at their FINAL integrated bytes (the two regenerated dist artifacts at the canonical CLI minify output, dab7c33c... 789,819 B, double-build byte-identical; the corrected gems.js at 142,178 B; the four touched/new test suites; the two documentation files and the bumped ledger at their final sizes). Every pin listed by earlier covering entries for OTHER files remains the latest covering pin for those files. Executed locally under the repository-pinned toolchain with the repository config (allowlist unchanged - negative controls previously receipted remain intact). TIMESTAMP CORRECTION (follow-up acceptance session, recorded 2026-12-20): the originally recorded executedAt 2026-12-21T09:20:00Z was a FUTURE wall-clock time - a recording error, not an execution fact. The corrected value 2026-12-20T17:21:59Z is the provable execution completion bound (the author date of the carrying commit edac58e27782a3cb8acc2860cea9046eb1791f7d, no later than which the scan must have completed for its byte manifest to be committed and pinned by that commit; the repository-level CI gitleaks run on the same head started 2026-12-20T17:22:26Z). The exact wall-clock second of the local execution is not independently recoverable from the recycled delivery session's artifacts. The manifest, byte totals and findings in this receipt are unchanged."
   }
  ]
 }

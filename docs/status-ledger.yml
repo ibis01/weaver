@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-21T09:05:00Z'
+verifiedAt: '2026-12-20T17:27:26Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -1257,7 +1257,7 @@ evidence:
       remote run to succeed. Claim class: built - independent acceptance
       required before any production claim.
   wp02cAcceptanceCorrections:
-    at: '2026-12-21T09:05:00Z'
+    at: '2026-12-20T17:21:59Z'
     source: >-
       WP-02C final independent acceptance corrections on branch
       feat/wp02-discovery-reliability, on top of the inspected head

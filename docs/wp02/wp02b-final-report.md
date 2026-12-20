@@ -405,7 +405,7 @@ evidence available. Receipt order in the JSON is the integrated chain:
 each later entry supersedes the earlier ones' pins ONLY for the files
 it re-measures; every other pin remains the latest covering pin.
 
-### 8.9 WP-02C acceptance corrections — F5/F6/F7 (2026-12-21)
+### 8.9 WP-02C acceptance corrections — F5/F6/F7 (2026-12-20)
 
 The independent acceptance pass over the integrated WP-02C tree
 (inspected head `51695c3c10be8f2477b0e69074724be26d661630`, tree
