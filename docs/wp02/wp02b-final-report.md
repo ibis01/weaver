@@ -162,3 +162,176 @@ delivered and verified: CI green at the receipted head, all evidence
 receipts refreshed (superseding executed scan), register/ledger pinned
 identities restored byte-exactly, artifacts published and hash-verified,
 and the one-step maintainer action documented in §4.
+---
+
+## 8. WP-02C — final numeric integrity and delivery closure (2026-12-20)
+
+Status: **DELIVERED AS A VERIFIED GIT BUNDLE — branch head intentionally
+untouched** (no ordinary git write credentials in the delivery
+environment; see §8.5). This section is the WP-02C delivery record:
+recovery reconciliation R10, findings F4/F5 closure, verification
+receipts, bundle verification and the tested recovery/publication
+commands.
+
+### 8.1 Recovery and reconciliation (finding R10)
+
+- Remote head at execution start: `bc50129…` (the WP-02B final report
+  commit; CI 7/7 green on that head).
+- The previous session's WP-02C delivery bundle
+  (`weaver-wp02c-final.bundle`, receipted in the PR description as
+  SHA-256 `c63728b5…`, commit `e43983b…`, tree `21951cdb…`) was **lost
+  with the recycled delivery sandbox**; its objects were never pushed
+  to any remote (`upload-pack: not our ref` for both the commit and the
+  tree). Its checksum is therefore **NOT claimed**; this pass
+  re-derived the delivery from receipted materials (the established
+  R6 precedent: re-author from the mandated contract, disclose the
+  loss, never claim the lost identity).
+- Everything receipt-pinnable was reconstructed **byte-exactly** and
+  verified against the PR-description receipts: the four activation
+  patches (p1/p2/p3/schemas) apply cleanly to the branch tree and
+  produce the receipted blobs — `concat.js` `cf32512a…`,
+  `js/api/provider-fetch.js` `41dd5806…`, `js/api/schemas.js`
+  `6c3a1007…`, `js/features/gems.js` `af27e34a…` — plus
+  `test/setup.js` `a6d9aae3…` (via p3), the deferred test artifacts at
+  their receipted identities (`wp02a-integration.test.js` 32,310 B
+  sha256 `1ed5678e…` assembled from the two published parts, blob
+  `ed8e61e0…`; `wp02a-bundle-exec-child.js` 3,385 B blob `460ae2f4…`;
+  the re-authored Phase D eligibility suite 12,387 B sha256
+  `022a38e2…`), and the WP-02B dist identities reproduced exactly
+  (`dist/bundle.js` `cbe8e298…`, `dist/bundle.min.js` `a1bfb51e…`,
+  two consecutive builds byte-identical). The reconstructed
+  activation state re-ran the receipted WP-02B baseline: unit
+  **1006 passing / 2 pending**, integration **30**, security 276 + the
+  S5 receipt-lineage contract (green once the superseding scan of
+  §8.4 lands).
+
+### 8.2 Findings closed on the tree
+
+- **F4 part 1 — provider numeric normalization (unknown ≠ zero).**
+  `js/features/gems.js` (securityAdapters) and `js/features/shield.js`
+  normalized provider numerics through `Number()`/`parseFloat()`
+  coercion (`Number(null) === 0`, `parseFloat("12abc") === 12`,
+  `|| 0`), so MISSING provider measurements entered the risk-v1 inputs
+  and the Shield assessment as measured zeros — fabricated "0.0% tax"
+  displays with green classes, fabricated "0 Holders", and
+  underestimated holder concentration (`h.percent || 0` partial sums).
+  Closure: all provider numerics normalize through the canonical
+  strict parser `W.numericIntegrity` (reused, not reimplemented) with
+  provider-specific valid domains (GoPlus/RugCheck supply fractions
+  [0,1] ×100; RugCheck topHoldersPercent and honeypot.is taxes [0,100];
+  holder_count a non-negative integer; RugCheck provider score any
+  finite). Explicitly rejected: null, undefined, empty/whitespace
+  strings, booleans, arrays, objects, NaN, ±Infinity, malformed
+  strings; out-of-domain values are unknown, never clamped. Legitimate
+  MEASURED zeros are preserved. No weight, threshold, verdict, score
+  version or confidence input changed.
+- **F4 part 2 — Shield provider request metrics.** Shield fetches
+  recorded no per-provider counters on the run receipt. Closure: both
+  GoPlus transport hops flow through `W.providerFetch.fetchJson` and
+  record MEASURED counters on the originating scan's run receipt
+  (`shield:provider:goplus-evm|goplus-solana:requests/attempts/
+  timeouts/retries/outcomes:*`), with per-scan run isolation;
+  retries/timeouts are recorded as measured zeros, never absent-and-
+  assumed; the legacy worker-first/direct-fallback request pattern is
+  preserved (the fallback hop IS the retry). The guard-fallback
+  invariant's stale `shield.js` bare-fetch exemption was removed by
+  the suite's own staleness check (no bare fetch remains).
+- **F1 (verified closed) — engine-null score overlay.** Both overlay
+  sites apply the frozen engine's score only when finite; the honest
+  gem-v2 heuristic stands otherwise (incomplete candidates stay
+  visible with the provisional marker).
+- **F2 (verified closed) — `{usd: null}` mapper shape.** score()'s
+  parser reuses the canonical strict parser; null/undefined are
+  explicitly UNKNOWN (unit-pinned).
+- **F3 (completed) — display-layer coercion.** The staged blob's
+  `moneyOrDash`/`pctOrDash` still re-coerced via `Number(n)`
+  (`Number(null) === 0` → "$0" for unknowns); the guards now test the
+  RAW value — measured zeros keep "$0", unknowns render the em-dash.
+- **F5 (found and fixed during browser acceptance) — latent render
+  crash.** The Shield result renderer referenced `flagOn`/`flagOff`
+  decoders that only existed inside `assessEvmRisk`'s scope: a GoPlus
+  response WITH holder rows threw `flagOn is not defined` at render
+  time. The decoders are hoisted to module scope so the assessment and
+  the renderer share the exact same decoding.
+- **Gitleaks precision (reviewed).** Two `generic-api-key` matches on
+  `SIGNALS_KEY` (`sm.radar-signals.v1`,
+  js/features/smart-radar-auto.js:30) and `JOURNAL_KEY`
+  (`decision_journal_v2`, js/features/journal.js:12) assessed false
+  positives on evidence (localStorage namespace constants, no
+  credentials, pre-existing on the audited baseline — verified present
+  on `bc50129`) and allowlisted in `.gitleaks.toml` as fully-anchored
+  exact-literal entries with documentation; negative-control verified
+  (`sm.radar-signals.v2`, `decision_journal_v1` and suffixed variants
+  remain flagged). No broad exclusions.
+
+### 8.3 Verification receipts (Node 22.23.3, final tree)
+
+| Check | Result |
+| --- | --- |
+| Unit (incl. 48 new WP-02C tests) | **1054 passing / 2 pending** (receipted WP-02B 1006 + 48) |
+| Integration | **30 passing** |
+| Security | **277 passing** — S5 green via the superseding executed scan `wp02c-final-integration` (§8.4) |
+| Playwright E2E (chromium headless shell 159.0.8154.6) | **51 passing** (36 receipted + 15: the 12 mandated browser acceptance scenarios against the real regenerated bundle + 3 F4 extension scenarios) |
+| cf-worker (frozen dir) | **43/43 passing** |
+| Build reproducibility | two consecutive `node concat.js` + `esbuild --minify` runs **byte-identical** |
+| bundle.js | sha256 `af61d1d846514100d760e1d22d2d76082d6f10e7beaf0eef885e23968dc3b072` (1,654,774 B) |
+| bundle.min.js | sha256 `bfc46a586f3c00a01c90763c029f8589ee53a63f1316b8bca4b041050d0a06b9` (788,525 B) |
+| Bundle execution | `dist/bundle.js` executes in an isolated browser realm with the WP-02 modules active (fixture 4 of the integration suite) |
+| WP-01 methodology comparison (`scripts/wp01c_scoring_comparison.js`) | main `c873ca3` vs final tree: 18 fixtures, 77 decision fields, **0 methodology differences** (only the runs' own `receivedAt` wall-clock values differ — the WP-01S precedent) |
+| Ledger | structural validation OK (0 warnings); `verifiedAt` freshness bumped in the same changeset |
+| CI at the delivery head | not applicable to this pass — the branch head is untouched by design (§8.5); CI validates the tree mechanically once §8.6's push lands |
+
+### 8.4 Superseding executed changeset scan
+
+`wp02c-final-integration` — 18 files, 2,904,912 B, gitleaks 8.30.1
+`detect --no-git`, **0 findings** — receipted in
+`docs/security/evidence/gitleaks-changeset-scan.json` per the
+receipt-lineage contract. First pass without the dispositions found
+exactly the 2 reviewed `generic-api-key` matches (§8.2). The manifest
+covers the ledger at its freshness-bumped size, closing the S5 chain.
+
+### 8.5 Delivery channel (why the branch head is untouched)
+
+The delivery environment holds **no ordinary git write credentials**
+(no SSH key, no credential helper, no gh session, no env token —
+verified again this pass) and the authorized integration's inline
+channel cannot transit the ~2.4 MB regenerated `dist/`. A source-only
+push would break the `Verify bundle is up to date` gate and regress
+the branch's green validation state, so no partial push was made. No
+force-push, no write-enabled workflow introduced, no plaintext token
+used or stored.
+
+### 8.6 The WP-02C delivery bundle (verified) and recovery
+
+The complete final tree — receipt-patched activation + F1–F5 closure
++ the WP-02C regression suites + the 15-scenario browser acceptance
+spec + both regenerated dist bundles + the freshness-bumped ledger +
+the superseding evidence receipts — is delivered as a Git bundle
+carrying ref `refs/heads/wp02c-final-tree` over prerequisite
+`bc50129…` (the current PR head; fast-forward recovery, no force). A
+tree cannot contain its own commit identity, so the delivery commit,
+tree and bundle-file SHA-256 are recorded in the DELIVERY RECEIPT
+shipped alongside the bundle (outside the repository tree). Recovery
+is hash-verified: a CLEAN clone of the PR branch + `git fetch <bundle>`
+recovers the receipted tree exactly (hash equality against the
+delivery receipt). Recovery and publication:
+
+```bash
+sha256sum weaver-wp02c-final.bundle   # = the SHA-256 receipted in the PR table
+git clone --branch feat/wp02-discovery-reliability https://github.com/ibis01/weaver.git wp02c-verify
+cd wp02c-verify
+git fetch /path/to/weaver-wp02c-final.bundle 'refs/heads/wp02c-final-tree:refs/heads/wp02c-final-tree'
+git checkout wp02c-final-tree
+git rev-parse 'wp02c-final-tree^{tree}'   # = the tree SHA receipted in the PR table
+nvm install 22.23.3 && nvm use 22.23.3 && npm ci && npm run test:unit   # optional re-verification
+git push origin wp02c-final-tree:feat/wp02-discovery-reliability        # fast-forward, no force
+```
+
+After that push CI validates the tree mechanically (rebuild == committed dist, all suites, ledger freshness, gitleaks) and the delivery becomes ready for independent acceptance.
+
+### 8.7 Frozen boundaries — respected
+
+No `cf-worker/` change; no scoring-weight/threshold change; no
+confidence-methodology change (`types.js` `computeConfidence`
+untouched); Window 4 untouched; freeze records and committed research
+observations untouched; no deployment performed; PR #80 not merged.

@@ -253,6 +253,10 @@
             e && (e.name === "AbortError" || e.name === "TimeoutError");
           errors.push((isAbort ? "timeout" : "network") + ":" + (e && e.message ? e.message : "failed"));
           _record(cfg.run, "provider-fetch:transport-failures", 1);
+          // WP-02A Phase D: timeouts are measured separately from other
+          // transport failures (the run receipt must distinguish "the
+          // provider was too slow" from "the network broke").
+          if (isAbort) _record(cfg.run, "provider-fetch:timeouts", 1);
           _record(cfg.run, "provider-fetch:attempt-duration-ms", undefined, Date.now() - attemptStarted);
           if (guard) _failGuard(guard, guardKey);
           if (attempt < cfg.attempts) {

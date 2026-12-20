@@ -39,6 +39,12 @@ const files = [
   // ── API Layer ─────────────────────────────────────────────────
   "js/api/schemas.js",
   "js/api/request-guard.js",
+  // WP-02 Phase D observability (run receipts) must load before the
+  // Phase B provider-fetch layer that records into it.
+  "js/intelligence/run-metrics.js",
+  // WP-02 Phase B resilient ingestion boundary (retries, backoff,
+  // Retry-After, outcome classification, per-origin concurrency cap).
+  "js/api/provider-fetch.js",
   "js/api/prices.js",
   "js/api/snapshot.js",
 

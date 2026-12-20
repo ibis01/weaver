@@ -960,6 +960,16 @@ code {
   background: rgba(99, 102, 241, 0.1);
   color: var(--brand);
 }
+/* WP-02B Phase D: incomplete-evidence candidates stay visible for
+   inspection but are explicitly marked provisional — never presented
+   as a completed recommendation. */
+.tag.tag-provisional {
+  font-size: 10px;
+  padding: 3px 8px;
+  color: var(--muted);
+  background: rgba(154, 163, 178, 0.08);
+  border: 1px dashed var(--muted);
+}
 .tag-lg {
   font-size: 12px;
   padding: 5px 10px;

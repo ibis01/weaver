@@ -157,6 +157,63 @@ W.shield = (() => {
     return div.innerHTML;
   }
 
+  // ── WP-02C F4 closure — provider numeric normalization ────────
+  // The intake paths used `parseFloat(...)` + an isFinite check with a
+  // "0.0" STRING fallback (or `|| 0`), so a MISSING provider
+  // measurement rendered — and scored — as a measured zero: fabricated
+  // "0.0% tax", "0 holders", underestimated holder concentration.
+  // Receipted as finding F4; this is the authorized closure.
+  //
+  // Contract (mirrors js/intelligence/numeric.js, the canonical
+  // authority, reused here whenever it is loaded):
+  //   - Explicitly REJECTED → null (unknown): null, undefined, empty or
+  //     whitespace-only strings, booleans, arrays, objects, NaN,
+  //     ±Infinity, malformed numeric strings (parseFloat accepted
+  //     "12abc" as 12).
+  //   - Preserved: legitimate MEASURED zeros (a real 0% tax, a real 0
+  //     holder count) — never laundered into unknown.
+  //   - Provider-specific VALID DOMAINS are enforced on top; an
+  //     out-of-domain finite value is invalid data (null), never
+  //     clamped into plausibility.
+  function numStrict(v) {
+    const N = W.numericIntegrity;
+    if (N && typeof N.parseFiniteNumber === "function") {
+      return N.parseFiniteNumber(v);
+    }
+    if (typeof v !== "number" && typeof v !== "string") return null;
+    if (typeof v === "string" && v.trim() === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  // Fractions in [0, 1]: GoPlus EVM buy_tax/sell_tax/holder percent are
+  // fractions of supply ("0.1" = 10%).
+  function numFraction01(v) {
+    const n = numStrict(v);
+    return n !== null && n >= 0 && n <= 1 ? n : null;
+  }
+
+  // Percentages in [0, 100]: honeypot-style taxes and the Solana
+  // Token-2022 transfer fee arrive as percent numbers.
+  function numPercent0100(v) {
+    const n = numStrict(v);
+    return n !== null && n >= 0 && n <= 100 ? n : null;
+  }
+
+  // Non-negative integer counts: holder_count. A missing count is
+  // unknown — the previous `Number(null) === 0` fabricated "0 holders".
+  function numNonNegativeInt(v) {
+    const N = W.numericIntegrity;
+    const n =
+      N && typeof N.parseNonNegativeInteger === "function"
+        ? N.parseNonNegativeInteger(v)
+        : (() => {
+            const p = numStrict(v);
+            return p !== null && Number.isInteger(p) && p >= 0 ? p : null;
+          })();
+    return n;
+  }
+
   function shortAddr(addr) {
     if (!addr) return "—";
     return addr.slice(0, 6) + "…" + addr.slice(-4);
@@ -207,32 +264,142 @@ W.shield = (() => {
 
   // ── Fetch from GoPlus ─────────────────────────────────
 
-  async function fetchTokenSecurity(chainId, address) {
+  // ── WP-02C F4 part 2 — Shield provider request metrics ─────────
+  // Every Shield transport hop goes through the resilient provider-fetch
+  // boundary (W.providerFetch.fetchJson) and records MEASURED counters
+  // on the run receipt of the scan that originated the request:
+  //
+  //   shield:provider:<provider>:requests     — logical requests (1 per
+  //                                             Shield fetch call)
+  //   shield:provider:<provider>:attempts     — network attempts made
+  //                                             (worker hop + fallback
+  //                                             hop)
+  //   shield:provider:<provider>:timeouts     — attempts that ended in
+  //                                             a timeout abort
+  //   shield:provider:<provider>:retries      — fallback hops actually
+  //                                             used (0 or 1 — measured,
+  //                                             never assumed)
+  //   shield:provider:<provider>:outcomes:ok|confirmed-empty|invalid|
+  //     unavailable|rate-limited              — final request outcome
+  //                                             (exactly one)
+  //
+  // Nothing is inferred or fabricated: a counter is written only for
+  // what actually happened, and a 0 is written as a measured zero when
+  // the event did not occur. Each scan threads its OWN run recorder, so
+  // concurrent scans stay isolated (one scan's receipt can never count
+  // another scan's traffic). The legacy request pattern is preserved:
+  // worker first, then one direct fallback, one attempt each — the
+  // fallback hop IS the retry.
+  const SHIELD_METRIC_PREFIX = "shield:provider";
+
+  function shieldMetricsKey(provider, measurement) {
+    return `${SHIELD_METRIC_PREFIX}:${provider}:${measurement}`;
+  }
+
+  function countMeasured(run, key, delta) {
+    if (!run || typeof run.count !== "function") return;
+    try {
+      run.count(key, delta === undefined ? 1 : delta);
+    } catch (e) {
+      // A closed run must never break a fetch — metrics are
+      // bookkeeping, not control flow.
+    }
+  }
+
+  function shieldOutcomeOf(res, body) {
+    // Classification per hop result (providerFetch contract kinds):
+    //   transport/HTTP failure       → unavailable
+    //   4xx / non-JSON / bad schema  → invalid
+    //   provider body code 4012/4029 → rate-limited (GoPlus body code,
+    //                                  not an HTTP status)
+    //   otherwise                    → ok (caller inspects the payload)
+    if (!res || res.kind === "unavailable") return "unavailable";
+    if (res.kind === "invalid") return "invalid";
+    const code = body && typeof body === "object" ? body.code : undefined;
+    if (code === 4012 || code === 4029) return "rate-limited";
+    return "ok";
+  }
+
+  function shieldTimeoutsOf(res) {
+    if (!res || !Array.isArray(res.errors)) return 0;
+    return res.errors.filter((e) =>
+      typeof e === "string" && e.startsWith("timeout"),
+    ).length;
+  }
+
+  // One transport hop through the resilient boundary. Records the
+  // measured attempt/timeout counters for this hop on the run.
+  async function shieldHop(url, provider, run, transportOpts) {
+    const res = await W.providerFetch.fetchJson(url, {
+      attempts: 1,
+      timeoutMs: 10000,
+      fetchFn: transportOpts.fetchFn,
+      delayFn: transportOpts.delayFn,
+    });
+    countMeasured(run, shieldMetricsKey(provider, "attempts"), 1);
+    const timeouts = shieldTimeoutsOf(res);
+    if (timeouts > 0) {
+      countMeasured(run, shieldMetricsKey(provider, "timeouts"), timeouts);
+    }
+    return res;
+  }
+
+  function finalizeShieldOutcome(run, provider, outcome) {
+    countMeasured(run, shieldMetricsKey(provider, "outcomes:" + outcome), 1);
+  }
+
+  async function fetchTokenSecurity(chainId, address, opts = {}) {
     // Check local cache first
     const cached = getCached(chainId, address);
     if (cached) return cached;
+
+    const run =
+      opts && opts.run && typeof opts.run === "object" ? opts.run : null;
+    const provider = "goplus-evm";
+    const transportOpts = {
+      fetchFn: opts && typeof opts.fetchFn === "function" ? opts.fetchFn : undefined,
+      delayFn: opts && typeof opts.delayFn === "function" ? opts.delayFn : undefined,
+    };
 
     const targetUrl = `${GOPLUS_API}/${chainId}?contract_addresses=${encodeURIComponent(address.toLowerCase())}`;
     const workerUrl = `${WORKER_PROXY_BASE}/goplus/evm/${chainId}?contract_addresses=${encodeURIComponent(address.toLowerCase())}`;
 
     let lastError = null;
 
+    countMeasured(run, shieldMetricsKey(provider, "requests"), 1);
+    // Measured zeros first: at request start, zero retries and zero
+    // timeouts are OBSERVED facts (the hop code increments them when
+    // they actually occur) — never absent-and-assumed.
+    countMeasured(run, shieldMetricsKey(provider, "retries"), 0);
+    countMeasured(run, shieldMetricsKey(provider, "timeouts"), 0);
+
     // 1. Try the Worker first (it has built-in caching)
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10000);
-      const response = await fetch(workerUrl, { signal: controller.signal });
-      clearTimeout(timeout);
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.code === 1) {
+      const res = await shieldHop(workerUrl, provider, run, transportOpts);
+      if (res.kind === "ok") {
+        const data = res.value;
+        const outcome = shieldOutcomeOf(res, data);
+        if (outcome === "ok" && data && data.code === 1) {
+          finalizeShieldOutcome(run, provider, "ok");
           setCache(chainId, address, data);
           return data;
         }
-        if (data.code !== 4029 && data.code !== 4012 && data.code !== 0) {
-          throw new Error(data.message || "API error");
+        if (outcome === "rate-limited" || (data && data.code === 0)) {
+          // GoPlus said "rate limited" / "no data" — fall through to
+          // the direct hop; the outcome is recorded when the request
+          // finishes (never fabricated as a success here).
+        } else {
+          throw new Error(
+            (data && data.message) || "API error",
+          );
         }
+      } else {
+        // unavailable/invalid at the worker hop — fall through.
+        lastError = new Error(
+          res.errors && res.errors.length
+            ? res.errors.join(", ")
+            : `worker hop ${res.kind}`,
+        );
       }
     } catch (e) {
       console.warn(
@@ -242,17 +409,28 @@ W.shield = (() => {
       lastError = e;
     }
 
-    // 2. Fallback to direct GoPlus fetch
+    // 2. Fallback to direct GoPlus fetch — the measured retry hop.
+    countMeasured(run, shieldMetricsKey(provider, "retries"), 1);
+    let outcomeRecorded = false;
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10000);
-      const response = await fetch(targetUrl, { signal: controller.signal });
-      clearTimeout(timeout);
-
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = await response.json();
-
-      if (data.code === 4012 || data.code === 4029) {
+      const res = await shieldHop(targetUrl, provider, run, transportOpts);
+      if (res.kind !== "ok") {
+        const outcome = shieldOutcomeOf(res, null);
+        finalizeShieldOutcome(run, provider, outcome);
+        outcomeRecorded = true;
+        throw new Error(
+          res.lastStatus
+            ? `HTTP ${res.lastStatus}`
+            : (res.errors && res.errors.length
+              ? res.errors.join(", ")
+              : res.kind),
+        );
+      }
+      const data = res.value;
+      const outcome = shieldOutcomeOf(res, data);
+      if (outcome === "rate-limited") {
+        finalizeShieldOutcome(run, provider, "rate-limited");
+        outcomeRecorded = true;
         const err = new Error(
           "GoPlus is rate-limiting right now. Please wait a few seconds and retry.",
         );
@@ -260,13 +438,18 @@ W.shield = (() => {
         throw err;
       }
       if (data.code !== 1) {
+        finalizeShieldOutcome(run, provider, "invalid");
+        outcomeRecorded = true;
         throw new Error(data.message || "API error");
       }
-
+      finalizeShieldOutcome(run, provider, "ok");
+      outcomeRecorded = true;
       setCache(chainId, address, data);
       return data;
     } catch (e) {
-      clearTimeout(timeout);
+      if (run && typeof run.count === "function" && !outcomeRecorded) {
+        finalizeShieldOutcome(run, provider, "unavailable");
+      }
       lastError = e;
       console.warn("[Shield] GoPlus direct request failed:", e.message);
     }
@@ -279,9 +462,17 @@ W.shield = (() => {
   // schema (mint/freeze/close authorities instead of honeypot/proxy/tax
   // fields) — see renderSolanaResults below.
 
-  async function fetchSolanaTokenSecurity(address) {
+  async function fetchSolanaTokenSecurity(address, opts = {}) {
     const cached = getCached("solana", address);
     if (cached) return cached;
+
+    const run =
+      opts && opts.run && typeof opts.run === "object" ? opts.run : null;
+    const provider = "goplus-solana";
+    const transportOpts = {
+      fetchFn: opts && typeof opts.fetchFn === "function" ? opts.fetchFn : undefined,
+      delayFn: opts && typeof opts.delayFn === "function" ? opts.delayFn : undefined,
+    };
 
     // Address case matters for Solana — never lowercase it.
     const targetUrl = `${GOPLUS_SOLANA_API}?contract_addresses=${encodeURIComponent(address)}`;
@@ -289,22 +480,33 @@ W.shield = (() => {
 
     let lastError = null;
 
+    countMeasured(run, shieldMetricsKey(provider, "requests"), 1);
+    // Measured zeros first (see fetchTokenSecurity).
+    countMeasured(run, shieldMetricsKey(provider, "retries"), 0);
+    countMeasured(run, shieldMetricsKey(provider, "timeouts"), 0);
+
     // 1. Try the Worker first
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10000);
-      const response = await fetch(workerUrl, { signal: controller.signal });
-      clearTimeout(timeout);
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.code === 1) {
+      const res = await shieldHop(workerUrl, provider, run, transportOpts);
+      if (res.kind === "ok") {
+        const data = res.value;
+        const outcome = shieldOutcomeOf(res, data);
+        if (outcome === "ok" && data && data.code === 1) {
+          finalizeShieldOutcome(run, provider, "ok");
           setCache("solana", address, data);
           return data;
         }
-        if (data.code !== 4029 && data.code !== 4012 && data.code !== 0) {
-          throw new Error(data.message || "API error");
+        if (outcome === "rate-limited" || (data && data.code === 0)) {
+          // rate limited / no data — fall through to the direct hop.
+        } else {
+          throw new Error((data && data.message) || "API error");
         }
+      } else {
+        lastError = new Error(
+          res.errors && res.errors.length
+            ? res.errors.join(", ")
+            : `worker hop ${res.kind}`,
+        );
       }
     } catch (e) {
       console.warn(
@@ -314,17 +516,28 @@ W.shield = (() => {
       lastError = e;
     }
 
-    // 2. Fallback to direct fetch
+    // 2. Fallback to direct fetch — the measured retry hop.
+    countMeasured(run, shieldMetricsKey(provider, "retries"), 1);
+    let outcomeRecorded = false;
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10000);
-      const response = await fetch(targetUrl, { signal: controller.signal });
-      clearTimeout(timeout);
-
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = await response.json();
-
-      if (data.code === 4012 || data.code === 4029) {
+      const res = await shieldHop(targetUrl, provider, run, transportOpts);
+      if (res.kind !== "ok") {
+        const outcome = shieldOutcomeOf(res, null);
+        finalizeShieldOutcome(run, provider, outcome);
+        outcomeRecorded = true;
+        throw new Error(
+          res.lastStatus
+            ? `HTTP ${res.lastStatus}`
+            : (res.errors && res.errors.length
+              ? res.errors.join(", ")
+              : res.kind),
+        );
+      }
+      const data = res.value;
+      const outcome = shieldOutcomeOf(res, data);
+      if (outcome === "rate-limited") {
+        finalizeShieldOutcome(run, provider, "rate-limited");
+        outcomeRecorded = true;
         const err = new Error(
           "GoPlus is rate-limiting right now. Please wait a few seconds and retry.",
         );
@@ -332,13 +545,18 @@ W.shield = (() => {
         throw err;
       }
       if (data.code !== 1) {
+        finalizeShieldOutcome(run, provider, "invalid");
+        outcomeRecorded = true;
         throw new Error(data.message || "API error");
       }
-
+      finalizeShieldOutcome(run, provider, "ok");
+      outcomeRecorded = true;
       setCache("solana", address, data);
       return data;
     } catch (e) {
-      clearTimeout(timeout);
+      if (run && typeof run.count === "function" && !outcomeRecorded) {
+        finalizeShieldOutcome(run, provider, "unavailable");
+      }
       lastError = e;
       console.warn("[Shield] GoPlus Solana direct request failed:", e.message);
     }
@@ -350,14 +568,23 @@ W.shield = (() => {
 
   // ── Risk Assessment (pure — no DOM, reusable by other modules) ────
 
+  // ── Tri-state boolean flag decoders ──────────────────
+  // GoPlus field types have drifted between responses: boolean flags
+  // arrive as either number (0/1) or string ("0"/"1") depending on
+  // endpoint and version. Both the risk assessment and the result
+  // renderer decode with these — hoisted to module scope so the
+  // renderer shares the exact same decoder (WP-02C: a render-time
+  // ReferenceError on the holder tables when the provider reports
+  // holder rows was a latent defect surfaced by the acceptance gate).
+  const flagOn = (v) => v === 1 || v === "1";
+  const flagOff = (v) => v === 0 || v === "0";
+
   function assessEvmRisk(result) {
     // GoPlus field types have drifted between responses: boolean flags
     // arrive as either number (0/1) or string ("0"/"1") depending on
     // endpoint and version. A strict numeric comparison on is_locked
     // would misreport a string "1" as unlocked — a false "not locked"
     // verdict. Coerce defensively on both shapes (unknown ≠ safe).
-    const flagOn = (v) => v === 1 || v === "1";
-    const flagOff = (v) => v === 0 || v === "0";
     const isHoneypot = result.is_honeypot === "1";
     const isMintable = result.is_mintable === "1";
     const isProxy = result.is_proxy === "1";
@@ -389,14 +616,15 @@ W.shield = (() => {
           : null
       : null;
 
-    const buyTaxRaw = parseFloat(result.buy_tax);
-    const buyTax = Number.isFinite(buyTaxRaw)
-      ? (buyTaxRaw * 100).toFixed(1)
-      : "0.0";
-    const sellTaxRaw = parseFloat(result.sell_tax);
-    const sellTax = Number.isFinite(sellTaxRaw)
-      ? (sellTaxRaw * 100).toFixed(1)
-      : "0.0";
+    // WP-02C F4: GoPlus EVM taxes arrive as supply-fraction strings
+    // ("0.1" = 10%). Missing/malformed/out-of-domain → null (unknown);
+    // a measured zero stays 0. The previous code rendered the NaN fall-
+    // through as the STRING "0.0" — a fabricated zero-tax reading for
+    // absent data, displayed with a green "safe" class.
+    const buyTaxFraction = numFraction01(result.buy_tax);
+    const sellTaxFraction = numFraction01(result.sell_tax);
+    const buyTax = buyTaxFraction !== null ? buyTaxFraction * 100 : null;
+    const sellTax = sellTaxFraction !== null ? sellTaxFraction * 100 : null;
 
     let riskScore = 0;
     const risks = [];
@@ -417,13 +645,17 @@ W.shield = (() => {
       riskScore += 15;
       risks.push("⚠️ Liquidity not locked");
     }
-    if (parseFloat(buyTax) > 5) {
+    // Measured trigger only: a MISSING tax measurement never adds the
+    // tax weight (identical to the previous NaN>5 === false behavior —
+    // the weights and thresholds are unchanged), but the unknown tax is
+    // no longer DISPLAYED as a measured 0.0% either.
+    if (buyTax !== null && buyTax > 5) {
       riskScore += 10;
-      risks.push(`⚠️ High buy tax (${buyTax}%)`);
+      risks.push(`⚠️ High buy tax (${buyTax.toFixed(1)}%)`);
     }
-    if (parseFloat(sellTax) > 5) {
+    if (sellTax !== null && sellTax > 5) {
       riskScore += 10;
-      risks.push(`⚠️ High sell tax (${sellTax}%)`);
+      risks.push(`⚠️ High sell tax (${sellTax.toFixed(1)}%)`);
     }
     if (!isOwnerRenounced) {
       riskScore += 5;
@@ -441,31 +673,40 @@ W.shield = (() => {
           : ["🟢 No identified risk indicators", "no-identified-risk"];
 
     // ── Holder concentration (measured, not judged) ─────────
-    // GoPlus's response already contains this; we surface it on the
-    // assessment so downstream modules (market-structure.js) can read
-    // it without re-fetching. This is a measurement, not a
-    // classification: the shield assessment reports what the
-    // provider said. Interpretation belongs to consumers.
-    const rawHolderCount = Number(result.holder_count);
-    const holderCount = Number.isFinite(rawHolderCount) ? rawHolderCount : null;
+    // WP-02C F4: holder_count is a non-negative integer observation; a
+    // missing count is unknown (the previous Number(null) === 0
+    // fabricated "0 holders").
+    const holderCount = numNonNegativeInt(result.holder_count);
 
     const holdersList = Array.isArray(result.holders) ? result.holders : [];
     const top10Holders = holdersList
       .slice(0, 10)
       .map((h) => {
-        const pct = parseFloat(h.percent);
+        // GoPlus holder percentages are supply fractions ("0.42" =
+        // 42%); malformed or out-of-domain values are unknown, not 0.
+        const pctFraction = numFraction01(h && h.percent);
         return {
-          address: typeof h.address === "string" ? h.address : null,
-          percent: Number.isFinite(pct) ? pct * 100 : null,
-          isContract: flagOn(h.is_contract),
-          isLocked: flagOn(h.is_locked),
-          tag: typeof h.tag === "string" ? h.tag : null,
+          address: h && typeof h.address === "string" ? h.address : null,
+          percent: pctFraction !== null ? pctFraction * 100 : null,
+          isContract: flagOn(h && h.is_contract),
+          isLocked: flagOn(h && h.is_locked),
+          tag: h && typeof h.tag === "string" ? h.tag : null,
         };
       })
       .filter((h) => h.address);
 
-    const top10Pct = top10Holders.length
-      ? top10Holders.reduce((sum, h) => sum + (h.percent || 0), 0)
+    // WP-02C F4: top10Pct is a MEASUREMENT only when the top-10
+    // distribution is FULLY measured. The previous `h.percent || 0`
+    // summed a partial distribution — presenting an underestimated
+    // concentration as a complete reading (fabricated LOW
+    // concentration). Any unknown member → unknown total (null);
+    // downstream (market-structure, eligibility) already renders a
+    // null top10Pct as "unknown" and never as a safe reading.
+    const top10FullyMeasured =
+      top10Holders.length > 0 &&
+      top10Holders.every((h) => h.percent !== null);
+    const top10Pct = top10FullyMeasured
+      ? top10Holders.reduce((sum, h) => sum + h.percent, 0)
       : null;
 
     const lpHoldersList = Array.isArray(result.lp_holders)
@@ -565,12 +806,30 @@ W.shield = (() => {
     const isLpLocked = assessment.flags.isLpLocked;
     const buyTax = assessment.buyTax;
     const sellTax = assessment.sellTax;
-    const holderCount = result.holder_count || 0;
-    const totalSupply = result.total_supply
-      ? parseFloat(result.total_supply).toLocaleString(undefined, {
-          maximumFractionDigits: 0,
-        })
-      : "Unknown";
+    // WP-02C F4: the assessment carries the strictly parsed count; an
+    // unknown holder count renders as an explicit sentinel, never as a
+    // fabricated "0 Holders".
+    const holderCount = assessment.holders.count;
+    const totalSupply =
+      numStrict(result.total_supply) !== null
+        ? numStrict(result.total_supply).toLocaleString(undefined, {
+            maximumFractionDigits: 0,
+          })
+        : "Unknown";
+
+    // Tax display sentinels — unknown tax is "—", never "0.0%".
+    const taxCell = (t) =>
+      t === null
+        ? '<b class="muted">—</b>'
+        : `<b class="${t > 5 ? "text-down" : "text-up"}">${t.toFixed(1)}%</b>`;
+    const taxMeterPct =
+      buyTax !== null && sellTax !== null
+        ? Math.min(100, (buyTax + sellTax) * 2)
+        : null;
+    const taxMaxMeasured = Math.max(
+      buyTax === null ? 0 : buyTax,
+      sellTax === null ? 0 : sellTax,
+    );
 
     // ── Top holders ──────────────────────────────────
     const topHolders = (result.holders || []).slice(0, 5);
@@ -582,7 +841,7 @@ W.shield = (() => {
         <div class="watch-head">
           <div>
             <h2>${escapeHTML(result.token_name || "Unknown")} <span class="muted">${escapeHTML(result.token_symbol || "")}</span></h2>
-            <p class="muted small">${chain.icon} ${chain.name} · ${holderCount} Holders · Supply: ${totalSupply}</p>
+            <p class="muted small">${chain.icon} ${chain.name} · ${holderCount === null ? "—" : holderCount} Holders · Supply: ${totalSupply}</p>
           </div>
          <div class="text-right">
               <span class="tag tag-xl ${riskLevel[1]}">${riskLevel[0]}</span>
@@ -612,13 +871,17 @@ W.shield = (() => {
         </div>
         <div class="card">
           <h3>💰 Taxes & Fees</h3>
-          <div class="kv-row"><span>Buy Tax</span> <b class="${parseFloat(buyTax) > 5 ? "text-down" : "text-up"}">${buyTax}%</b></div>
-          <div class="kv-row"><span>Sell Tax</span> <b class="${parseFloat(sellTax) > 5 ? "text-down" : "text-up"}">${sellTax}%</b></div>
+          <div class="kv-row"><span>Buy Tax</span> ${taxCell(buyTax)}</div>
+          <div class="kv-row"><span>Sell Tax</span> ${taxCell(sellTax)}</div>
           <div class="meter-label mt">Tax Severity</div>
           <div class="meter-bar">
-            <div class="meter-fill meter-fill-${pctBucket(Math.min(100, (parseFloat(buyTax) + parseFloat(sellTax)) * 2))} ${Math.max(parseFloat(buyTax), parseFloat(sellTax)) > 5 ? "meter-fill-down" : "meter-fill-up"}"></div>
+            <div class="meter-fill meter-fill-${taxMeterPct === null ? 0 : pctBucket(taxMeterPct)} ${taxMaxMeasured > 5 ? "meter-fill-down" : "meter-fill-up"}"></div>
           </div>
-          <p class="muted small mt">Taxes > 5% are often used to drain buyer funds. 0/0 is ideal.</p>
+          ${
+            taxMeterPct === null
+              ? '<p class="muted small">Tax severity unknown — the provider did not report a complete tax measurement.</p>'
+              : '<p class="muted small mt">Taxes > 5% are often used to drain buyer funds. 0/0 is ideal.</p>'
+          }
         </div>
       </div>
 
@@ -630,16 +893,23 @@ W.shield = (() => {
               <thead><tr><th>Address</th><th>Tag</th><th>Supply %</th><th>Status</th></tr></thead>
               <tbody>
                 ${topHolders
-                  .map(
-                    (h) => `
+                  .map((h) => {
+                    // WP-02C F4: strict per-holder percent — malformed or
+                    // missing values render as "—", never as 0.00%.
+                    const pctFraction = numFraction01(h && h.percent);
+                    const pctCell =
+                      pctFraction === null
+                        ? '<span class="muted">—</span>'
+                        : `<b>${(pctFraction * 100).toFixed(2)}%</b>`;
+                    return `
                   <tr>
                     <td><code>${shortAddr(h.address)}</code></td>
                     <td>${h.tag ? `<span class="tag rank">${escapeHTML(h.tag)}</span>` : '<span class="muted">—</span>'}</td>
-                    <td><b>${(parseFloat(h.percent) * 100).toFixed(2)}%</b></td>
+                    <td>${pctCell}</td>
                     <td>${flagOn(h.is_contract) ? '<span class="tag">Contract</span>' : flagOn(h.is_locked) ? '<span class="tag buy">Locked</span>' : '<span class="tag neutral">Wallet</span>'}</td>
                   </tr>
-                `,
-                  )
+                `;
+                  })
                   .join("")}
               </tbody>
             </table>
@@ -655,15 +925,21 @@ W.shield = (() => {
                 <thead><tr><th>Address</th><th>LP Share</th><th>Locked</th></tr></thead>
                 <tbody>
                   ${lpHolders
-                    .map(
-                      (lp) => `
+                    .map((lp) => {
+                      // WP-02C F4: strict LP share — unknown is "—".
+                      const lpPctFraction = numFraction01(lp && lp.percent);
+                      const lpPctCell =
+                        lpPctFraction === null
+                          ? '<span class="muted">—</span>'
+                          : `<b>${(lpPctFraction * 100).toFixed(2)}%</b>`;
+                      return `
                     <tr>
                       <td><code>${shortAddr(lp.address)}</code></td>
-                      <td>${(parseFloat(lp.percent) * 100).toFixed(2)}%</td>
+                      <td>${lpPctCell}</td>
                       <td>${lp && flagOn(lp.is_locked) ? '<span class="tag buy">🔒 Locked</span>' : lp && flagOff(lp.is_locked) ? '<span class="tag sell">⚠️ Unlocked</span>' : '<span class="tag muted">Unknown</span>'}</td>
                     </tr>
-                  `,
-                    )
+                  `;
+                    })
                     .join("")}
                 </tbody>
               </table>
@@ -715,8 +991,15 @@ W.shield = (() => {
     const closable = readSolanaFlag(result.closable);
     const metadataMutable = readSolanaFlag(result.metadata_mutable);
     const balanceMutable = readSolanaFlag(result.balance_mutable_authority);
-    const transferFeePct =
-      parseFloat(result.transfer_fee?.pct ?? result.transfer_fee ?? 0) || 0;
+    // WP-02C F4: the transfer fee is a percent measurement (0–100).
+    // Missing/malformed → unknown (null). The previous
+    // `parseFloat(...) || 0` fabricated a measured 0% fee — displayed
+    // with a green "ideal" reading — for absent data.
+    const transferFeePct = numPercent0100(
+      result.transfer_fee && typeof result.transfer_fee === "object"
+        ? result.transfer_fee.pct
+        : result.transfer_fee,
+    );
     const isTrusted =
       result.trusted_token === "1" || result.trusted_token === 1;
 
@@ -745,7 +1028,7 @@ W.shield = (() => {
       riskScore += 10;
       risks.push("⚠️ Token metadata can still be changed");
     }
-    if (transferFeePct > 0) {
+    if (transferFeePct !== null && transferFeePct > 0) {
       riskScore += transferFeePct > 5 ? 15 : 5;
       risks.push(`⚠️ Transfer fee: ${transferFeePct}%`);
     }
@@ -819,12 +1102,16 @@ W.shield = (() => {
     const transferFeePct = assessment.transferFeePct;
     const isTrusted = assessment.isTrusted;
 
-    const holderCount = result.holder_count || 0;
-    const totalSupply = result.total_supply
-      ? parseFloat(result.total_supply).toLocaleString(undefined, {
-          maximumFractionDigits: 0,
-        })
-      : "Unknown";
+    // WP-02C F4: the Solana endpoint does not return a holder
+    // distribution (declared gap in the assessment) — the holder count
+    // renders as the unknown sentinel, never as "0 Holders".
+    const holderCount = numNonNegativeInt(result.holder_count);
+    const totalSupply =
+      numStrict(result.total_supply) !== null
+        ? numStrict(result.total_supply).toLocaleString(undefined, {
+            maximumFractionDigits: 0,
+          })
+        : "Unknown";
 
     const flagBadge = (flag, activeLabel, safeLabel) => {
       if (flag.active === null) return `<b class="muted">UNKNOWN</b>`;
@@ -838,7 +1125,7 @@ W.shield = (() => {
         <div class="watch-head">
           <div>
             <h2>${escapeHTML(result.token_name || "Unknown")} <span class="muted">${escapeHTML(result.token_symbol || "")}</span></h2>
-            <p class="muted small">${chain.icon} ${chain.name} · ${holderCount} Holders · Supply: ${totalSupply}${isTrusted ? ' · <span class="tag buy">✓ Trusted</span>' : ""}</p>
+            <p class="muted small">${chain.icon} ${chain.name} · ${holderCount === null ? "—" : holderCount} Holders · Supply: ${totalSupply}${isTrusted ? ' · <span class="tag buy">✓ Trusted</span>' : ""}</p>
           </div>
              <div class="text-right">
              <span class="tag tag-xl ${riskLevel[1]}">${riskLevel[0]}</span>
@@ -868,7 +1155,7 @@ W.shield = (() => {
         </div>
         <div class="card">
           <h3>💰 Transfer Fee</h3>
-          <div class="kv-row"><span>Current Fee</span> <b class="${transferFeePct > 5 ? "text-down" : "text-up"}">${transferFeePct}%</b></div>
+          <div class="kv-row"><span>Current Fee</span> <b class="${transferFeePct === null ? "muted" : transferFeePct > 5 ? "text-down" : "text-up"}">${transferFeePct === null ? "—" : transferFeePct + "%"}</b></div>
           <p class="muted small mt">Solana Token-2022 tokens can charge a fee on every transfer. 0% is ideal.</p>
           <p class="muted small mt">⚠️ This audit uses GoPlus's Solana Token Security API, which is in beta — cross-check important findings on <a href="https://solscan.io/token/${escapeHTML(address)}" target="_blank" rel="noopener noreferrer">Solscan</a> or RugCheck before trading.</p>
         </div>
@@ -899,9 +1186,22 @@ W.shield = (() => {
       return;
     }
 
+    // WP-02C F4 part 2: this scan gets its OWN run recorder — the
+    // provider hops record their measured counters here, isolated from
+    // any concurrent scan. The receipt is taken at the end (frozen) and
+    // exposed via W.shield.lastRunMetrics() for observability.
+    let run = null;
+    if (W.runMetrics && typeof W.runMetrics.createRun === "function") {
+      try {
+        run = W.runMetrics.createRun("shield:scan");
+      } catch (e) {
+        run = null; // observability must never break the scan
+      }
+    }
+
     try {
       if (chainKey === "solana") {
-        const data = await fetchSolanaTokenSecurity(addr);
+        const data = await fetchSolanaTokenSecurity(addr, { run });
         const result = data.result && data.result[addr];
 
         if (!result) {
@@ -917,7 +1217,7 @@ W.shield = (() => {
         return;
       }
 
-      const data = await fetchTokenSecurity(chain.id, addr);
+      const data = await fetchTokenSecurity(chain.id, addr, { run });
       const result = data.result && data.result[addr.toLowerCase()];
 
       if (!result) {
@@ -937,8 +1237,23 @@ W.shield = (() => {
         "Scan failed",
         `Error: ${escapeHTML(e.message)}. Try again later or use a different chain.`,
       );
+    } finally {
+      // Freeze the run receipt even on failure paths — the measured
+      // counters up to the failure are real observations.
+      if (run) {
+        try {
+          _lastRunMetrics = run.snapshot();
+        } catch (e) {
+          /* already snapshotted */
+        }
+      }
     }
   }
+
+  // WP-02C F4 part 2: the frozen metrics receipt of the most recent
+  // scan() (null before the first scan completes). Observers read this
+  // instead of reaching into the run, which is closed after snapshot.
+  let _lastRunMetrics = null;
 
   // ── Render ─────────────────────────────────────────────
 
@@ -1055,19 +1370,26 @@ W.shield = (() => {
   // the HTML card — returns the same assessment shape scan() renders
   // from, or null if no data was found. Errors propagate to the caller
   // so they can be surfaced honestly rather than swallowed here.
-  async function check(address, chainKey) {
+  //
+  // WP-02C F4 part 2: opts.run threads the CALLING scan's run recorder
+  // so these requests contribute their measured per-provider counters
+  // to the scan that originated them (gems enrichment passes its scan
+  // run). Without a run, the fetches still work — no metrics are
+  // fabricated.
+  async function check(address, chainKey, opts = {}) {
     if (!isValidAddress(address, chainKey)) {
       throw new Error(`Invalid ${chainKey} address`);
     }
+    const runOpts = { run: opts && opts.run ? opts.run : null };
     if (chainKey === "solana") {
-      const data = await fetchSolanaTokenSecurity(address);
+      const data = await fetchSolanaTokenSecurity(address, runOpts);
       const result = data.result && data.result[address];
       if (!result) return null;
       return assessSolanaRisk(result);
     }
     const chain = CHAINS[chainKey];
     if (!chain) throw new Error(`Unsupported chain: ${chainKey}`);
-    const data = await fetchTokenSecurity(chain.id, address);
+    const data = await fetchTokenSecurity(chain.id, address, runOpts);
     const result = data.result && data.result[address.toLowerCase()];
     if (!result) return null;
     return assessEvmRisk(result);
@@ -1084,6 +1406,10 @@ W.shield = (() => {
     fetchSolanaTokenSecurity,
     rememberEvidence,
     getEvidence,
+    // WP-02C F4 part 2: frozen metrics receipt of the most recent
+    // scan() — measured attempt/timeout/retry/outcome counters per
+    // provider, unknown keys never zero-filled.
+    lastRunMetrics: () => _lastRunMetrics,
     // Authoritative high-risk predicate and threshold. Consumers (e.g.
     // Gem Agent) MUST call isHighRisk() rather than duplicating the
     // numeric threshold.

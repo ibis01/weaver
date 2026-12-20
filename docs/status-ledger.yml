@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-20T00:00:00Z'
+verifiedAt: '2026-12-20T12:00:00Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -1109,6 +1109,89 @@ evidence:
       under .nvmrc 22.23.3 and enforces the freshness gate on every run).
       (3) Worker and E2E receipts are local runs plus CI runs on this
       branch (frozen dirs untouched). Claim class: built - independent
+      acceptance required before any production claim.
+  wp02cFinalNumericIntegrity:
+    at: '2026-12-20T12:00:00Z'
+    source: >-
+      WP-02C final numeric integrity and delivery closure on branch
+      feat/wp02-discovery-reliability, on top of the WP-02B publication
+      head bc50129. Closes the receipted finding F4 (gems/shield
+      shield-path provider numerics normalized through
+      Number()/parseFloat() coercion - Number(null) === 0 - laundering
+      MISSING provider measurements into measured zeros) and the
+      receipted missing Shield provider metrics gap, preserving the
+      frozen surfaces (cf-worker/, scoring weights/thresholds, risk
+      methodology, confidence authority, Window 4, freeze records,
+      committed research observations).
+    state: >-
+      F4 CLOSED (js/features/gems.js securityAdapters + js/features/shield.js):
+      provider numerics normalize through the canonical strict parser
+      (W.numericIntegrity, reused - not reimplemented) with
+      provider-specific valid domains (GoPlus/RugCheck fractions [0,1]
+      x100 percent; RugCheck topHoldersPercent and honeypot.is taxes
+      [0,100]; holder_count a non-negative integer; RugCheck provider
+      score any finite). Explicitly rejected: null, undefined, empty and
+      whitespace-only strings, booleans, arrays, objects, NaN,
+      +-Infinity, malformed numeric strings; out-of-domain values are
+      unknown, never clamped. Legitimate MEASURED zeros are preserved
+      (a real 0% tax, a real 0-holder count). Shield assessment
+      buyTax/sellTax/holderCount/top10Pct carry null for unknown;
+      rendering uses the em-dash sentinel (unknown tax never renders
+      "0.0%", unknown holder count never renders "0 Holders"); a
+      partial top-10 distribution is an unknown total, never an
+      underestimated sum. WP-02C F1 (engine-null score overlay) and F2
+      ({usd: null} mapper shape) and the deeper F3 display coercion
+      (moneyOrDash/pctOrDash re-coerced via Number(n)) are closed on the
+      same contract. F4 part 2: every Shield transport hop flows through
+      W.providerFetch.fetchJson (the resilient ingestion boundary) and
+      records MEASURED per-provider counters on the originating scan's
+      run receipt (shield:provider:goplus-evm|goplus-solana:
+      requests/attempts/timeouts/retries/outcomes:*) with per-scan run
+      isolation; retries/timeouts are measured zeros, never absent-and-
+      assumed; the legacy worker-first/direct-fallback request pattern
+      is preserved (the fallback hop IS the retry). Verified locally
+      (Node 22.23.3, .nvmrc): unit 1054 passing / 2 pending (receipted
+      WP-02B 1006 + 48 new WP-02C tests); integration 30; security 277
+      via the superseding executed changeset scan wp02c-final-integration
+      (18 files, 2,904,912 B, 0 findings, with the two reviewed
+      generic-api-key false-positive dispositions on the pre-existing
+      localStorage namespace constants SIGNALS_KEY/JOURNAL_KEY allow-
+      listed in .gitleaks.toml as fully-anchored exact-literal entries -
+      negative-control verified: near-miss variants remain flagged);
+      Playwright E2E 51 (36 receipted + 15: the 12 mandated browser
+      acceptance scenarios against the real regenerated bundle plus the
+      F4 unknown-tax/unknown-concentration/known-high-risk extensions);
+      frozen cf-worker vitest 43/43. The full tree is delivered as a
+      verified Git bundle (recovery commands in
+      docs/wp02/wp02b-final-report.md section 8) because the delivery
+      environment holds no ordinary git write credentials; the branch
+      head is intentionally untouched. Claim class: built - independent
+      acceptance required before any production claim.
+      Delivery identities (commit, tree, bundle SHA-256) are recorded
+      in the delivery receipt shipped alongside the bundle; a tree
+      cannot contain its own commit identity.
+    claimClass: built
+    evidenceRef:
+      - js/features/gems.js
+      - js/features/shield.js
+      - test/unit/wp02c-f4-numeric-integrity.test.js
+      - test/unit/wp02c-shield-metrics.test.js
+      - test/e2e/wp02c-browser-acceptance.spec.js
+      - docs/security/evidence/gitleaks-changeset-scan.json
+      - docs/wp02/wp02b-final-report.md
+    note: >-
+      Honest limitations: (1) the receipted WP-02C bundle of the
+      previous session (SHA-256 c63728b5..., commit e43983b, tree
+      21951cdb) was lost with the recycled delivery sandbox and its
+      objects were never published to any remote - this entry describes
+      a RE-DERIVED closure built from the receipted patch sequence and
+      blob-verified receipt identities (gems af27e34a, schemas 6c3a1007,
+      provider-fetch 41dd5806, concat cf32512a, setup a6d9aae3, the
+      three test artifacts, both dist bundles); the lost artifact's
+      checksum is NOT claimed. (2) The Worker zero-fill repair remains
+      BLOCKED on the frozen Worker directory. (3) The gitleaks-allowlist
+      dispositions are reviewed and negative-control verified; no broad
+      exclusions were introduced. Claim class: built - independent
       acceptance required before any production claim.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
