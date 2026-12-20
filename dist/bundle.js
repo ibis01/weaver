@@ -29002,6 +29002,32 @@ W.gems = (() => {
   const RECENT_MAX = 50;
   const RECENT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+  // ── WP-02C F5: canonical numeric admission inside the gems scope ──
+  // The securityAdapters numStrict/numPercent0100 helpers live in the
+  // sibling provider-adapter IIFE and are not in scope here. The risk
+  // pipeline reuses the SAME canonical contract, taken directly from
+  // the numeric-integrity authority (W.numericIntegrity — the single
+  // strict-parsing authority), with the same documented fallback that
+  // score()'s toNum uses for legacy environments. Contract: unknown
+  // parses to null (never 0); measured zeros are preserved; domain
+  // violations are unknown, never clamped.
+  function gemsNumStrict(v) {
+    const N = W.numericIntegrity;
+    if (N && typeof N.parseFiniteNumber === "function") {
+      return N.parseFiniteNumber(v);
+    }
+    if (typeof v !== "number" && typeof v !== "string") return null;
+    if (typeof v === "string" && v.trim() === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  // Percentages in [0, 100]: the holder-concentration domain.
+  function gemsNumPercent0100(v) {
+    const n = gemsNumStrict(v);
+    return n !== null && n >= 0 && n <= 100 ? n : null;
+  }
+
   function loadRecentGems() {
     try {
       const raw = localStorage.getItem(RECENT_KEY);
@@ -29462,14 +29488,14 @@ W.gems = (() => {
       if (canMint)
         add(RISK_WEIGHTS.ownerCanMint, "🚩 Owner can mint new supply");
 
-      const ownerPct = Number(shield.ownerBalancePct);
+      const ownerPct = gemsNumStrict(shield.ownerBalancePct);
       const ownerRetains =
         shield.ownerRetainsSupply === true ||
         (Number.isFinite(ownerPct) && ownerPct >= 5);
       if (ownerRetains)
         add(RISK_WEIGHTS.ownerRetainsSupply, "⚠️ Owner holds ≥5% supply");
 
-      const sellTax = Number(shield.sellTax);
+      const sellTax = gemsNumStrict(shield.sellTax);
       if (Number.isFinite(sellTax) && sellTax > 10) {
         add(RISK_WEIGHTS.highSellTax, `🚩 Sell tax ${sellTax.toFixed(0)}%`);
       } else if (Number.isFinite(sellTax) && sellTax > 5) {
@@ -29478,7 +29504,7 @@ W.gems = (() => {
 
       const locked =
         shield.liquidityLocked === true || shield.lpLocked === true;
-      const lockDays = Number(shield.lockDurationDays);
+      const lockDays = gemsNumStrict(shield.lockDurationDays);
       // WP-02A Phase C: the "<24h" claim participates in this flag only
       // when the pair age is MEASURED. gem-v2 leaves analysis.ageH null
       // when the age is unknown; the baseline substituted 0 here, which
@@ -29519,8 +29545,20 @@ W.gems = (() => {
     let structurePresent = false;
     if (observation && observation.concentration) {
       const c = observation.concentration;
-      const top10 = Number(c.top10Pct);
-      if (Number.isFinite(top10)) {
+      // WP-02C F5: an UNKNOWN concentration is not a measured reading.
+      // The observation is admitted through the canonical percent-domain
+      // gate (numPercent0100 → W.numericIntegrity) — the same contract
+      // the F4 provider adapters already enforce — and the observation's
+      // own concentration status is respected: Number(null) === 0 and
+      // Number("") === 0 no longer fabricate a measured "top 10 hold
+      // 0.0%" reading, a structurePresent signal, or a PASS verdict from
+      // unavailable measurements. A MEASURED zero keeps its meaning,
+      // clean numeric strings stay in-domain, and empty/whitespace
+      // strings, booleans, malformed values and out-of-domain values are
+      // unknown — never clamped, never zero.
+      const top10 =
+        c.status === "unknown" ? null : gemsNumPercent0100(c.top10Pct);
+      if (top10 !== null) {
         structurePresent = true;
         if (top10 >= 70) {
           add(
@@ -29544,8 +29582,10 @@ W.gems = (() => {
       analysis.h24 > 100 &&
       structurePresent
     ) {
-      const top10 = Number(observation.concentration.top10Pct);
-      if (Number.isFinite(top10) && top10 >= 40) {
+      // WP-02C F5: the sybil-pattern consumer admits through the same
+      // canonical percent-domain gate — unknown never becomes a reading.
+      const top10 = gemsNumPercent0100(observation.concentration.top10Pct);
+      if (top10 !== null && top10 >= 40) {
         add(
           RISK_WEIGHTS.sybilPattern,
           "🚩 Young + concentrated + pumped — possible coordinated launch",
@@ -30163,6 +30203,161 @@ W.gems = (() => {
     return gaps.some((gp) => CRITICAL_EVIDENCE_GAPS.indexOf(gp) !== -1);
   }
 
+  // ── WP-02C F6: the actionable-recommendation eligibility authority ──
+  // One explicit decision for every consumer that promotes a discovery
+  // candidate into something the user could act on: the user-facing
+  // discovery notification, the Telegram message, the automatic thesis
+  // and the track-record entry (all four sit behind the single
+  // notification gate in the scan loop).
+  //
+  // Receipted finding F6: the previous gate relied on
+  //   !isDanger && !hasCriticalEvidenceGap(analysis)
+  // which reads as "not PROVEN dangerous" — an UNKNOWN verdict (no
+  // security evidence at all), a missing risk object or a malformed one
+  // all passed the notification gate. The product contract
+  // (docs/product-boundary.md §2.6: "unknown ≠ safe") and the WP-02
+  // unknown-≠-zero contract require the opposite reading: a
+  // recommendation is an assertion, and missing/unavailable/UNKNOWN
+  // evidence cannot support it.
+  //
+  // The decision considers, in order:
+  //   1. Risk-verdict validity — a well-formed verdict of "pass" or
+  //      "caution" from the current risk methodology is required.
+  //      missing / malformed / UNKNOWN never qualify; DANGER never
+  //      qualifies (unchanged from the previous gate).
+  //   2. Methodology currency — the assessment must carry the current
+  //      RISK_VERSION; a stale-methodology verdict is not actionable
+  //      evidence.
+  //   3. Risk-evidence completeness — the score-critical market axes
+  //      (liquidity, age, h24 momentum) must be measured
+  //      (hasCriticalEvidenceGap, the WP-02B Phase D contract).
+  //   4. Provider-assessment availability — at least one evidence
+  //      source must actually have been present when the verdict was
+  //      computed (shield/structure/deployer/graph). Explicit here so
+  //      the contract is auditable; a non-UNKNOWN verdict implies it.
+  //   5. Temporal validity — the verdict must have been computed
+  //      against non-expired evidence during a live scan evaluation.
+  //      This is enforced structurally by the pipeline: the gate only
+  //      ever sees candidates whose shield evidence came from
+  //      getCachedShield (TTL-enforced, stale entries dropped) and
+  //      whose risk was computed inside the current scan; the version
+  //      pin in (2) is the explicit currency check the eligibility
+  //      function itself can make.
+  //   6. The existing score threshold (≥ 70, unchanged — frozen
+  //      configuration per docs/product-boundary.md §3).
+  //   7. Smart-money convergence where the consuming gate requires it
+  //      (the notification tier keeps the convergence requirement; the
+  //      Phase 4 research persistence does NOT — its pre-registered
+  //      §Control cohort requires non-converged records, so research
+  //      persistence keeps its own observation gate and its records
+  //      stay labeled, non-actionable observation data).
+  //
+  // CAUTION policy (reviewed against the authoritative product
+  // contract): a CAUTION verdict is a valid intermediate assessment —
+  // it qualifies for the actionable tier exactly like PASS when every
+  // other condition holds. This preserves the intended semantics; only
+  // DANGER and non-valid/UNKNOWN verdicts are excluded.
+  function isActionableRecommendation(gem, options) {
+    const opts = options || {};
+    const analysis = gem && gem.analysis;
+    const risk = gem && gem.risk;
+
+    // 1. Risk-verdict validity.
+    const verdictKey = risk && risk.verdict ? risk.verdict.key : null;
+    if (verdictKey !== "pass" && verdictKey !== "caution") return false;
+
+    // 2. Methodology currency (temporal validity: current methodology).
+    if (risk.version !== RISK_VERSION) return false;
+
+    // 3. Risk-evidence completeness.
+    if (hasCriticalEvidenceGap(analysis)) return false;
+
+    // 4. Provider-assessment availability (explicit audit point).
+    if (
+      !risk.shieldPresent &&
+      !risk.structurePresent &&
+      !risk.deployerPresent &&
+      !risk.graphPresent
+    ) {
+      return false;
+    }
+
+    // 5. Temporal validity is enforced structurally (TTL-enforced
+    //    evidence cache + live-scan-only application; see above).
+
+    // 6. The existing scoring threshold (frozen ≥ 70), parsed through
+    //    the canonical strict parser — a missing/malformed score is
+    //    unknown and never qualifies.
+    const score = analysis ? gemsNumStrict(analysis.score) : null;
+    if (score === null || score < 70) return false;
+
+    // 7. Smart-money convergence where the consuming gate requires it.
+    if (opts.requireSmartMoneyConvergence) {
+      const signal = gem.smartMoneySignal;
+      if (!signal || signal.hasConvergence !== true) return false;
+    }
+
+    return true;
+  }
+
+  // ── WP-02C F7: the shared deterministic ranking comparator ──────
+  // Both ranking sites (the pre-cutoff sort over all scored candidates
+  // and the final post-enrichment ranking) previously relied on the
+  // bare `b.analysis.score - a.analysis.score`. Array#sort is stable,
+  // so EQUAL scores preserved the INPUT order — and the input order of
+  // a discovery scan is provider-response order, not a canonical one.
+  // With more equal-score candidates than the top-24 enrichment
+  // cutoff, WHICH candidates were selected (their Shield enrichment
+  // assignments, budget consumption, notification eligibility and
+  // persisted records) depended on that arbitrary order.
+  //
+  // The comparator makes the entire ranking deterministic:
+  //   1. measured score, descending (semantics unchanged);
+  //   2. a missing/malformed score is UNKNOWN — explicitly unranked,
+  //      sorted LAST (the established honesty contract; never read as
+  //      0);
+  //   3. ties broken by the CHAIN-AWARE canonical asset identity
+  //      (pair.identity.assetId — the CAIP-namespace form built by
+  //      js/intelligence/asset-identity.js, which canonicalizes EVM
+  //      hex case-insensitively per chain and PRESERVES Solana base58
+  //      case), falling back to the same chain-aware cache-key
+  //      normalization. Case-sensitive asset identifiers are never
+  //      globally lowercased.
+  function canonicalRankIdentity(gem) {
+    const pair = gem && gem.pair;
+    if (
+      pair &&
+      pair.identity &&
+      typeof pair.identity.assetId === "string" &&
+      pair.identity.assetId
+    ) {
+      return pair.identity.assetId;
+    }
+    const addr = pair && pair.baseToken ? pair.baseToken.address : "";
+    const chainKey = pair ? pair.chainId : "";
+    const key = shieldCacheKey(addr, chainKey);
+    if (key) return key;
+    return String(chainKey) + ":" + String(addr);
+  }
+
+  function compareRankedCandidates(a, b) {
+    const sa = a && a.analysis ? gemsNumStrict(a.analysis.score) : null;
+    const sb = b && b.analysis ? gemsNumStrict(b.analysis.score) : null;
+    if (sa === null && sb === null) {
+      const ia = canonicalRankIdentity(a);
+      const ib = canonicalRankIdentity(b);
+      if (ia === ib) return 0;
+      return ia < ib ? -1 : 1;
+    }
+    if (sa === null) return 1; // missing/unknown score: explicitly last
+    if (sb === null) return -1;
+    if (sa !== sb) return sb - sa;
+    const ia = canonicalRankIdentity(a);
+    const ib = canonicalRankIdentity(b);
+    if (ia === ib) return 0;
+    return ia < ib ? -1 : 1;
+  }
+
   let auto = false;
   let timer = null;
   let seen = newMap();
@@ -30524,7 +30719,14 @@ W.gems = (() => {
     const chain = gem.pair && gem.pair.chainId;
     if (typeof addr !== "string" || !addr || !chain) return;
 
-    const priceUsd = Number(gem.pair.priceUsd);
+    // WP-02C F5: the record boundary parses through the canonical strict
+    // parser — an UNKNOWN price/liquidity is null (the record is skipped
+    // without a usable price), never a fabricated zero. Behavior is
+    // unchanged for every production-reachable input (the completeness
+    // gate above already blocks persistence without measured liquidity);
+    // malformed/boolean-typed values that Number() silently coerced are
+    // now unknown.
+    const priceUsd = gemsNumStrict(gem.pair.priceUsd);
     if (!Number.isFinite(priceUsd) || priceUsd <= 0) {
       console.warn(
         "[Gems] Skipping alert persistence: no usable priceUsd for",
@@ -30541,11 +30743,11 @@ W.gems = (() => {
     // as null (unknown) instead.
     const liquidityUnverifiedZero =
       liqObj &&
-      Number(liqObj.usd) === 0 &&
+      gemsNumStrict(liqObj.usd) === 0 &&
       liqObj.provenance === "worker-normalized";
     const liquidityUsd = liquidityUnverifiedZero
       ? NaN
-      : Number(liqObj && liqObj.usd);
+      : gemsNumStrict(liqObj ? liqObj.usd : null);
 
     // Phase 4 — cohort marker for the pre-registered §Control comparison.
     // Treatment = smart-money convergence observed at alert time.
@@ -30563,6 +30765,18 @@ W.gems = (() => {
         observedAtMs: Date.now(),
         identity: { chain, tokenAddress: addr },
         cohort,
+        // WP-02C F6: the research record explicitly carries the risk
+        // verdict observed at record time. This record is a
+        // NON-ACTIONABLE research observation for the pre-registered
+        // §Control comparison (its cohort split must not be altered),
+        // so verdict validity is deliberately NOT a persistence
+        // criterion here — the label is what makes an unverified
+        // observation distinguishable in the corpus, and the
+        // actionable tier (isActionableRecommendation) is the only
+        // path that promotes a candidate into a user-facing
+        // recommendation.
+        riskVerdict:
+          gem.risk && gem.risk.verdict ? gem.risk.verdict.key : null,
       }),
       market: {
         priceUsd,
@@ -30956,7 +31170,10 @@ W.gems = (() => {
           new Set(candidates.map((g) => g.pair.chainId)).size,
         );
       }
-      candidates.sort((a, b) => b.analysis.score - a.analysis.score);
+      // WP-02C F7: deterministic ranking — score desc, then the
+      // chain-aware canonical identity. The pre-cutoff selection of the
+      // top-24 must not depend on provider-response input order.
+      candidates.sort(compareRankedCandidates);
       const enriched = candidates
         .filter((g) => g.analysis.score >= minScore)
         .slice(0, 24);
@@ -31138,7 +31355,10 @@ W.gems = (() => {
         g.analysis.score = Math.max(0, Math.min(100, g.analysis.score));
       }
 
-      enriched.sort((a, b) => b.analysis.score - a.analysis.score);
+      // WP-02C F7: the final ranking applies the SAME deterministic
+      // comparator — equal measured scores order by canonical identity,
+      // never by the enrichment pass's input order.
+      enriched.sort(compareRankedCandidates);
       const results = enriched.filter((g) => g.analysis.score >= minScore);
       if (run) {
         run.count("scan:ranked", results.length);
@@ -31211,14 +31431,17 @@ W.gems = (() => {
         // WP-02B Phase D: same completeness eligibility as the alert
         // corpus — an incomplete candidate cannot become a user-facing
         // recommendation solely because an unmeasured risk was omitted.
-        if (
-          isFirstSeen &&
-          g.analysis.score >= 70 &&
-          g.smartMoneySignal &&
-          g.smartMoneySignal.hasConvergence &&
-          !isDanger &&
-          !hasCriticalEvidenceGap(g.analysis)
-        ) {
+        // WP-02C F6: the whole actionable-eligibility decision is now
+        // the explicit isActionableRecommendation contract (valid PASS/
+        // CAUTION verdict from the current methodology, complete
+        // risk-critical evidence, provider assessment available, frozen
+        // ≥70 threshold, smart-money convergence). The previous
+        // "!isDanger && !hasCriticalEvidenceGap" reading let a MISSING,
+        // malformed or UNKNOWN risk assessment pass the gate — "not
+        // proven dangerous" is not "safe" (docs/product-boundary.md
+        // §2.6: unknown ≠ safe). DANGER stays blocked; the CAUTION
+        // policy is unchanged.
+        if (isFirstSeen && isActionableRecommendation(g, { requireSmartMoneyConvergence: true })) {
           const shield = g.shield || null;
           const symbolRaw = g.pair.baseToken.symbol;
           const symbolSafe = esc(symbolRaw);
@@ -31722,6 +31945,14 @@ W.gems = (() => {
       // WP-02B Phase D: evidence-completeness eligibility authority
       // (separate from the measured heuristic score).
       hasCriticalEvidenceGap,
+      // WP-02C F6: the actionable-recommendation eligibility authority
+      // (verdict validity + completeness + provider availability +
+      // frozen threshold + convergence where required).
+      isActionableRecommendation,
+      // WP-02C F7: the shared deterministic ranking comparator (score
+      // desc → missing scores last → chain-aware canonical identity).
+      compareRankedCandidates,
+      canonicalRankIdentity,
       getShieldCache: () => shieldCache,
       resetShieldCache: () => {
         shieldCache = newMap();

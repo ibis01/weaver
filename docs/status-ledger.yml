@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-20T15:56:00Z'
+verifiedAt: '2026-12-21T09:05:00Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -1256,6 +1256,100 @@ evidence:
       is pending at the time of writing; acceptance requires the complete
       remote run to succeed. Claim class: built - independent acceptance
       required before any production claim.
+  wp02cAcceptanceCorrections:
+    at: '2026-12-21T09:05:00Z'
+    source: >-
+      WP-02C final independent acceptance corrections on branch
+      feat/wp02-discovery-reliability, on top of the inspected head
+      51695c3. Three receipted findings reproduced against the published
+      functions and corrected with failing-first regression tests: F5
+      (unknown holder concentration entered risk-v1 as a measured zero
+      through Number(c.top10Pct) coercion - structurePresent fabricated
+      from an unknown observation, a no-data shield flipped UNKNOWN to
+      PASS), F6 (the notification gate's "not proven dangerous" reading
+      let a missing, malformed or UNKNOWN risk assessment qualify for
+      the actionable tier) and F7 (score-only sorts at the pre-cutoff
+      and final ranking sites made tied candidates input-order
+      dependent - with more than 24 equal-score candidates the WHICH-24
+      selection and its downstream effects depended on provider
+      response order).
+    state: >-
+      F5 CLOSED: both concentration consumers (threshold flags and the
+      sybil-pattern site) admit through the canonical percent-domain
+      gate (numPercent0100 -> W.numericIntegrity.parseFiniteNumber, the
+      F4 contract) respecting the observation's concentration status;
+      measured zeros keep their meaning; out-of-domain, malformed,
+      boolean and empty values are unknown, never clamped; the
+      owner/sell-tax/lock-duration reads and the Phase 4 record's
+      price/liquidity boundary now parse through the same strict parser
+      (behavior-preserving for production-reachable inputs). F6 CLOSED:
+      one explicit eligibility authority
+      (W.gems._internal.isActionableRecommendation) guards the single
+      notification gate behind all four recommendation consumers
+      (user-facing notification, Telegram, automatic thesis,
+      track-record entry): well-formed PASS or CAUTION verdict from the
+      current risk methodology, complete risk-critical evidence
+      (hasCriticalEvidenceGap unchanged), an available evidence source,
+      the frozen >=70 threshold via the canonical parser, and
+      smart-money convergence where the consuming gate requires it; the
+      CAUTION policy preserved per docs/product-boundary.md 2.6/3; the
+      Phase 4 research persistence keeps its pre-registered observation
+      gate verbatim (control cohort not altered) and its records are
+      now explicitly labeled with the observed risk verdict
+      (riskVerdict in the alert payload). Disclosed delivery reality
+      (not altered): the smart-money convergence signal reaches the
+      scan gate through the observation's holder array, which the
+      market-structure observation contract does not carry, so the
+      wired pipeline cannot deliver hasConvergence today - gate
+      semantics pinned at the eligibility-function level; pipeline
+      behavior unchanged by the correction. F7 CLOSED: one shared
+      deterministic comparator (compareRankedCandidates - measured
+      score descending; missing/malformed scores explicitly unranked
+      and last, never read as 0; ties broken by the chain-aware
+      canonical asset identity pair.identity.assetId with the same
+      chain-aware cache-key fallback) applied at BOTH ranking sites;
+      EVM hex case-insensitive per the identity module, Solana base58
+      case preserved (no global lowercasing). Verified (Node 22.23.3):
+      unit 1095 passing / 2 pending (1054 + 24 F5 + 15 F6 + 2 F7 new
+      tests, failing-first: F5 RED 12 failures, F7 RED permutation
+      divergence captured before the corrections); integration 30;
+      security 277 at the corrected tree (the S5 receipt-lineage pins
+      refreshed by the superseding executed scan
+      wp02c-acceptance-corrections); Playwright E2E 63 (51 receipted +
+      12 new scenarios covering the fourteen mandated correction
+      scenarios on the real regenerated dist/bundle.min.js); frozen
+      cf-worker vitest 43/43; build+minify executed twice byte-identical
+      (dist/bundle.js 789b2d01..., 1,666,833 B; dist/bundle.min.js
+      dab7c33c..., 789,819 B); freshness gate clean after commit; strict
+      ledger validation OK; WP-01 methodology comparison canonical
+      fixtures pass; root npm audit 0 vulnerabilities (frozen cf-worker:
+      1 pre-existing moderate upstream advisory, semver ReDoS
+      GHSA-rfgr-cjwv-66j6, against the UNCHANGED lockfile - disclosed,
+      no frozen file touched). No scoring weight, threshold, verdict
+      boundary, confidence methodology, Worker or Window-4 input
+      touched. Claim class: built - independent acceptance required
+      before any production claim.
+    claimClass: built
+    evidenceRef:
+      - js/features/gems.js
+      - test/unit/wp02c-f5-concentration-integrity.test.js
+      - test/unit/wp02c-f6-actionable-eligibility.test.js
+      - test/unit/wp02c-f7-deterministic-selection.test.js
+      - test/e2e/wp02c-browser-acceptance.spec.js
+      - dist/bundle.js
+      - dist/bundle.min.js
+      - docs/security/evidence/gitleaks-changeset-scan.json
+      - docs/wp02/wp02b-final-report.md
+    note: >-
+      Honest limitations: (1) the wired smart-money convergence delivery
+      path predates WP-02 and cannot deliver hasConvergence through the
+      current market-structure observation contract; repairing that
+      delivery is out of this work package's scope and was NOT silently
+      changed. (2) The cf-worker semver advisory is upstream and the
+      directory is frozen on hold. (3) The two pending unit tests are
+      the pre-existing receipted proxy.test.js de-duplication skips.
+      Claim class: built - independent acceptance required before any
+      production claim.
   probeContentGate:
     at: '2026-11-25T10:40:00Z'
     source: probe.yml snapshot content + bundle + headers checks (probe workflow change, NOT a cf-worker change)

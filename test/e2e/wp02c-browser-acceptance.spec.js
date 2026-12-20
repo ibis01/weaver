@@ -614,3 +614,759 @@ test.describe("WP-02C browser acceptance — F4 Shield normalization", () => {
     await expect(body).toContainText("95/100");
   });
 });
+
+// ══════════════════════════════════════════════════════
+// 16–29: WP-02C F5/F6/F7 acceptance corrections
+// (independent acceptance findings, corrected on the tree)
+// ══════════════════════════════════════════════════════
+
+const ADDR_CONC_MISSING = "0x" + "07".repeat(20); // shield answers, holders unknown
+const ADDR_CONC_ZERO = "0x" + "08".repeat(20); // measured 0% concentration
+const ADDR_DANGER = "0x" + "0b".repeat(20); // measured honeypot
+const ADDR_PASS_CLEAN = "0x" + "0c".repeat(20); // measured clean, low concentration
+const ADDR_NODATA = "0x" + "0d".repeat(20); // provider answers "no data"
+const ADDR_RECOVER = "0x" + "09".repeat(20); // failure → recovery scenario
+const ADDR_CROSS = "0x" + "ab".repeat(20); // same address on two chains
+
+// 26 equal-score tie candidates, addresses 0x01…, 0x02…, … 0x1a…
+const TIE_ADDRESSES = Array.from({ length: 26 }, (_, i) =>
+  "0x" + Buffer.from([i + 1]).toString("hex").repeat(20),
+);
+
+async function stubUiSpies(page) {
+  await page.evaluate(() => {
+    window.__toasts = [];
+    window.__tgCalls = [];
+    const origToast = window.W.ui && window.W.ui.toast;
+    window.W.ui = Object.assign({}, window.W.ui, {
+      toast: (msg, type, ms) => {
+        window.__toasts.push({ msg: String(msg), type: String(type) });
+        if (origToast) return origToast.call(window.W.ui, msg, type, ms);
+      },
+    });
+    const origTg = window.W.tg;
+    window.W.tg = {
+      notify: (key, msg) => {
+        window.__tgCalls.push({ key: String(key), msg: String(msg) });
+        try {
+          if (origTg && origTg.notify) return origTg.notify(key, msg);
+        } catch (e) {
+          /* hermetic: delivery suppressed */
+        }
+      },
+    };
+  });
+}
+
+const thesesCount = (page) =>
+  page.evaluate(() => {
+    try {
+      return window.W.theses ? window.W.theses.all().length : -1;
+    } catch (e) {
+      return -2;
+    }
+  });
+
+const trackRecordCount = (page) =>
+  page.evaluate(() => {
+    try {
+      const rec = window.W.store.get("track_record", null);
+      return Array.isArray(rec) ? rec.length : -1;
+    } catch (e) {
+      return -2;
+    }
+  });
+
+const toastCount = (page) =>
+  page.evaluate(() => (window.__toasts || []).length);
+const tgCount = (page) =>
+  page.evaluate(() => (window.__tgCalls || []).length);
+
+// Navigate + boot WITHOUT triggering the scan (so page-level spies can
+// be installed between boot and the scan click).
+async function bootGems(page) {
+  await page.goto("/#/gems");
+  await expect(page.locator(".app")).toBeVisible({ timeout: 15000 });
+}
+
+// Lower the render min-score gate and trigger one scan (post-boot).
+async function runScanClick(page) {
+  await page.selectOption("#g-min", "0");
+  await page.click("#g-go");
+}
+
+async function stubGoplusAny(page, bodyBuilder) {
+  // Serves bodyBuilder(address) on BOTH hops (worker proxy + direct).
+  await page.route(`**/${WORKER}/goplus/**`, (route) => {
+    const url = new URL(route.request().url());
+    const addr = (url.searchParams.get("contract_addresses") || "").toLowerCase();
+    const entry = bodyBuilder(addr);
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(entry || { code: 0, message: "no data" }),
+    });
+  });
+  await page.route("**/api.gopluslabs.io/**", (route) => {
+    const url = new URL(route.request().url());
+    const addr = (url.searchParams.get("contract_addresses") || "").toLowerCase();
+    const entry = bodyBuilder(addr);
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(entry || { code: 0, message: "no data" }),
+    });
+  });
+}
+
+const alertAddr = (p) =>
+  String(
+    (p && p.assessment && p.assessment.identity && p.assessment.identity.tokenAddress) || "",
+  ).toLowerCase();
+
+test.describe("WP-02C F5/F6/F7 browser acceptance corrections", () => {
+  test.beforeEach(async ({ page }) => {
+    await stubDeployerFail(page);
+  });
+
+  // ── F5: unknown concentration is not measured evidence ──────────
+
+  test("16 — F5: a provider 'no data' answer (unknown concentration) renders ❔ Unverified, never a fabricated ✅ Pass", async ({ page }) => {
+    await page.route(`**/${WORKER}/discovery/snapshot`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: snapshotRoute([SNAPSHOT_TOKEN({ address: ADDR_NODATA, symbol: "NODATA" })]),
+      }),
+    );
+    await stubDex(page);
+    // GoPlus answers code 0 for this address: the shield resolves with
+    // noData → shieldPresent false, observation exists, concentration
+    // UNKNOWN. The pre-correction pipeline read Number(null) === 0 and
+    // fabricated structurePresent → ✅ Pass. The corrected pipeline
+    // renders the honest ❔ Unverified badge.
+    await stubGoplus(page, {});
+
+    await scanGems(page);
+    const card = page.locator(`[data-gem-card="${ADDR_NODATA}"]`);
+    await expect(card).toBeVisible({ timeout: 20000 });
+    await expect(card).toContainText("Unverified");
+    await expect(card).not.toContainText("Top 10 hold 0.0%");
+    await expect(card.locator(".risk-badge")).not.toHaveClass(/verdict-pass/);
+  });
+
+  test("17 — F5: a shield answer with UNKNOWN holder data never renders a concentration reading or a fabricated 0%", async ({ page }) => {
+    await page.route(`**/${WORKER}/discovery/snapshot`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: snapshotRoute([
+          SNAPSHOT_TOKEN({ address: ADDR_CONC_MISSING, symbol: "NOHOLD" }),
+        ]),
+      }),
+    );
+    await stubDex(page);
+    // The shield ASSESSED the token (measured zero taxes, no honeypot)
+    // but the holder data is absent → concentration unknown.
+    await stubGoplus(page, {
+      [ADDR_CONC_MISSING.toLowerCase()]: {
+        body: {
+          code: 1,
+          result: {
+            [ADDR_CONC_MISSING.toLowerCase()]: {
+              token_name: "NoHolders",
+              token_symbol: "NOH",
+              buy_tax: "0",
+              sell_tax: "0",
+              is_honeypot: "0",
+              is_mintable: "0",
+              is_proxy: "0",
+            },
+          },
+        },
+        status: 200,
+      },
+    });
+
+    await scanGems(page);
+    const card = page.locator(`[data-gem-card="${ADDR_CONC_MISSING}"]`);
+    await expect(card).toBeVisible({ timeout: 20000 });
+    // No fabricated concentration evidence anywhere on the card.
+    await expect(card).not.toContainText("Top 10 hold 0.0%");
+    await expect(card).not.toContainText("Top 10: 0.0%");
+    // The shield itself answered → the measured security verdict renders.
+    await expect(card).toContainText("Shield:");
+  });
+
+  test("18 — F5: a VERIFIED ZERO holder concentration keeps its measured reading (0.0% shown, not unknown)", async ({ page }) => {
+    await page.route(`**/${WORKER}/discovery/snapshot`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: snapshotRoute([
+          SNAPSHOT_TOKEN({ address: ADDR_CONC_ZERO, symbol: "ZEROCONC" }),
+        ]),
+      }),
+    );
+    await stubDex(page);
+    await stubGoplus(page, {
+      [ADDR_CONC_ZERO.toLowerCase()]: {
+        body: {
+          code: 1,
+          result: {
+            [ADDR_CONC_ZERO.toLowerCase()]: {
+              token_name: "ZeroConc",
+              token_symbol: "ZRC",
+              buy_tax: "0",
+              sell_tax: "0",
+              is_honeypot: "0",
+              is_mintable: "0",
+              is_proxy: "0",
+              top_10_holder_rate: "0", // MEASURED zero — an observation
+              holder_count: "1500",
+              // The measured top-10 distribution (fully measured members,
+              // summing to a genuine 0%) — the observation layer's
+              // concentration reading comes from this array.
+              holders: [
+                { address: "0x" + "51".repeat(20), percent: "0", is_contract: "0", is_locked: "0" },
+                { address: "0x" + "52".repeat(20), percent: "0", is_contract: "0", is_locked: "0" },
+              ],
+              lp_holders: [
+                { address: "0x" + "53".repeat(20), percent: "0.98", is_locked: "1" },
+              ],
+            },
+          },
+        },
+        status: 200,
+      },
+    });
+
+    await scanGems(page);
+    const card = page.locator(`[data-gem-card="${ADDR_CONC_ZERO}"]`);
+    await expect(card).toBeVisible({ timeout: 20000 });
+    // The MEASURED zero renders as a reading (zero preservation), and no
+    // concentration risk flag fires (0% is below every threshold).
+    await expect(card).toContainText("Top 10: 0.0%");
+    await expect(card).not.toContainText("Unverified");
+  });
+
+  // ── F6: actionable-recommendation eligibility ────────────────────
+
+  test("19 — F6: an UNKNOWN-risk high-scoring candidate stays visible, persists its labeled Phase 4 record, and produces NO actionable side effects", async ({ page }) => {
+    const posted = await stubAlerts(page);
+    await page.route(`**/${WORKER}/discovery/snapshot`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: snapshotRoute([ALERT_TOKEN({ address: ADDR_UNKNOWN, symbol: "UNKN6" })]),
+      }),
+    );
+    await stubDex(page);
+    await page.route(`**/${WORKER}/goplus/**`, (route) => route.abort());
+    await page.route("**/api.gopluslabs.io/**", (route) => route.abort());
+
+    await bootGems(page);
+    await stubUiSpies(page);
+    await runScanClick(page);
+    const card = page.locator(`[data-gem-card="${ADDR_UNKNOWN}"]`);
+    await expect(card).toBeVisible({ timeout: 20000 });
+    await expect(card).toContainText("Unverified");
+
+    // No actionable tier side effects for UNKNOWN risk.
+    await expect.poll(() => toastCount(page), { timeout: 10000 }).toBe(0);
+    expect(await tgCount(page)).toBe(0);
+    expect(await thesesCount(page)).toBe(0);
+    expect(await trackRecordCount(page)).toBe(0);
+
+    // The Phase 4 research record STILL persists (pre-registered §Control
+    // cohort preserved) — now explicitly labeled with the observed risk.
+    await expect.poll(() => posted.length, { timeout: 15000 }).toBe(1);
+    expect(alertAddr(posted[0])).toBe(ADDR_UNKNOWN.toLowerCase());
+    expect(posted[0].assessment.cohort).toBe("control");
+    expect(posted[0].assessment.riskVerdict).toBe("unknown");
+  });
+
+  test("20 — F6: UNKNOWN risk never reaches Telegram, theses or the track record (notification tier blocked end-to-end)", async ({ page }) => {
+    await stubAlerts(page);
+    await page.route(`**/${WORKER}/discovery/snapshot`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: snapshotRoute([ALERT_TOKEN({ address: ADDR_UNKNOWN, symbol: "UNKN7" })]),
+      }),
+    );
+    await stubDex(page);
+    await page.route(`**/${WORKER}/goplus/**`, (route) => route.abort());
+    await page.route("**/api.gopluslabs.io/**", (route) => route.abort());
+
+    await bootGems(page);
+    await stubUiSpies(page);
+    await runScanClick(page);
+    await expect(page.locator(`[data-gem-card="${ADDR_UNKNOWN}"]`)).toBeVisible({ timeout: 20000 });
+    // Wait out the fire-and-forget notification window.
+    await page.waitForTimeout(2500);
+    expect(await tgCount(page)).toBe(0);
+    expect(await toastCount(page)).toBe(0);
+    expect(await thesesCount(page)).toBe(0);
+    expect(await trackRecordCount(page)).toBe(0);
+  });
+
+  test("21 — F6: a known DANGER candidate is blocked from the actionable tier AND from the alert corpus (convergence or not)", async ({ page }) => {
+    const posted = await stubAlerts(page);
+    await page.route(`**/${WORKER}/discovery/snapshot`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: snapshotRoute([ALERT_TOKEN({ address: ADDR_DANGER, symbol: "RUG7" })]),
+      }),
+    );
+    await stubDex(page);
+    await stubGoplus(page, {
+      [ADDR_DANGER.toLowerCase()]: {
+        body: {
+          code: 1,
+          result: {
+            [ADDR_DANGER.toLowerCase()]: {
+              token_name: "Rug7",
+              token_symbol: "RUG7",
+              buy_tax: "0.25",
+              sell_tax: "0.30",
+              is_honeypot: "1",
+              is_mintable: "1",
+              is_proxy: "0",
+              top_10_holder_rate: "0.05",
+              holder_count: "300",
+            },
+          },
+        },
+        status: 200,
+      },
+    });
+
+    await bootGems(page);
+    await stubUiSpies(page);
+    await runScanClick(page);
+    const card = page.locator(`[data-gem-card="${ADDR_DANGER}"]`);
+    await expect(card).toBeVisible({ timeout: 20000 });
+    await expect(card).toContainText("Danger");
+    await page.waitForTimeout(2500);
+    // DANGER stays blocked everywhere: no notifications, no theses, no
+    // track-record entry, and NO Phase 4 record (the pre-registered
+    // exclusion of danger alerts is preserved).
+    expect(await toastCount(page)).toBe(0);
+    expect(await tgCount(page)).toBe(0);
+    expect(await thesesCount(page)).toBe(0);
+    expect(await trackRecordCount(page)).toBe(0);
+    expect(posted.length).toBe(0);
+  });
+
+  test("22 — F6: a complete measured-clean candidate keeps its measured verdict, posts its labeled record, and the tier stays convergence-gated", async ({ page }) => {
+    const posted = await stubAlerts(page);
+    await page.route(`**/${WORKER}/discovery/snapshot`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: snapshotRoute([
+          ALERT_TOKEN({ address: ADDR_PASS_CLEAN, symbol: "CLEAN7" }),
+        ]),
+      }),
+    );
+    await stubDex(page);
+    await stubGoplus(page, {
+      [ADDR_PASS_CLEAN.toLowerCase()]: {
+        body: {
+          code: 1,
+          result: {
+            [ADDR_PASS_CLEAN.toLowerCase()]: {
+              token_name: "Clean7",
+              token_symbol: "CLN",
+              buy_tax: "0",
+              sell_tax: "0",
+              is_honeypot: "0",
+              is_mintable: "0",
+              is_proxy: "0",
+              top_10_holder_rate: "0.05",
+              holder_count: "1200",
+              lp_holders: [
+                { address: "0x" + "44".repeat(20), percent: "0.98", is_locked: "1" },
+              ],
+            },
+          },
+        },
+        status: 200,
+      },
+    });
+
+    await bootGems(page);
+    await stubUiSpies(page);
+    await runScanClick(page);
+    const card = page.locator(`[data-gem-card="${ADDR_PASS_CLEAN}"]`);
+    await expect(card).toBeVisible({ timeout: 20000 });
+    // Measured verdict (no concentration flag, clean taxes → PASS; the
+    // engine's final overlay stays above the frozen ≥70 gate).
+    await expect(card).toContainText("Pass");
+    await expect(card).not.toContainText("Unverified");
+
+    // The notification tier requires the smart-money convergence input,
+    // which the wired observation contract does not deliver today —
+    // no actionable side effects (identical before and after the F6
+    // gate correction; the eligibility semantics with convergence are
+    // pinned by the F6 unit matrix).
+    await page.waitForTimeout(2500);
+    expect(await toastCount(page)).toBe(0);
+    expect(await tgCount(page)).toBe(0);
+    expect(await thesesCount(page)).toBe(0);
+    expect(await trackRecordCount(page)).toBe(0);
+
+    // The labeled Phase 4 record posts for the measured candidate.
+    await expect.poll(() => posted.length, { timeout: 15000 }).toBe(1);
+    expect(alertAddr(posted[0])).toBe(ADDR_PASS_CLEAN.toLowerCase());
+    expect(posted[0].assessment.cohort).toBe("control");
+    expect(posted[0].assessment.riskVerdict).toBe("pass");
+  });
+
+  test("23 — F6: incomplete evidence survives a cache reload as incomplete and unactionable", async ({ page }) => {
+    await stubAlerts(page);
+    await page.route(`**/${WORKER}/discovery/snapshot`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: snapshotRoute([
+          ALERT_TOKEN({ address: ADDR_UNKNOWN, symbol: "UNKN8", liquidity: null }),
+        ]),
+      }),
+    );
+    await stubDex(page);
+    await page.route(`**/${WORKER}/goplus/**`, (route) => route.abort());
+    await page.route("**/api.gopluslabs.io/**", (route) => route.abort());
+
+    await bootGems(page);
+    await stubUiSpies(page);
+    await runScanClick(page);
+    const card = page.locator(`[data-gem-card="${ADDR_UNKNOWN}"]`);
+    await expect(card).toBeVisible({ timeout: 20000 });
+    await expect(card).toContainText("provisional — incomplete evidence");
+    await expect(card).toContainText("Unverified");
+
+    await page.reload();
+    await expect(page.locator(".app")).toBeVisible({ timeout: 15000 });
+    await stubUiSpies(page);
+    const reloaded = page.locator(`[data-gem-card="${ADDR_UNKNOWN}"]`);
+    await expect(reloaded).toBeVisible({ timeout: 20000 });
+    // The reload restores the CACHED candidate: still provisional, still
+    // unverified — never revived as measured/actionable.
+    await expect(reloaded).toContainText("provisional — incomplete evidence");
+    await expect(reloaded).toContainText("Unverified");
+    expect(await toastCount(page)).toBe(0);
+    expect(await thesesCount(page)).toBe(0);
+    expect(await trackRecordCount(page)).toBe(0);
+  });
+
+  test("24 — F6: a known measured risk remains visible with its measured badge after an incomplete follow-up scan (shield cache serves the known evidence)", async ({ page }) => {
+    await stubAlerts(page);
+    await page.route(`**/${WORKER}/discovery/snapshot`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: snapshotRoute([ALERT_TOKEN()]),
+      }),
+    );
+    await stubDex(page);
+    await stubGoplus(page, {
+      [ADDR_OK.toLowerCase()]: { body: goplusFor(ADDR_OK), status: 200 },
+    });
+
+    await scanGems(page);
+    const card = page.locator(`[data-gem-card="${ADDR_OK}"]`);
+    await expect(card).toBeVisible({ timeout: 20000 });
+    await expect(card).toContainText("Shield:");
+    await expect(card).not.toContainText("Unverified");
+
+    // Second scan with the provider DOWN: the known evidence comes from
+    // the non-expired shield cache — the measured badge survives.
+    await page.route(`**/${WORKER}/goplus/**`, (route) => route.abort());
+    await page.route("**/api.gopluslabs.io/**", (route) => route.abort());
+    await page.click("#g-go");
+    const card2 = page.locator(`[data-gem-card="${ADDR_OK}"]`).first();
+    // The second scan re-fetches/re-renders — retry through the render.
+    await expect(card2).toBeVisible({ timeout: 25000 });
+    await expect(card2).toContainText("Shield:", { timeout: 25000 });
+    await expect(card2).not.toContainText("Unverified", { timeout: 25000 });
+    // The known risk never degrades into a fabricated unknown (the
+    // measured verdict badge class survives the incomplete scan).
+    await expect(card2.locator(".risk-badge")).toHaveClass(/verdict-/, {
+      timeout: 25000,
+    });
+  });
+
+  // ── F7: deterministic selection under score ties ─────────────────
+
+  test("25 — F7: equal-score candidates across the top-24 cutoff are selected and ordered identically under two deterministic input permutations", async ({ page }) => {
+    await stubAlerts(page);
+    await stubDex(page);
+    await stubGoplusAny(page, (addr) => ({
+      code: 1,
+      result: {
+        [addr]: {
+          token_name: "Tie",
+          token_symbol: "TIE",
+          buy_tax: "0",
+          sell_tax: "0",
+          is_honeypot: "0",
+          is_mintable: "0",
+          is_proxy: "0",
+          top_10_holder_rate: "0.05",
+          holder_count: "1200",
+        },
+      },
+    }));
+
+    const tieTokens = (order) =>
+      order.map((i) => ({
+        address: TIE_ADDRESSES[i],
+        chainId: "ethereum",
+        symbol: "T" + i,
+        liquidity: 1000000,
+        volume24h: 3000000,
+        pairCreatedAt: Date.now() - 36 * 3600 * 1000,
+        priceChange: { h1: 12, h6: 18, h24: 55 },
+        priceUsd: "0.5",
+        sources: ["worker-snapshot"],
+      }));
+
+    const readCards = async () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll("[data-gem-card]")].map((el) =>
+          el.getAttribute("data-gem-card").toLowerCase(),
+        ),
+      );
+
+    // Permutation A: ascending input order.
+    await page.route(`**/${WORKER}/discovery/snapshot`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: snapshotRoute(tieTokens([...Array(26).keys()])),
+      }),
+    );
+    await scanGems(page);
+    await expect(page.locator("[data-gem-card]").first()).toBeVisible({ timeout: 25000 });
+    await page.waitForFunction(() => document.querySelectorAll("[data-gem-card]").length > 0, null, { timeout: 25000 });
+    const runA = await readCards();
+
+    // Permutation B: deterministically shuffled input order (seeded
+    // Fisher–Yates inside the page — no import needed).
+    await page.evaluate(() => window.localStorage.clear());
+    await page.reload();
+    await expect(page.locator(".app")).toBeVisible({ timeout: 15000 });
+    // The reload resets the render gate to its default — lower it again
+    // so all tied candidates stay visible (same gate as permutation A).
+    await page.selectOption("#g-min", "0");
+    await page.route(`**/${WORKER}/discovery/snapshot`, (route) => {
+      // Deterministic shuffle of 0..25 with mulberry32(0xc0ffee).
+      let a = 0xc0ffee >>> 0;
+      const rnd = () => {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      const idx = [...Array(26).keys()];
+      for (let i = idx.length - 1; i > 0; i--) {
+        const j = Math.floor(rnd() * (i + 1));
+        [idx[i], idx[j]] = [idx[j], idx[i]];
+      }
+      const tokens = idx.map((i) => ({
+        address: TIE_ADDRESSES[i],
+        chainId: "ethereum",
+        symbol: "T" + i,
+        liquidity: 1000000,
+        volume24h: 3000000,
+        pairCreatedAt: Date.now() - 36 * 3600 * 1000,
+        priceChange: { h1: 12, h6: 18, h24: 55 },
+        priceUsd: "0.5",
+        sources: ["worker-snapshot"],
+      }));
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: snapshotRoute(tokens),
+      });
+    });
+    await page.evaluate(() => window.localStorage.clear());
+    await page.click("#g-go");
+    await expect(page.locator("[data-gem-card]").first()).toBeVisible({ timeout: 25000 });
+    await page.waitForTimeout(3000);
+    const runB = await readCards();
+
+    // Exactly 24 of the 26 tied candidates survive the cutoff — the SAME
+    // 24 in BOTH permutations, in the SAME final order.
+    expect(runA.length).toBe(24);
+    expect(runB.length).toBe(24);
+    const setA = [...runA].sort().join(",");
+    const setB = [...runB].sort().join(",");
+    expect(setB).toBe(setA);
+    expect(runB).toEqual(runA);
+
+    // The excluded pair is identical in both permutations and is the
+    // lexicographically-largest pair of the tied set.
+    const all = TIE_ADDRESSES.map((a) => a.toLowerCase());
+    const excluded = all.filter((a) => !runA.includes(a));
+    expect(excluded.length).toBe(2);
+    expect(excluded).toEqual(
+      expect.arrayContaining([
+        TIE_ADDRESSES[24].toLowerCase(),
+        TIE_ADDRESSES[25].toLowerCase(),
+      ]),
+    );
+  });
+
+  test("26 — F7: cross-chain candidates with identical contract addresses stay distinct, both render, and order by the chain-aware canonical identity", async ({ page }) => {
+    await stubAlerts(page);
+    await stubDex(page);
+    await stubGoplusAny(page, (addr) => ({
+      code: 1,
+      result: {
+        [addr]: {
+          token_name: "Cross",
+          token_symbol: "CRS",
+          buy_tax: "0",
+          sell_tax: "0",
+          is_honeypot: "0",
+          is_mintable: "0",
+          is_proxy: "0",
+          top_10_holder_rate: "0.05",
+          holder_count: "900",
+        },
+      },
+    }));
+    await page.route(`**/${WORKER}/discovery/snapshot`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: snapshotRoute([
+          {
+            address: ADDR_CROSS,
+            chainId: "ethereum",
+            symbol: "CRS",
+            liquidity: 1000000,
+            volume24h: 3000000,
+            pairCreatedAt: Date.now() - 36 * 3600 * 1000,
+            priceChange: { h1: 12, h6: 18, h24: 55 },
+            priceUsd: "0.5",
+            sources: ["worker-snapshot"],
+          },
+          {
+            address: ADDR_CROSS, // the IDENTICAL contract address
+            chainId: "base",
+            symbol: "CRS",
+            liquidity: 1000000,
+            volume24h: 3000000,
+            pairCreatedAt: Date.now() - 36 * 3600 * 1000,
+            priceChange: { h1: 12, h6: 18, h24: 55 },
+            priceUsd: "0.5",
+            sources: ["worker-snapshot"],
+          },
+        ]),
+      }),
+    );
+
+    await scanGems(page);
+    const ethCard = page.locator(`[data-gem-card="${ADDR_CROSS}"]`).filter({ hasText: "ethereum" });
+    const baseCard = page.locator(`[data-gem-card="${ADDR_CROSS}"]`).filter({ hasText: "base" });
+    // Both chain instances render as DISTINCT candidates.
+    await expect(ethCard).toBeVisible({ timeout: 25000 });
+    await expect(baseCard).toBeVisible({ timeout: 25000 });
+    // The chain-aware canonical identity orders ethereum (eip155:1)
+    // before base (eip155:8453) — deterministic, never input-order.
+    const order = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-gem-card]")]
+        .map((el) => el.getAttribute("data-gem-card").toLowerCase()),
+    );
+    const ethIdx = order.indexOf(ADDR_CROSS.toLowerCase());
+    expect(ethIdx).toBeGreaterThanOrEqual(0);
+    // Both cards exist; the ethereum instance precedes the base one.
+    const cardChains = await page.evaluate(
+      () => [...document.querySelectorAll("[data-gem-card]")].map(
+        (el) => el.textContent || "",
+      ),
+    );
+    const ethPos = cardChains.findIndex((t) => t.includes("ethereum") && t.includes("CRS"));
+    const basePos = cardChains.findIndex((t) => t.includes("base") && t.includes("CRS"));
+    expect(ethPos).toBeGreaterThanOrEqual(0);
+    expect(basePos).toBeGreaterThanOrEqual(0);
+    expect(ethPos, "ethereum before base (canonical identity order)").toBeLessThan(basePos);
+  });
+
+  test("27 — F5/F6: a provider outage followed by recovery replaces the honest unknown with the measured verdict (no stale fabrication)", async ({ page }) => {
+    await stubAlerts(page);
+    await page.route(`**/${WORKER}/discovery/snapshot`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: snapshotRoute([ALERT_TOKEN({ address: ADDR_RECOVER, symbol: "RECOV" })]),
+      }),
+    );
+    await stubDex(page);
+
+    // ONE stateful provider handler: down during scan 1, healthy after.
+    let providerUp = false;
+    const goplusHandler = async (route) => {
+      if (!providerUp) return route.abort();
+      const url = new URL(route.request().url());
+      const addr = (url.searchParams.get("contract_addresses") || "").toLowerCase();
+      const body =
+        addr === ADDR_RECOVER.toLowerCase()
+          ? {
+              code: 1,
+              result: {
+                [addr]: {
+                  token_name: "Recov",
+                  token_symbol: "RCV",
+                  buy_tax: "0",
+                  sell_tax: "0",
+                  is_honeypot: "0",
+                  is_mintable: "0",
+                  is_proxy: "0",
+                  top_10_holder_rate: "0.05",
+                  holder_count: "800",
+                },
+              },
+            }
+          : { code: 0, message: "no data" };
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(body),
+      });
+    };
+    await page.route(`**/${WORKER}/goplus/**`, goplusHandler);
+    await page.route("**/api.gopluslabs.io/**", goplusHandler);
+
+    // Scan 1: the provider is DOWN → honest ❔ Unverified.
+    await scanGems(page);
+    const card = page.locator(`[data-gem-card="${ADDR_RECOVER}"]`);
+    await expect(card).toBeVisible({ timeout: 20000 });
+    await expect(card).toContainText("Unverified");
+
+    // Recovery: the provider is back AND the failed-assessment cache
+    // entry is expired (simulated TTL expiry via the module's own reset).
+    providerUp = true;
+    await page.evaluate(() => {
+      if (window.W.gems && window.W.gems._internal && window.W.gems._internal.resetShieldCache) {
+        window.W.gems._internal.resetShieldCache();
+      }
+    });
+    await page.click("#g-go");
+    const card2 = page.locator(`[data-gem-card="${ADDR_RECOVER}"]`).first();
+    await expect(card2).toBeVisible({ timeout: 25000 });
+    // The measured verdict replaces the unknown — no stale fabricated
+    // state in either direction. Retry through the second scan's render.
+    await expect(card2).toContainText("Shield:", { timeout: 30000 });
+    await expect(card2.locator(".risk-badge")).toHaveClass(/verdict-/, {
+      timeout: 30000,
+    });
+    await expect(card2).not.toContainText("Unverified", { timeout: 30000 });
+  });
+});

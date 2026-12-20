@@ -18,6 +18,13 @@ describe("Gem Agent — persistence gate (Phase 4)", () => {
 
   let originalFetch;
   let originalUi;
+  // WP-02C F6 suite-hygiene fix: this suite replaces W.shield.check with
+  // a fixture stub. The stub MUST be restored in after() — a leaked stub
+  // serves the fixture assessment for EVERY address in every later suite
+  // (observed breaking the WP-02C F6 scan suites). Same pattern as
+  // gems-deployer.test.js / gems-shield-filter.test.js.
+  let originalShieldCheck;
+  let originalShield;
   let originalFmtPct;
   let originalTg;
   let originalTheses;
@@ -81,6 +88,8 @@ describe("Gem Agent — persistence gate (Phase 4)", () => {
     originalFmtPct = global.W.fmt.pct;
     originalTg = global.W.tg;
     originalTheses = global.W.theses;
+    originalShield = global.W.shield;
+    originalShieldCheck = global.W.shield ? global.W.shield.check : undefined;
 
     delete require.cache[marketStructurePath];
     require(marketStructurePath);
@@ -104,6 +113,9 @@ describe("Gem Agent — persistence gate (Phase 4)", () => {
     global.W.fmt.pct = originalFmtPct;
     global.W.tg = originalTg;
     global.W.theses = originalTheses;
+    if (originalShield && originalShieldCheck !== undefined) {
+      global.W.shield.check = originalShieldCheck;
+    }
   });
 
   beforeEach(() => {

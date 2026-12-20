@@ -404,3 +404,128 @@ independent sessions is itself the strongest double-build determinism
 evidence available. Receipt order in the JSON is the integrated chain:
 each later entry supersedes the earlier ones' pins ONLY for the files
 it re-measures; every other pin remains the latest covering pin.
+
+### 8.9 WP-02C acceptance corrections — F5/F6/F7 (2026-12-21)
+
+The independent acceptance pass over the integrated WP-02C tree
+(inspected head `51695c3c10be8f2477b0e69074724be26d661630`, tree
+`7b3d11a8a6d954cc0c580e65fe9af5908e791bd5`) returned three findings,
+reproduced against the published functions and corrected on this branch
+with failing-first regression tests. No scoring weight, threshold,
+verdict boundary, confidence-methodology, Worker or Window-4 input was
+touched.
+
+**F5 — unknown concentration became measured evidence.**
+`computeRiskAssessment()` read the observation's holder concentration
+through `Number(c.top10Pct)`; `Number(null) === 0` and `Number("") === 0`,
+so an UNKNOWN concentration entered risk-v1 as a measured "top 10 hold
+0.0%" reading — `structurePresent` was fabricated from an unknown
+observation, `anySignal` was inflated, and a no-data-shield assessment
+flipped from the honest ❔ UNKNOWN verdict to ✅ PASS. Independent
+execution of the published functions established the defect matrix
+(undefined → UNKNOWN; null → PASS; "" → PASS). Correction: both
+concentration consumers (threshold flags and the sybil-pattern site) now
+admit through the canonical percent-domain gate (`numPercent0100` →
+`W.numericIntegrity.parseFiniteNumber`, the F4 contract), respecting the
+observation's concentration status; measured zeros keep their meaning;
+out-of-domain/malformed/boolean/empty values are unknown, never clamped.
+The remaining risk-pipeline `Number()` sites were swept: the
+owner/sell-tax/lock-duration reads and the Phase 4 record's
+price/liquidity boundary now parse through the same strict parser
+(behavior-preserving for every production-reachable input, tighter for
+malformed ones). Pinned by `test/unit/wp02c-f5-concentration-integrity.test.js`
+(24 tests; RED run reproduced 12 failures before the correction).
+
+**F6 — UNKNOWN risk could pass the notification gate.** The gate relied
+on `!isDanger && !hasCriticalEvidenceGap(analysis)` — "not proven
+dangerous" — which let a missing, malformed or UNKNOWN risk assessment
+qualify for the actionable tier. Correction: ONE explicit eligibility
+authority, `W.gems._internal.isActionableRecommendation(gem, options)`,
+now guards the single notification gate behind which all four
+recommendation consumers sit (user-facing discovery notification,
+Telegram message, automatic thesis, track-record entry). It requires a
+well-formed PASS or CAUTION verdict from the current risk methodology,
+complete risk-critical evidence (`hasCriticalEvidenceGap`, unchanged),
+an available evidence source, the frozen ≥70 threshold parsed through
+the canonical strict parser, and smart-money convergence where the
+consuming gate requires it. The CAUTION policy is preserved (reviewed
+against docs/product-boundary.md §2.6 "unknown ≠ safe" and §3). The
+Phase 4 research persistence keeps its PRE-REGISTERED observation gate
+verbatim (the §Control cohort requires non-converged records — not
+silently altered) and its records are now explicitly labeled with the
+risk verdict observed at record time (`riskVerdict` in the alert
+payload) while remaining non-actionable observation data. Pinned by
+`test/unit/wp02c-f6-actionable-eligibility.test.js` (15 tests, including
+the documented reproduction and a real-`_scanImpl` wiring test).
+Disclosed delivery reality (documented, not altered): the smart-money
+convergence signal reaches the scan gate through the observation's
+holder array, which the market-structure observation contract does not
+carry, so the wired pipeline cannot deliver `hasConvergence` today —
+the gate semantics are pinned at the eligibility-function level and the
+pipeline-level behavior is unchanged by this correction.
+
+**F7 — score-only sorting made tied candidates input-order dependent.**
+Both ranking sites (the pre-cutoff sort over all scored candidates and
+the final post-enrichment ranking) used the bare score comparator;
+stable sorts preserved provider-response input order, so with >24
+equal-score candidates the WHICH-24 selection, Shield enrichment
+assignments, budget consumption, notification eligibility and persisted
+records depended on that arbitrary order. Reproduced through the real
+scan pipeline with 26 equal-score candidates under three deterministic
+input permutations (selected sets differed between permutations — RED
+run captured). Correction: ONE shared deterministic comparator
+(`compareRankedCandidates` — measured score descending; a missing or
+malformed score is explicitly unranked and sorted last, never read as 0;
+ties broken by the chain-aware canonical asset identity
+`pair.identity.assetId`, falling back to the same chain-aware
+cache-key normalization) applied at BOTH sites. EVM hex is
+case-insensitive per the canonical identity module; Solana base58 case
+is preserved — no global lowercasing. Pinned by
+`test/unit/wp02c-f7-deterministic-selection.test.js` (unit permutation
+run + comparator contract).
+
+**Browser acceptance (production minified bundle, chromium):** the
+acceptance suite was extended with 12 executed scenarios (spec tests
+16–27) covering the fourteen mandated correction scenarios: unknown
+concentration never fabricates ✅ Pass or a "0.0%" reading (16, 17); a
+verified zero keeps its measured 0.0% reading (18); an UNKNOWN-risk
+high-scoring candidate renders ❔ Unverified, persists its labeled
+Phase 4 record and produces no toast/Telegram/thesis/track-record side
+effects (19, 20); a known DANGER is blocked from the actionable tier
+AND from the alert corpus (21); a measured-clean candidate keeps its
+measured verdict, posts its labeled record, and the tier stays
+convergence-gated (22); incomplete evidence survives a cache reload as
+incomplete and unactionable (23); a known measured risk survives an
+incomplete follow-up scan with its measured badge intact (24);
+equal-score candidates across the top-24 cutoff are selected and
+ordered identically under two deterministic input permutations with the
+same excluded pair (25); cross-chain candidates with identical contract
+addresses stay distinct and order by the chain-aware canonical
+identity (26); a provider outage followed by recovery replaces the
+honest unknown with the measured verdict without stale fabrication
+(27). Suite total: **63 passing** (51 receipted + 12 new).
+
+**Verification receipts (Node 22.23.3 per `.nvmrc`, esbuild 0.28.2 per
+lockfile):**
+
+| Check | Result |
+| --- | --- |
+| Unit (full suite) | **1095 passing / 2 pending** (the two pre-existing proxy.test.js de-duplication skips; 1054 + 24 F5 + 15 F6 + 2 F7) |
+| Integration | **30 passing** |
+| Security | **277 passing** at the corrected tree (276 + the superseding-scan S5 re-pin below) |
+| Playwright E2E (chromium, real `dist/bundle.min.js`) | **63 passing** |
+| cf-worker (frozen dir) | **43/43 passing** |
+| Build reproducibility | `npm run build && npm run minify` executed twice, byte-identical (sha256 below) |
+| dist/bundle.js | sha256 `789b2d01d10f93cf65d0183f377b48952c61d02900262d8d008d7cbfbdd25492` (1,666,833 B, 94 files) |
+| dist/bundle.min.js | sha256 `dab7c33c8f95e51ea1305d6253cfb26a37e5fdfaa882804d52051e94fcbe84ff` (789,819 B) |
+| Freshness gate after commit | `npm run build && npm run minify && git diff --exit-code -- dist/` clean |
+| Strict ledger validation | `scripts/validate-status-ledger.js` — structure OK (0 warnings) |
+| WP-01 methodology comparison | `scripts/wp01c_scoring_comparison.js` — canonical fixtures pass (observation-id stability idsEqual, calibration point-in-time ok) |
+| Dependency audit | root `npm audit` **0 vulnerabilities**; frozen cf-worker **1 pre-existing moderate upstream advisory** (semver 7.0.0–7.8.5 ReDoS, GHSA-rfgr-cjwv-66j6) against the UNCHANGED lockfile — disclosed, no frozen file touched |
+| Gitleaks (changeset, 8.30.1 `detect --no-git`) | superseding EXECUTED scan `wp02c-acceptance-corrections` receipted in `docs/security/evidence/gitleaks-changeset-scan.json` per the receipt-lineage contract (all re-pinned files re-measured at their final integrated bytes, 0 findings) |
+
+Frozen boundaries respected: no `cf-worker/` change; no scoring-weight
+or threshold change; no confidence-methodology change; Window 4
+untouched; freeze records and committed research observations
+untouched; research collection NOT activated; no deployment performed;
+PR #80 not merged.
