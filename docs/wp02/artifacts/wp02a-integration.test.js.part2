@@ -1,0 +1,430 @@
+      calls.push(u);
+      if (opts.onCall) opts.onCall(u);
+      const reply = (status, body) => ({
+        ok: status >= 200 && status < 300,
+        status,
+        headers: { get: () => null },
+        json: async () => body,
+      });
+      if (u.includes("/discovery/snapshot")) {
+        if (opts.snapshot === undefined) throw new Error("unexpected: " + u);
+        if (typeof opts.snapshot === "number") return reply(opts.snapshot, {});
+        return reply(200, opts.snapshot);
+      }
+      if (u.includes("token-boosts")) {
+        if (opts.boosts === undefined) return reply(200, []);
+        if (typeof opts.boosts === "number") return reply(opts.boosts, {});
+        return reply(200, opts.boosts);
+      }
+      if (u.includes("token-profiles")) {
+        if (opts.profiles === undefined) return reply(200, []);
+        if (typeof opts.profiles === "number") return reply(opts.profiles, {});
+        return reply(200, opts.profiles);
+      }
+      if (u.includes("/latest/dex/tokens/")) {
+        if (opts.tokens === undefined) return reply(200, { pairs: [] });
+        if (typeof opts.tokens === "number") return reply(opts.tokens, {});
+        return reply(200, opts.tokens);
+      }
+      if (u.includes("/latest/dex/search")) {
+        if (opts.search === undefined) return reply(200, { pairs: [] });
+        if (typeof opts.search === "number") return reply(opts.search, {});
+        return reply(200, opts.search);
+      }
+      if (u.includes("/meme/alert")) return reply(200, { ok: true });
+      // Security-provider fallback (GoPlus / honeypot.is / shield):
+      // a minimal body the adapters read as "no data".
+      return reply(200, {});
+    };
+    return calls;
+  }
+
+  beforeEach(function () {
+    this.timeout(6000);
+    originalFetch = global.fetch;
+    originalUi = global.W.ui;
+    originalWorkerBase = global.W.workerBase;
+    originalApi = global.W.api;
+    // W.api is frozen — replace the whole object, keeping its members.
+    global.W.api = Object.assign({}, global.W.api, {
+      trending: async () => ({ coins: [] }),
+    });
+    global.W.ui = {
+      spinner: () => "<spinner>",
+      empty: (icon, title, note) =>
+        '<div class="empty">' + String(title) + "|" + String(note) + "</div>",
+      toast: () => {},
+      modal: () => {},
+    };
+    global.W.workerBase = "https://worker.test";
+    global.localStorage.clear();
+    global.W.gems._internal.resetShieldCache();
+    global.W.gems._internal.resetSeen();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    global.W.ui = originalUi;
+    global.W.workerBase = originalWorkerBase;
+    global.W.api = originalApi;
+    global.localStorage.clear();
+    global.W.gems._internal.resetShieldCache();
+    global.W.gems._internal.resetSeen();
+  });
+
+  it("the scanner routes the Worker snapshot through the reliability layer (outcome recorded on the receipt)", async () => {
+    installScanFetch({
+      snapshot: {
+        tokens: [
+          {
+            address: ADDR,
+            chainId: "ethereum",
+            symbol: "WRK",
+            liquidity: 0,
+            volume24h: 1000,
+            priceChange: { h1: 1, h6: 2, h24: 3 },
+            pairCreatedAt: Date.now() - 48 * 3600 * 1000,
+            priceUsd: "0.5",
+            sources: ["worker-snapshot"],
+          },
+        ],
+        _meta: { methodologyVersion: "discovery-v3" },
+      },
+    });
+    const view = buildScanDom();
+    await global.W.gems.scan(view);
+    const receipt = global.W.gems.lastRunMetrics();
+    expect(receipt).to.not.equal(null);
+    expect(
+      receipt.measured.counters["scan:provider:worker-snapshot:ok"],
+    ).to.equal(1);
+    expect(receipt.measured.counters["scan:snapshot-tokens"]).to.equal(1);
+    expect(receipt.measured.counters["scan:completed"]).to.equal(1);
+    // The worker path must NOT fall through to the live providers.
+    expect(receipt.measured.counters["scan:provider:dex-boosts:ok"]).to.equal(
+      undefined,
+    );
+  });
+
+  it("a confirmed-empty Worker snapshot falls back to the live scan and is measured as confirmed-empty", async () => {
+    installScanFetch({ snapshot: { tokens: [] } });
+    const view = buildScanDom();
+    await global.W.gems.scan(view);
+    const receipt = global.W.gems.lastRunMetrics();
+    expect(
+      receipt.measured.counters["scan:provider:worker-snapshot:confirmed-empty"],
+    ).to.equal(1);
+    expect(
+      receipt.measured.counters["scan:provider:dex-boosts:confirmed-empty"],
+    ).to.equal(1);
+    expect(receipt.measured.counters["scan:completed"]).to.equal(1);
+    expect(receipt.measured.counters["scan:completed-zero-candidates"]).to.equal(1);
+  });
+
+  it("a Worker snapshot whose tokens fail the identity schema is INVALID and the scan falls back", async () => {
+    installScanFetch({
+      snapshot: { tokens: [{ address: ADDR }] }, // chainId missing
+    });
+    const view = buildScanDom();
+    await global.W.gems.scan(view);
+    const receipt = global.W.gems.lastRunMetrics();
+    expect(
+      receipt.measured.counters["scan:provider:worker-snapshot:invalid"],
+    ).to.equal(1);
+    // The live path served the scan.
+    expect(receipt.measured.counters["scan:provider:dex-boosts:confirmed-empty"]).to.equal(1);
+    expect(receipt.measured.counters["scan:completed"]).to.equal(1);
+  });
+
+  it("an unavailable Worker snapshot is measured as unavailable and the scan falls back", async () => {
+    installScanFetch({ snapshot: 500 });
+    const view = buildScanDom();
+    await global.W.gems.scan(view);
+    const receipt = global.W.gems.lastRunMetrics();
+    expect(
+      receipt.measured.counters["scan:provider:worker-snapshot:unavailable"],
+    ).to.equal(1);
+    expect(receipt.measured.counters["scan:completed"]).to.equal(1);
+  });
+
+  it("a healthy scan records the full measured pipeline on the receipt", async () => {
+    installScanFetch({
+      snapshot: { tokens: [] },
+      boosts: [{ tokenAddress: ADDR, totalBoosts: 5 }],
+      tokens: { pairs: [mockPair("ethereum", ADDR)] },
+    });
+    const view = buildScanDom();
+    await global.W.gems.scan(view);
+    const receipt = global.W.gems.lastRunMetrics();
+    const c = receipt.measured.counters;
+    expect(c["scan:completed"]).to.equal(1);
+    expect(c["scan:raw-candidates"]).to.equal(1);
+    expect(c["scan:scored"]).to.equal(1);
+    expect(c["scan:ranked"]).to.equal(1);
+    expect(c["scan:shown"]).to.equal(1);
+    expect(c["scan:provider:dex-boosts:ok"]).to.equal(1);
+    expect(c["scan:provider:dex-profiles:confirmed-empty"]).to.equal(1);
+    expect(c["scan:provider:dex-pairs:ok"]).to.equal(1);
+    expect(c["scan:duplicates-removed"]).to.equal(undefined);
+    // The gem card rendered with measured values.
+    expect(view.querySelector("#g-body").innerHTML).to.include("TST");
+    // The rendered coverage card is present and measured.
+    expect(view.querySelector("#g-stats").innerHTML).to.include(
+      "Run coverage (measured)",
+    );
+  });
+
+  it("a provider schema rejection at the tokens call site is measured and fails the scan honestly", async function () {
+    this.timeout(4000);
+    installScanFetch({
+      snapshot: { tokens: [] },
+      boosts: [{ tokenAddress: ADDR, totalBoosts: 5 }],
+      tokens: [{ baseToken: { address: ADDR } }], // chainId missing → schema rejection
+    });
+    const view = buildScanDom();
+    await global.W.gems.scan(view);
+    const receipt = global.W.gems.lastRunMetrics();
+    expect(receipt.measured.counters["scan:provider:dex-pairs:invalid"]).to.equal(1);
+    expect(receipt.measured.counters["scan:failed"]).to.equal(1);
+    expect(receipt.measured.counters["scan:completed"]).to.equal(undefined);
+    expect(view.querySelector("#g-body").innerHTML).to.include("Gem scan failed");
+  });
+
+  it("a partial provider outage still completes with explicit partial coverage", async function () {
+    this.timeout(4000);
+    installScanFetch({
+      snapshot: { tokens: [] },
+      boosts: 503, // outage
+      profiles: [{ tokenAddress: ADDR, totalBoosts: 0 }],
+      tokens: { pairs: [mockPair("ethereum", ADDR)] },
+    });
+    const view = buildScanDom();
+    await global.W.gems.scan(view);
+    const receipt = global.W.gems.lastRunMetrics();
+    const c = receipt.measured.counters;
+    expect(c["scan:provider:dex-boosts:unavailable"]).to.equal(1);
+    expect(c["scan:provider:dex-profiles:ok"]).to.equal(1);
+    expect(c["scan:provider:dex-pairs:ok"]).to.equal(1);
+    expect(c["scan:completed"]).to.equal(1);
+    expect(c["scan:failed"]).to.equal(undefined);
+    expect(view.querySelector("#g-body").innerHTML).to.include("TST");
+  });
+
+  it("a complete provider outage is a FAILED scan — never a completed zero-candidate scan", async function () {
+    this.timeout(6000);
+    installScanFetch({ snapshot: 500, boosts: 500, profiles: 500 });
+    global.W.api = Object.assign({}, global.W.api, {
+      trending: async () => {
+        throw new Error("unavailable:trending-down");
+      },
+    });
+    const view = buildScanDom();
+    await global.W.gems.scan(view);
+    const receipt = global.W.gems.lastRunMetrics();
+    const c = receipt.measured.counters;
+    expect(c["scan:failed"]).to.equal(1);
+    expect(c["scan:completed"]).to.equal(undefined);
+    expect(c["scan:provider:dex-boosts:unavailable"]).to.equal(1);
+    expect(c["scan:provider:dex-profiles:unavailable"]).to.equal(1);
+    expect(c["scan:provider:coinpaprika-trending:unavailable"]).to.equal(1);
+    expect(view.querySelector("#g-body").innerHTML).to.include(
+      "no reliable coverage was established",
+    );
+  });
+
+  it("a completed scan with providers answering and zero candidates renders a CONFIRMED ABSENCE — not a failure", async () => {
+    installScanFetch({ snapshot: { tokens: [] } });
+    const view = buildScanDom();
+    await global.W.gems.scan(view);
+    const receipt = global.W.gems.lastRunMetrics();
+    expect(receipt.measured.counters["scan:completed-zero-candidates"]).to.equal(1);
+    expect(receipt.measured.counters["scan:failed"]).to.equal(undefined);
+    expect(view.querySelector("#g-body").innerHTML).to.include(
+      "confirmed absence",
+    );
+  });
+
+  it("identical addresses on DIFFERENT chains are distinct assets (no cross-chain discard)", async () => {
+    installScanFetch({
+      snapshot: { tokens: [] },
+      boosts: [{ tokenAddress: ADDR, totalBoosts: 5 }],
+      tokens: [
+        mockPair("ethereum", ADDR, { liquidity: { usd: 900000 } }),
+        mockPair("base", ADDR, { liquidity: { usd: 100000 } }),
+      ],
+    });
+    const view = buildScanDom();
+    await global.W.gems.scan(view);
+    const receipt = global.W.gems.lastRunMetrics();
+    const c = receipt.measured.counters;
+    expect(c["scan:scored"]).to.equal(2);
+    expect(c["scan:duplicates-removed"]).to.equal(undefined);
+    expect(view.querySelector("#g-body").innerHTML).to.include("ethereum");
+    expect(view.querySelector("#g-body").innerHTML).to.include("base");
+  });
+
+  it("duplicate candidates on the SAME chain are deduplicated and measured", async () => {
+    installScanFetch({
+      snapshot: { tokens: [] },
+      boosts: [{ tokenAddress: ADDR, totalBoosts: 5 }],
+      tokens: [
+        mockPair("ethereum", ADDR, { liquidity: { usd: 900000 } }),
+        mockPair("ethereum", ADDR.toUpperCase(), { liquidity: { usd: 100000 } }),
+      ],
+    });
+    const view = buildScanDom();
+    await global.W.gems.scan(view);
+    const receipt = global.W.gems.lastRunMetrics();
+    const c = receipt.measured.counters;
+    expect(c["scan:raw-candidates"]).to.equal(2);
+    expect(c["scan:duplicates-removed"]).to.equal(1);
+    expect(c["scan:scored"]).to.equal(1);
+  });
+
+  it("deterministic ranking survives input permutation", async function () {
+    this.timeout(6000);
+    // A: healthy liquidity but NO volume interest (vol-ratio below 1).
+    // B: healthy liquidity AND a real vol-ratio → higher measured score.
+    const pA = mockPair("ethereum", ADDR, {
+      liquidity: { usd: 300000 },
+      volume: { h24: 10000 },
+    });
+    const pB = mockPair("ethereum", ADDR2, {
+      liquidity: { usd: 800000 },
+      volume: { h24: 1000000 },
+    });
+    const runScan = async (tokens) => {
+      installScanFetch({
+        snapshot: { tokens: [] },
+        boosts: [
+          { tokenAddress: ADDR, totalBoosts: 1 },
+          { tokenAddress: ADDR2, totalBoosts: 1 },
+        ],
+        tokens,
+      });
+      const view = buildScanDom();
+      await global.W.gems.scan(view);
+      return view.querySelector("#g-body").innerHTML;
+    };
+    const html1 = await runScan([pA, pB]);
+    const html2 = await runScan([pB, pA]);
+    const order1 = html1.indexOf(ADDR) < html1.indexOf(ADDR2) ? "A" : "B";
+    const order2 = html2.indexOf(ADDR) < html2.indexOf(ADDR2) ? "A" : "B";
+    expect(order1).to.equal(order2);
+    // B has the higher measured liquidity-driven score and must lead.
+    expect(order2).to.equal("B");
+  });
+
+  it("repeated scans do not contaminate each other's metrics", async function () {
+    this.timeout(6000);
+    installScanFetch({
+      snapshot: { tokens: [] },
+      boosts: [{ tokenAddress: ADDR, totalBoosts: 5 }],
+      tokens: { pairs: [mockPair("ethereum", ADDR)] },
+    });
+    const view1 = buildScanDom();
+    await global.W.gems.scan(view1);
+    const receipt1 = global.W.gems.lastRunMetrics();
+    expect(receipt1.measured.counters["scan:scored"]).to.equal(1);
+
+    installScanFetch({
+      snapshot: { tokens: [] },
+      boosts: [
+        { tokenAddress: ADDR, totalBoosts: 5 },
+        { tokenAddress: ADDR2, totalBoosts: 5 },
+      ],
+      tokens: { pairs: [mockPair("ethereum", ADDR), mockPair("ethereum", ADDR2)] },
+    });
+    const view2 = buildScanDom();
+    await global.W.gems.scan(view2);
+    const receipt2 = global.W.gems.lastRunMetrics();
+    expect(receipt2.measured.counters["scan:scored"]).to.equal(2);
+    // The first receipt is frozen and unchanged by the second scan.
+    expect(receipt1.measured.counters["scan:scored"]).to.equal(1);
+    expect(receipt1.endedAt).to.not.equal(receipt2.endedAt);
+  });
+
+  it("the rendered card distinguishes unknown values (em dash) from measured zeros and lists data gaps", async () => {
+    installScanFetch({
+      snapshot: {
+        tokens: [
+          {
+            address: ADDR,
+            chainId: "ethereum",
+            symbol: "WRK",
+            liquidity: 0, // worker zero-fill → unverified
+            volume24h: null,
+            priceChange: { h1: null, h6: null, h24: null },
+            pairCreatedAt: null,
+            priceUsd: "0.5",
+            sources: ["worker-snapshot"],
+          },
+        ],
+        _meta: { methodologyVersion: "discovery-v3" },
+      },
+    });
+    const view = buildScanDom();
+    await global.W.gems.scan(view);
+    const html = view.querySelector("#g-body").innerHTML;
+    expect(html).to.include("Data gaps");
+    expect(html).to.include("liquidity:worker-normalized-zero");
+    expect(html).to.include("— not scored");
+  });
+
+  it("deleting the provider-fetch module fails the scan loudly (no silent legacy fallback)", async function () {
+    this.timeout(4000);
+    global.W.api = Object.assign({}, global.W.api, {
+      trending: async () => {
+        throw new Error("unavailable:trending-down");
+      },
+    });
+    const saved = global.W.providerFetch;
+    try {
+      global.W.providerFetch = undefined;
+      installScanFetch({});
+      const view = buildScanDom();
+      await global.W.gems.scan(view);
+      const receipt = global.W.gems.lastRunMetrics();
+      expect(receipt.measured.counters["scan:failed"]).to.equal(1);
+      expect(
+        receipt.measured.counters["scan:provider:worker-snapshot:unavailable"],
+      ).to.equal(1);
+    } finally {
+      global.W.providerFetch = saved;
+    }
+  });
+});
+
+describe("WP-02A Phase F — production browser bundle contains and executes the WP-02 functionality", function () {
+  this.timeout(30000);
+
+  const bundlePath = path.join(__dirname, "..", "..", "dist", "bundle.js");
+
+  it("the shipped bundle executes in a browser realm with the WP-02 modules active", () => {
+    expect(fs.existsSync(bundlePath)).to.equal(true);
+    const bundle = fs.readFileSync(bundlePath, "utf8");
+    expect(bundle).to.include("weaver-provider-fetch-v1");
+    expect(bundle).to.include("weaver-run-metrics-v1");
+    expect(bundle).to.include("gem-v2");
+
+    const child = path.join(
+      __dirname,
+      "helpers",
+      "wp02a-bundle-exec-child.js",
+    );
+    const out = execFileSync(process.execPath, [child], {
+      encoding: "utf8",
+      timeout: 25000,
+      env: Object.assign({}, process.env, { WEAVER_BUNDLE_PATH: bundlePath }),
+    });
+    const jsonLine = out.trim().split("\n").filter((l) => l.startsWith("RESULT:"))[0];
+    expect(jsonLine, "child must print a RESULT line").to.exist;
+    const result = JSON.parse(jsonLine.slice("RESULT:".length));
+    expect(result.ok).to.equal(true, JSON.stringify(result).slice(0, 500));
+    expect(result.providerFetchVersion).to.equal("weaver-provider-fetch-v1");
+    expect(result.runMetricsVersion).to.equal("weaver-run-metrics-v1");
+    expect(result.scoreVersion).to.equal("gem-v2");
+    expect(result.measuredScore).to.equal(80); // MEASURED-input identity with gem-v1
+    expect(result.fetchOutcome).to.equal("ok");
+  });
+});
