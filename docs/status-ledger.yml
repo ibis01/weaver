@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-20T15:48:40Z'
+verifiedAt: '2026-12-20T15:56:00Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -1161,15 +1161,32 @@ evidence:
       Playwright E2E 51 (36 receipted + 15: the 12 mandated browser
       acceptance scenarios against the real regenerated bundle plus the
       F4 unknown-tax/unknown-concentration/known-high-risk extensions);
-      frozen cf-worker vitest 43/43. The full tree is delivered as a
-      verified Git bundle (recovery commands in
-      docs/wp02/wp02b-final-report.md section 8) because the delivery
-      environment holds no ordinary git write credentials; the branch
-      head is intentionally untouched. Claim class: built - independent
+      frozen cf-worker vitest 43/43. PUBLISHED (2026-12-20 publication
+      pass): the delivery commit c4b7055 (tree f2aea50b, fast-forward
+      on bc50129, no force-push) is the branch head of
+      feat/wp02-discovery-reliability and PR #80's head; identities
+      verified at git-object level from a fresh clone. CI on the
+      published SHA found one real defect: the committed
+      dist/bundle.min.js was minified by a NON-canonical toolchain (it
+      transpiles the ES2021 ||= operators that esbuild 0.28.2 at esnext
+      preserves), so the CI freshness gate (rebuilt != committed) and
+      the S5 byte-size pin both failed. Remediated in one corrective
+      commit: dist/bundle.min.js regenerated with the exact CI command
+      under Node 22.23.3 (sha256 ec3c77abe91d01ee895f3140ea8fd83e3a485
+      cfcddd3b5d9858fc5c45834c2c3, 788,498 B - minified semantics
+      unchanged, verified by the browser acceptance suite executing
+      the real minified bundle; superseding executed scans receipted
+      per the receipt-lineage contract - wp02c-ci-remediation-minify-
+      pipeline (131066d, 20 files re-pinned), wp02c-ci-remediation-
+      ledger-bump (3a67196, re-pins the bumped ledger) and
+      wp02c-dist-remediation (integration session, re-pins the two
+      corrected doc files at their final byte sizes); WP-02B report
+      receipts corrected (section 8.8). This ledger bump in the same
+      commit keeps the Docs Status Check freshness rule green for the
+      integrated chain. No
+      source module, test, weight, threshold or methodology input
+      touched by the remediation. Claim class: built - independent
       acceptance required before any production claim.
-      Delivery identities (commit, tree, bundle SHA-256) are recorded
-      in the delivery receipt shipped alongside the bundle; a tree
-      cannot contain its own commit identity.
     claimClass: built
     evidenceRef:
       - js/features/gems.js

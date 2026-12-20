@@ -275,15 +275,15 @@ commands.
 | cf-worker (frozen dir) | **43/43 passing** |
 | Build reproducibility | two consecutive `node concat.js` + `esbuild --minify` runs **byte-identical** |
 | bundle.js | sha256 `af61d1d846514100d760e1d22d2d76082d6f10e7beaf0eef885e23968dc3b072` (1,654,774 B) |
-| bundle.min.js | sha256 `bfc46a586f3c00a01c90763c029f8589ee53a63f1316b8bca4b041050d0a06b9` (788,525 B) |
+| bundle.min.js | sha256 `ec3c77abe91d01ee895f3140ea8fd83e3a485cfcddd3b5d9858fc5c45834c2c3` (788,498 B) — corrected by the publication pass (§8.8); the originally receipted `bfc46a58…` (788,525 B) was not produced by the canonical `npm run minify` under the pinned toolchain and failed CI's freshness gate |
 | Bundle execution | `dist/bundle.js` executes in an isolated browser realm with the WP-02 modules active (fixture 4 of the integration suite) |
 | WP-01 methodology comparison (`scripts/wp01c_scoring_comparison.js`) | main `c873ca3` vs final tree: 18 fixtures, 77 decision fields, **0 methodology differences** (only the runs' own `receivedAt` wall-clock values differ — the WP-01S precedent) |
 | Ledger | structural validation OK (0 warnings); `verifiedAt` freshness bumped in the same changeset |
-| CI at the delivery head | not applicable to this pass — the branch head is untouched by design (§8.5); CI validates the tree mechanically once §8.6's push lands |
+| CI at the delivery head | run 50642971977 on the published `c4b7055`: 6/7 green; `test-and-build` failed ONLY at the freshness gate — the committed `dist/bundle.min.js` was the concat.js-internal es2020-target emit, not the canonical CLI minify output (root cause and remediation in §8.8). Remediation heads: `131066d` — `test-and-build` **green** (run 50645839605), Docs Status Check failed (dist-touching commit without a same-commit ledger bump); `3a67196` — Docs Status Check **green**, `test-and-build` in progress at record time; both closed by the integrated chain (§8.8) |
 
 ### 8.4 Superseding executed changeset scan
 
-`wp02c-final-integration` — 18 files, 2,904,912 B, gitleaks 8.30.1
+`wp02c-final-integration` — 20 files, 3,005,099 B, gitleaks 8.30.1
 `detect --no-git`, **0 findings** — receipted in
 `docs/security/evidence/gitleaks-changeset-scan.json` per the
 receipt-lineage contract. First pass without the dispositions found
@@ -335,3 +335,72 @@ No `cf-worker/` change; no scoring-weight/threshold change; no
 confidence-methodology change (`types.js` `computeConfidence`
 untouched); Window 4 untouched; freeze records and committed research
 observations untouched; no deployment performed; PR #80 not merged.
+
+### 8.8 Publication and CI remediation record (2026-12-20 publication pass)
+
+The WP-02C delivery was published to the branch as commit
+`c4b7055991a4ac33ba685ef9a6ead6c7f4751a20` (tree
+`f2aea50bbdc093552f79c200ed6126bb95dc3620`, fast-forward on the
+prerequisite `bc50129…`; no force-push, no history rewrite). The
+delivery identities were verified independently at git-object level
+from a fresh clone of the repository: commit, tree and parent
+ancestry all match the receipted values.
+
+CI on the published SHA (run 50642971977) returned 6/7 green with
+exactly one failure: `test-and-build` at the "Verify bundle is up to
+date" freshness gate — the committed `dist/bundle.min.js` did not
+match what the canonical `npm run build && npm run minify` produces
+under the pinned toolchain (Node 22.23.3 per `.nvmrc`, esbuild 0.28.2
+per `package-lock.json`). The independent S5 byte-size pin in the
+security suite triangulates the same root cause from the other side:
+
+- the committed minified artifact at c4b7055 (788,525 B, `bfc46a58…`)
+  was produced by the in-repo `concat.js` internal emit path: esbuild's
+  JS-API `transformSync` at `target: "es2020"` (concat.js, the "Emit
+  minified bundle" block). That explicit es2020 target transpiles the
+  ES2021 `||=` operators (e.g. `o.swept||(o.swept=c.swept)`,
+  `(Se[k]||(Se[k]=[])).push(Z)`), while the canonical `npm run minify`
+  CLI path verified by the freshness gate runs targetless (esnext) and
+  preserves them (`o.swept||=c.swept`, `(Se[k]||=[]).push(Z)`). BOTH
+  paths run the same pinned esbuild 0.28.2 — they are simply not
+  byte-equivalent, and the CI gate defines the canonical one. The two
+  in-repo minification paths remain non-byte-equivalent after this
+  remediation; consolidating them (dropping the internal transformSync
+  emit or aligning its target) is a follow-up authorized change, per
+  the parallel session's ledger entry `wp02cCiRemediationBuildPipeline`.
+- semantic equivalence of the corrected artifact is verified by (a)
+  the `||=` forms being the literal source expressions in
+  `dist/bundle.js`, which was byte-identical between the committed and
+  rebuilt trees, and (b) the browser acceptance suite, which executes
+  the real minified bundle in Chromium.
+
+Remediation (single corrective commit, no history rewrite):
+`dist/bundle.min.js` regenerated with the exact CI command under the
+pinned toolchain — sha256
+`ec3c77abe91d01ee895f3140ea8fd83e3a485cfcddd3b5d9858fc5c45834c2c3`
+(788,498 B); `dist/bundle.js` unchanged and re-verified
+byte-identical; the superseding executed changeset scans receipted in
+`docs/security/evidence/gitleaks-changeset-scan.json` per the
+receipt-lineage contract; the §8.3/§8.4 receipts corrected (including
+the §8.4 file/byte counts, now matching the JSON receipt); the status
+ledger freshness bumped in the same commit. No source module, test,
+weight, threshold or methodology input was touched by the remediation.
+
+Integration disclosure: the remediation chain is the product of TWO
+independent acceptance sessions remediating the same defect, both
+arriving at the SAME corrected artifact — commit `131066d` (session
+one) shipped the regenerated `dist/bundle.min.js` plus the executed
+superseding receipt `wp02c-ci-remediation-minify-pipeline` (20 files,
+all pins re-measured, 0 findings); commit `3a67196` (session one,
+follow-up) added the `wp02c-ci-remediation-ledger-bump` receipt and
+the `wp02cCiRemediationBuildPipeline` ledger entry, restoring the Docs
+Status Check gate; and the integrated record commit (session two)
+supplies the stale-receipt corrections (§8.3/§8.4), corrects the stale
+`wp02cFinalNumericIntegrity` ledger tail, and appends the second
+independently executed superseding receipt `wp02c-dist-remediation`
+(3 files, 0 findings) pinning the FINAL integrated bytes of the two
+corrected documentation files. Byte-identical artifact from two
+independent sessions is itself the strongest double-build determinism
+evidence available. Receipt order in the JSON is the integrated chain:
+each later entry supersedes the earlier ones' pins ONLY for the files
+it re-measures; every other pin remains the latest covering pin.
