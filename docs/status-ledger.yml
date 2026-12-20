@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-18T06:30:00Z'
+verifiedAt: '2026-12-20T00:00:00Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
