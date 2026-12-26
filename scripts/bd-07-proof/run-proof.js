@@ -207,7 +207,8 @@ async function main(){
       noDuplicates:a.duplicates===0 && b.duplicates===0 && r.duplicates===0,
       economicBuyerClassification:false
     };
-    write(path.join(ROOT,'assertions-diagnostics.json'),{assertions,clean1:a,clean2:b,resumed:r});\n    if(!assertions.cleanReplayEqual||!assertions.interruptedRecoveryEqual||!assertions.noDuplicates) throw new Error('BD07_ASSERTION_FAILURE');
+    write(path.join(ROOT,'assertions-diagnostics.json'),{assertions,clean1:a,clean2:b,resumed:r});
+    if(!assertions.cleanReplayEqual||!assertions.interruptedRecoveryEqual||!assertions.noDuplicates) throw new Error('BD07_ASSERTION_FAILURE');
     const budget=read(budgetPath,{requests:0});
     const manifest={config:CONFIG,results:{clean1:a,clean2:b,resumed:r},assertions,budget,provider:CONFIG.rpc.url,costUsd:0};
     write(path.join(ROOT,'dataset-manifest.json'),manifest);
