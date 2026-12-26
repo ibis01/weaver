@@ -714,6 +714,58 @@
         "playwright.config.js": "354b54e8f06a4faa54dc53822ecde2fb680310c9"
       },
       "note": "The scoped secret scan step of UX-01 workflow run 52017142084 executed against this exact checkout with official Gitleaks 8.30.1 and unchanged .gitleaks.toml and completed with zero findings. The same workflow subsequently executed npm run build && npm run minify successfully and confirmed generated dist was already current. Exact byte sizes and Git blob identities below pin the scanned bytes. This supersedes the prior UX-01R receipt because index.html and test/e2e/dashboard-acceptance.spec.js changed legitimately."
+    },
+    {
+      "id": "eritrace-ux01r-final-byte-receipt-7326952b",
+      "kind": "executed",
+      "executedAt": "2026-12-26T22:31:00Z",
+      "tool": {
+        "name": "gitleaks",
+        "version": "8.30.1",
+        "mode": "dir (no-git)",
+        "config": "Weaver committed .gitleaks.toml (repository config, unchanged)"
+      },
+      "scope": "Exact current UX-01R owner-authored tree at commit 7326952bfdd732ddd19e837d1967cedc9cba827f. Same 13-file UX-01 acceptance scope. Receipt JSON excluded from scan.",
+      "baseline": "7326952bfdd732ddd19e837d1967cedc9cba827f",
+      "contentBaseline": {
+        "commit": "7326952bfdd732ddd19e837d1967cedc9cba827f",
+        "tree": "abec41d84668272e45ea99620b04752ddcdcc8ff"
+      },
+      "filesScanned": 13,
+      "bytesScanned": 2807526,
+      "findings": 0,
+      "result": "no leaks found",
+      "manifest": [
+        "index.html 13323",
+        "style.css 122848",
+        "concat.js 8349",
+        "js/app.js 25993",
+        "js/ui/research-workspace.js 12479",
+        "js/ui/eritrace-shell.js 3839",
+        "test/e2e/ux01-eritrace-workspace.spec.js 21630",
+        ".github/workflows/ux01-eritrace.yml 4649",
+        "docs/status-ledger.yml 97807",
+        "dist/bundle.js 1683971",
+        "dist/bundle.min.js 800644",
+        ".github/workflows/test-and-build.yml 5177",
+        "playwright.config.js 817"
+      ],
+      "gitBlobShaManifest": {
+        "index.html": "98abf36847811255c352c0595509fa9da17cb2ca",
+        "style.css": "1943738b40840337836000247d54d6e320ada3a3",
+        "concat.js": "813c9373d0d12e8f25f3151fee5c222b5c2bd60f",
+        "js/app.js": "e86c21d8e227f1ad2bca1070a47f813155f48962",
+        "js/ui/research-workspace.js": "c9ff19a42f326dbf27ada6525e4ebe998170ff98",
+        "js/ui/eritrace-shell.js": "497f058114831ae41112e2a1648649386e878a7b",
+        "test/e2e/ux01-eritrace-workspace.spec.js": "320ff28218d255e5e6d19b9c7c04e51c980fff21",
+        ".github/workflows/ux01-eritrace.yml": "77105304b384bbc9d40bd34cc343c20263251a0b",
+        "docs/status-ledger.yml": "963b170af7d0c961997328020af362470095679e",
+        "dist/bundle.js": "cc768eb394f5919696d8a7074479ba56c4b81cce",
+        "dist/bundle.min.js": "e2da3e9a3705516420fcf25a54f5ab77d82b5031",
+        ".github/workflows/test-and-build.yml": "4c53eed3075b69cbc212ad0f3ff155b1ae93c2c1",
+        "playwright.config.js": "354b54e8f06a4faa54dc53822ecde2fb680310c9"
+      },
+      "note": "Executed via the scoped secret-scan step of UX-01 workflow run 52018256334 on this exact ledger-final head using official Gitleaks 8.30.1 and unchanged .gitleaks.toml; zero findings. The same workflow ran npm run build && npm run minify and confirmed generated dist was already current. Exact byte sizes and Git blob identities pin the final scanned bytes. This supersedes the previous UX-01R receipt because docs/status-ledger.yml was legitimately bumped to record final acceptance evidence."
     }
   ]
 }
