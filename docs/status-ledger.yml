@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-26T06:52:30Z'
+verifiedAt: '2026-12-26T07:05:00Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -44,6 +44,14 @@ deployment:
 # --- Evidence streams ---------------------------------------------------
 evidence:
 
+  gitleaks-exact-pr-head:
+    at: '2026-12-26T07:05:00Z'
+    claimClass: built
+    source: 'PR #83 security scan checkout correction'
+    note: >-
+      The Gitleaks policy, tool version, config and thresholds are unchanged;
+      the pull-request scan now checks out the exact PR head SHA rather than
+      the GitHub-generated merge ref, preventing stale-head evidence.
   bd07ProofIntegrityHardening:
     at: '2026-12-26T06:52:30Z'
     claimClass: built
