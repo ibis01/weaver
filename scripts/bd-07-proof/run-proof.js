@@ -5,7 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const CONFIG = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../docs/bd-07-proof/proof-config.json'), 'utf8'));
-const ROOT = path.resolve(__dirname, '../../docs/bd-07-proof/results');
+const ROOT = process.env.BD07_RESULTS_ROOT ? path.resolve(process.env.BD07_RESULTS_ROOT) : path.resolve(__dirname, '../../docs/bd-07-proof/results');
 fs.mkdirSync(ROOT, {recursive:true});
 
 const TOPIC = Object.freeze({
@@ -22,7 +22,7 @@ function word(data, i) {
   const raw = String(data).replace(/^0x/, '');
   const start = i * 64;
   const h = raw.slice(start, start + 64);
-  if (h.length !== 64) throw new Error('MALFORMED_RESPONSE');
+  if (h.length !== 64 || !/^[0-9a-fA-F]{64}$/.test(h)) throw new Error('MALFORMED_RESPONSE');
   return h;
 }
 function addr(h) {
@@ -35,8 +35,7 @@ function signed256(h) {
   return n >= (1n << 255n) ? n - (1n << 256n) : n;
 }
 function signed24(h) {
-  const n = Number(BigInt('0x' + h));
-  const v = n & 0xffffff;
+  const v = Number(BigInt('0x' + h) & 0xffffffn);
   return v >= 0x800000 ? v - 0x1000000 : v;
 }
 function stable(value) {
@@ -94,26 +93,30 @@ class Rpc {
   constructor(paths) {
     this.paths = paths;
     this.state = read(paths.budget, {requests: 0, failures: 0});
-    if (this.state.requests > CONFIG.requestBudget) {
+    this.totalBudgetPath=path.join(ROOT,'budget-state-total.json');
+    this.total=read(this.totalBudgetPath,{requests:0,failures:0});
+    if (this.state.requests > CONFIG.requestBudget || this.total.requests > CONFIG.requestBudget) {
       throw new Error('BUDGET_STATE_INVALID');
     }
   }
   consumeBudget(method) {
-    if (this.state.requests >= CONFIG.requestBudget) {
+    if (this.total.requests >= CONFIG.requestBudget) {
       atomicWrite(this.paths.budget, this.state);
       const err = new Error('BUDGET_EXHAUSTED');
       err.code = 'BUDGET_EXHAUSTED';
       throw err;
     }
     this.state.requests += 1;
+    this.total.requests += 1;
+    atomicWrite(this.totalBudgetPath,this.total);
     atomicWrite(this.paths.budget, this.state);
     return this.state.requests;
   }
-  async call(method, params) {
+  async call(method, params, endpoint = CONFIG.rpc.url) {
     const requestNumber = this.consumeBudget(method);
     const started = Date.now();
     try {
-      const res = await fetch(CONFIG.rpc.url, {
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: {'content-type':'application/json'},
         body: JSON.stringify({jsonrpc:'2.0', id:requestNumber, method, params})
@@ -139,6 +142,8 @@ class Rpc {
       return body.result;
     } catch (error) {
       this.state.failures += 1;
+      this.total.failures += 1;
+      atomicWrite(this.totalBudgetPath,this.total);
       atomicWrite(this.paths.budget, this.state);
       logTelemetry(this.paths.telemetry, {
         type:'rpc',
@@ -157,7 +162,9 @@ class Rpc {
       requests: state.requests,
       failures: state.failures,
       budget: CONFIG.requestBudget,
-      withinBudget: state.requests <= CONFIG.requestBudget
+      withinBudget: this.total.requests <= CONFIG.requestBudget,
+      cumulativeRequests: this.total.requests,
+      cumulativeFailures: this.total.failures
     };
   }
 }
@@ -218,7 +225,7 @@ function decodePool(log, version, factory) {
     creationBlockHash:log.blockHash,
     transactionHash:log.transactionHash,
     logIndex:log.logIndex,
-    poolAddress:addr(word(data, 0)),
+    poolAddress:addr(word(data, 1)),
     token0:addr(log.topics[1]),
     token1:addr(log.topics[2]),
     feeTierOrNull:Number(BigInt(log.topics[3])),
@@ -300,7 +307,15 @@ function canonicalCoverageDigest(coverage) {
     a.status.localeCompare(b.status) ||
     String(a.reason).localeCompare(String(b.reason))
   );
-  return digest(rows);
+  const merged=[];
+  for(const row of rows) {
+    const previous=merged[merged.length-1];
+    if(previous && previous.scopeType===row.scopeType && previous.scopeId===row.scopeId &&
+       previous.topic===row.topic && previous.status==='COMPLETE' && row.status==='COMPLETE' &&
+       previous.to+1>=row.from) previous.to=Math.max(previous.to,row.to);
+    else merged.push({...row});
+  }
+  return digest(merged);
 }
 function assertNoCoverageUnknown(coverage) {
   const unknown = coverage.filter(c => c.status !== 'COMPLETE');
@@ -328,17 +343,20 @@ function atomicCheckpoint(pathname, state) {
     cursor:state.cursor,
     rows:canonicalRows(state.rows),
     coverage:state.coverage,
-    counts:state.counts
+    counts:state.counts,
+    pools:state.pools,
+    poolRegistryDigest:digest(state.pools)
   });
 }
 function readCheckpoint(pathname) {
   const state = read(pathname, null);
-  if (!state || state.version !== 2 || !Array.isArray(state.rows) || !Array.isArray(state.coverage)) {
+  if (!state || state.version !== 2 || !Array.isArray(state.rows) || !Array.isArray(state.coverage) || !Array.isArray(state.pools) || state.poolRegistryDigest !== digest(state.pools) || !Number.isSafeInteger(state.cursor?.poolIndex) || state.cursor.poolIndex < 0 || state.cursor.poolIndex > state.pools.length) {
     throw new Error('CHECKPOINT_INVALID');
   }
+  if (state.coverage.some(c=>c.status!=='COMPLETE')) throw new Error('CHECKPOINT_UNRESOLVED_COVERAGE');
   return state;
 }
-async async function validateReceipt(rpc, txHash, log, pool, cache) {
+async function validateReceipt(rpc, txHash, log, pool, cache) {
   if (!cache.has(txHash)) cache.set(txHash, await rpc.call('eth_getTransactionReceipt',[txHash]));
   const receipt = cache.get(txHash);
   if (!receipt) throw Object.assign(new Error('MISSING_RECEIPT'), {code:'MISSING_RECEIPT'});
@@ -353,6 +371,30 @@ async async function validateReceipt(rpc, txHash, log, pool, cache) {
   if (!match) throw Object.assign(new Error('RECEIPT_EVENT_MISMATCH'), {code:'RECEIPT_EVENT_MISMATCH'});
   return receipt;
 }
+async function crossCheckEvidence(rpc, rows) {
+  if (!CONFIG.crossCheckRpcUrl || CONFIG.crossCheckRpcUrl === CONFIG.rpc.url) {
+    throw new Error('INDEPENDENT_RPC_REQUIRED');
+  }
+  const evidence=[];
+  for (const protocol of ['v2','v3']) {
+    const row=rows.find(x=>x.protocolVersion===protocol);
+    if (!row) throw new Error('MISSING_PROTOCOL_FOR_CROSS_CHECK');
+    const receipt=await rpc.call('eth_getTransactionReceipt',[row.transactionHash],CONFIG.crossCheckRpcUrl);
+    if (!receipt || String(receipt.transactionHash).toLowerCase()!==row.transactionHash ||
+        String(receipt.blockHash).toLowerCase()!==row.blockHash) throw new Error('SECOND_RPC_RECEIPT_MISMATCH');
+    const log=(receipt.logs||[]).find(l=>String(l.address).toLowerCase()===row.poolAddress &&
+      Number(BigInt(l.logIndex))===row.logIndex);
+    if (!log || String(log.data).toLowerCase()!==row.rawData ||
+        (log.topics||[]).map(x=>String(x).toLowerCase()).join('|')!==row.rawTopics.join('|')) {
+      throw new Error('SECOND_RPC_EVENT_MISMATCH');
+    }
+    evidence.push({protocolVersion:protocol,transactionHash:row.transactionHash,
+      blockHash:row.blockHash,logIndex:row.logIndex,primaryPool:row.poolAddress,
+      independentReceiptVerified:true});
+  }
+  return evidence;
+}
+
 function counts(rows) {
   return {
     total:rows.length,
@@ -390,14 +432,16 @@ async function discoverPools(rpc) {
   return {pools:[...byPool.values()].sort((a,b)=>a.creationBlock-b.creationBlock||a.logIndex-b.logIndex),coverage};
 }
 
-async function scanPools(rpc, pools, checkpointState, stopAfterPools = null) {
+async function scanPools(rpc, pools, checkpointState, checkpointPath, stopAfterPools = null) {
   const receiptCache=new Map();
   let state={
     cursor:checkpointState.cursor || {poolIndex:0},
     rows:checkpointState.rows || [],
     coverage:checkpointState.coverage || [],
-    counts:checkpointState.counts || counts([])
+    counts:checkpointState.counts || counts([]),
+    pools:checkpointState.pools || []
   };
+  if (digest(state.pools) !== digest(pools)) throw new Error('POOL_REGISTRY_MISMATCH');
   for(let i=state.cursor.poolIndex;i<pools.length;i++) {
     const pool=pools[i];
     const topic=pool.protocolVersion==='v2'?TOPIC.v2Swap:TOPIC.v3Swap;
@@ -418,7 +462,7 @@ async function scanPools(rpc, pools, checkpointState, stopAfterPools = null) {
       throw new Error('POOL_COVERAGE_UNRESOLVED');
     }
     state.cursor={poolIndex:i+1};
-    atomicCheckpoint(runPaths.checkpoint,state);
+    atomicCheckpoint(checkpointPath,state);
     if(stopAfterPools && state.cursor.poolIndex>=stopAfterPools) {
       return {interrupted:true,state};
     }
@@ -435,20 +479,21 @@ async function runMode(mode) {
     paths.budget=path.join(ROOT,'budget-state-interrupted.json');
   }
   if(mode==='clean-1' || mode==='clean-2') {
-    try { fs.rmSync(path.join(ROOT,'results'),{recursive:true,force:true}); } catch {}
   }
   const rpc=new Rpc(paths);
 
   if(mode==='clean-1' || mode==='clean-2') {
     const discovery=await discoverPools(rpc);
     assertNoCoverageUnknown(discovery.coverage);
-    const checkpoint={cursor:{poolIndex:0},rows:[],coverage:discovery.coverage,counts:counts([])};
+    const checkpoint={cursor:{poolIndex:0},rows:[],coverage:discovery.coverage,counts:counts([]),pools:discovery.pools};
     atomicCheckpoint(paths.checkpoint,checkpoint);
-    const result=await scanPools(rpc,discovery.pools,checkpoint);
+    const result=await scanPools(rpc,discovery.pools,checkpoint,paths.checkpoint);
     assertNoCoverageUnknown(result.state.coverage);
     requirePositive(result.state.rows);
+    const crossChecks=await crossCheckEvidence(rpc,result.state.rows);
     const output={
       mode,
+      crossChecks,
       requestCounts:rpc.summary(),
       poolCount:discovery.pools.length,
       swapCounts:counts(result.state.rows),
@@ -466,10 +511,10 @@ async function runMode(mode) {
     fs.rmSync(paths.budget,{force:true});
     const discovery=await discoverPools(rpc);
     assertNoCoverageUnknown(discovery.coverage);
-    const checkpoint={cursor:{poolIndex:0},rows:[],coverage:discovery.coverage,counts:counts([])};
+    const checkpoint={cursor:{poolIndex:0},rows:[],coverage:discovery.coverage,counts:counts([]),pools:discovery.pools};
     atomicCheckpoint(paths.checkpoint,checkpoint);
     const cutoff=Math.max(1,Math.floor(discovery.pools.length/2));
-    const result=await scanPools(rpc,discovery.pools,checkpoint,cutoff);
+    const result=await scanPools(rpc,discovery.pools,checkpoint,paths.checkpoint,cutoff);
     const persisted=readCheckpoint(paths.checkpoint);
     if(persisted.cursor.poolIndex !== cutoff || persisted.rows.length===0) throw new Error('PARTIAL_CHECKPOINT_INVALID');
     atomicWrite(path.join(ROOT,'interrupted.json'),{
@@ -489,12 +534,14 @@ async function runMode(mode) {
   if(mode==='resume') {
     const checkpoint=readCheckpoint(paths.checkpoint);
     const discovery=await discoverPools(rpc);
-    if(discovery.pools.length===0 || discovery.pools.length!==checkpoint.counts.total && false) {}
-    const result=await scanPools(rpc,discovery.pools,checkpoint);
+    if (digest(discovery.pools)!==checkpoint.poolRegistryDigest) throw new Error('POOL_REGISTRY_MISMATCH');
+    const result=await scanPools(rpc,discovery.pools,checkpoint,paths.checkpoint);
     assertNoCoverageUnknown(result.state.coverage);
     requirePositive(result.state.rows);
+    const crossChecks=await crossCheckEvidence(rpc,result.state.rows);
     const output={
       mode,
+      crossChecks,
       requestCounts:rpc.summary(),
       poolCount:discovery.pools.length,
       swapCounts:counts(result.state.rows),
@@ -513,6 +560,12 @@ async function runMode(mode) {
     const r=read(path.join(ROOT,'resumed.json'),null);
     const interrupted=read(path.join(ROOT,'interrupted.json'),null);
     if(!a||!b||!r||!interrupted) throw new Error('MISSING_RUN_RESULTS');
+    for(const run of [a,b,r]) {
+      if(!run.completed || run.swapCounts?.v2<1 || run.swapCounts?.v3<1 ||
+         run.crossChecks?.length!==2 || run.failures?.length) throw new Error('PROOF_EVIDENCE_INCOMPLETE');
+    }
+    const total=read(path.join(ROOT,'budget-state-total.json'),null);
+    if(!total || total.requests>CONFIG.requestBudget) throw new Error('CUMULATIVE_BUDGET_INVALID');
     const pairs={
       clean1_vs_clean2_event:[a.canonicalEventDigest,b.canonicalEventDigest],
       clean1_vs_resumed_event:[a.canonicalEventDigest,r.canonicalEventDigest],
@@ -547,6 +600,8 @@ async function runMode(mode) {
         clean1Clean2CoverageEqual:true,
         clean1ResumedCoverageEqual:true
       },
+      cumulativeRequestCounts:total,
+      crossChecks:{clean1:a.crossChecks,clean2:b.crossChecks,resumed:r.crossChecks},
       costUsd:0,
       economicBuyerClassification:false
     });
