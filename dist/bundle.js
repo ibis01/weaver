@@ -1639,11 +1639,38 @@ W.fmt = W.fmt || {};
       }
     }
     try {
+      if (options.compact) {
+        const abs = Math.abs(convertedAmount);
+        let suffix = "";
+        let scaled = convertedAmount;
+        if (abs >= 1e12) {
+          scaled = convertedAmount / 1e12;
+          suffix = "T";
+        } else if (abs >= 1e9) {
+          scaled = convertedAmount / 1e9;
+          suffix = "B";
+        } else if (abs >= 1e6) {
+          scaled = convertedAmount / 1e6;
+          suffix = "M";
+        } else if (abs >= 1e5) {
+          scaled = convertedAmount / 1e3;
+          suffix = "K";
+        }
+        return (
+          new Intl.NumberFormat(config.locale, {
+            style: "currency",
+            currency: code,
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2,
+          }).format(scaled) + suffix
+        );
+      }
+
       return new Intl.NumberFormat(config.locale, {
         style: "currency",
         currency: code,
-        minimumFractionDigits: options.compact ? 0 : 2,
-        maximumFractionDigits: options.compact ? 0 : 2,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
       }).format(convertedAmount);
     } catch (e) {
       return `${config.symbol}${convertedAmount.toFixed(2)}`;
