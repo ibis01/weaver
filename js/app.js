@@ -484,7 +484,7 @@ window.W = window.W || {};
       if (!sidebarEl) return;
       const wasOpen = sidebarEl.classList.contains("open");
       sidebarEl.classList.remove("open");
-      sidebarEl.setAttribute("aria-hidden", "true");
+      sidebarEl.setAttribute("aria-hidden", isMobileDrawerMode() ? "true" : "false");
       if (backdrop) backdrop.hidden = true;
       if (hamburger) hamburger.setAttribute("aria-expanded", "false");
       if (returnFocus && wasOpen) {
