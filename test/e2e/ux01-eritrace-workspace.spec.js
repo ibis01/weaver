@@ -261,6 +261,120 @@ test.describe("UX-01 EriTrace acceptance", () => {
     await expect(page).toHaveURL(/#\/watchlist/);
   });
 
+  test("mobile drawer opens, closes, escapes, returns focus, and resets on resize", async ({ page }) => {
+    await installFixture(page);
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto("/#/dashboard");
+    await page.evaluate(() => document.fonts.ready);
+
+    const hamburger = page.getByRole("button", { name: /Toggle navigation menu/i });
+    const sidebar = page.locator("#sidebar");
+    const backdrop = page.locator("#sidebar-backdrop");
+
+    await expect(sidebar).not.toHaveClass(/\bopen\b/);
+    await expect(backdrop).toBeHidden();
+    await hamburger.focus();
+
+    await hamburger.click();
+    await expect(sidebar).toHaveClass(/\bopen\b/);
+    await expect(backdrop).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(250);
+    await expect(sidebar).not.toHaveClass(/\bopen\b/);
+    await expect(backdrop).toBeHidden();
+    await expect(hamburger).toBeFocused();
+
+    await hamburger.click();
+    await expect(sidebar).toHaveClass(/\bopen\b/);
+    await backdrop.click({ position: { x: 315, y: 420 } });
+    await page.waitForTimeout(250);
+    await expect(sidebar).not.toHaveClass(/\bopen\b/);
+    await expect(backdrop).toBeHidden();
+    await expect(hamburger).toBeFocused();
+
+    await hamburger.click();
+    await expect(sidebar).toHaveClass(/\bopen\b/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(250);
+    await expect(sidebar).not.toHaveClass(/\bopen\b/);
+    await expect(backdrop).toBeHidden();
+
+    await page.evaluate(() => {
+      document.documentElement.setAttribute("data-theme", "light");
+      if (window.W?.theme) window.W.theme.current = "light";
+    });
+    await page.waitForTimeout(100);
+    await expect(sidebar).not.toHaveClass(/\bopen\b/);
+    await expect(backdrop).toBeHidden();
+
+    const currency = page.locator("#currency");
+    const geometry = await currency.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        left: r.left,
+        right: r.right,
+        width: r.width,
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+      };
+    });
+    expect(geometry.width).toBeGreaterThanOrEqual(50);
+    expect(geometry.right).toBeLessThanOrEqual(390.5);
+    expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth + 1);
+  });
+
+  test("currency control stays fully visible from 320px through 768px in both themes", async ({ page }) => {
+    await installFixture(page);
+    for (const theme of ["dark", "light"]) {
+      for (const width of [320, 390, 768]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto("/#/dashboard");
+        await page.evaluate((value) => {
+          document.documentElement.setAttribute("data-theme", value);
+          if (window.W?.theme) window.W.theme.current = value;
+        }, theme);
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(100);
+
+        const geometry = await page.evaluate(() => {
+          const elements = [
+            "#btn-hamburger",
+            ".eritrace-topbar-brand",
+            "#currency",
+            "#btn-theme",
+            "#btn-refresh",
+          ];
+          const rects = Object.fromEntries(elements.map((selector) => {
+            const r = document.querySelector(selector)?.getBoundingClientRect();
+            return [selector, r && { left: r.left, right: r.right, width: r.width, height: r.height }];
+          }));
+          return {
+            viewport: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+            bodyScrollWidth: document.body.scrollWidth,
+            rects,
+          };
+        });
+
+        expect(geometry.scrollWidth).toBeLessThanOrEqual(width + 0.5);
+        expect(geometry.bodyScrollWidth).toBeLessThanOrEqual(width + 0.5);
+
+        for (const selector of ["#currency", "#btn-theme", "#btn-refresh"]) {
+          expect(geometry.rects[selector]).not.toBeNull();
+          expect(geometry.rects[selector].width).toBeGreaterThan(0);
+          expect(geometry.rects[selector].right).toBeLessThanOrEqual(width + 0.5);
+          expect(geometry.rects[selector].left).toBeGreaterThanOrEqual(-0.5);
+        }
+
+        if (width <= 860) {
+          expect(geometry.rects["#btn-hamburger"]).not.toBeNull();
+          expect(geometry.rects["#btn-hamburger"].right).toBeLessThanOrEqual(width + 0.5);
+        }
+      }
+    }
+  });
+
   test("real production Explorer watch action persists through refresh", async ({ page }) => {
     await installFixture(page);
     await page.goto("/#/dashboard");
