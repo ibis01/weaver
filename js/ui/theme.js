@@ -177,9 +177,14 @@ W.formatCurrency = function (value, options = {}) {
   const decimals = options.decimals ?? 2;
 
   if (options.compact) {
-    if (abs >= 1e9) return neg + sym + (abs / 1e9).toFixed(2) + "B";
-    if (abs >= 1e6) return neg + sym + (abs / 1e6).toFixed(2) + "M";
-    if (abs >= 1e5) return neg + sym + (abs / 1e3).toFixed(1) + "K";
+    const compactNumber = (scaled) =>
+      scaled >= 100 || Number.isInteger(scaled)
+        ? String(Number(scaled.toFixed(0)))
+        : String(Number(scaled.toFixed(2)));
+    if (abs >= 1e12) return neg + sym + compactNumber(abs / 1e12) + "T";
+    if (abs >= 1e9) return neg + sym + compactNumber(abs / 1e9) + "B";
+    if (abs >= 1e6) return neg + sym + compactNumber(abs / 1e6) + "M";
+    if (abs >= 1e5) return neg + sym + compactNumber(abs / 1e3) + "K";
   }
 
   return (
