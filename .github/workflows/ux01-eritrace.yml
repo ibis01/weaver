@@ -77,7 +77,7 @@ jobs:
             echo '}'
           } > test-results-eritrace-byte-manifest.json
       - name: Build from source
-        run: npm run build
+        run: npm run build && npm run minify
       - name: Commit generated dist from source
         shell: bash
         run: |
