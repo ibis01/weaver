@@ -78,6 +78,8 @@ jobs:
           } > test-results-eritrace-byte-manifest.json
       - name: Build from source
         run: npm run build
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
       - name: UX-01 journeys and screenshots
         run: npx playwright test test/e2e/ux01-eritrace-workspace.spec.js
       - name: Upload UX-01 screenshots, report and byte manifest
