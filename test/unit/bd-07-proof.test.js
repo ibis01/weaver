@@ -1,6 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const {describe,it} = require('node:test');
 
 describe('BD-07 proof contract', () => {
   it('preserves the committed fixed configuration', () => {
@@ -13,4 +14,3 @@ describe('BD-07 proof contract', () => {
     assert.equal(c.crossCheckRpcUrl,'https://ethereum.publicnode.com');
   });
 });
-require('./bd-07-proof-fixtures.test.js');
