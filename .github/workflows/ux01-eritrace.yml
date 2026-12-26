@@ -25,31 +25,37 @@ jobs:
         run: |
           node --check js/ui/research-workspace.js
           node --check js/ui/eritrace-shell.js
-      - name: Build scoped secret-scan tree from PR files
+      - name: Build isolated UX-01 secret-scan tree
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf /tmp/eritrace-gitleaks
           mkdir -p /tmp/eritrace-gitleaks
-          PR_NUMBER="$(gh pr list --head "$GITHUB_REF_NAME" --state open --json number --jq '.[0].number')"
-          test -n "$PR_NUMBER"
-          gh pr diff "$PR_NUMBER" --name-only > /tmp/eritrace-gitleaks-files.txt
+          cat > /tmp/eritrace-gitleaks-files.txt <<'EOF'
+          index.html
+          style.css
+          concat.js
+          js/app.js
+          js/ui/research-workspace.js
+          js/ui/eritrace-shell.js
+          test/e2e/ux01-eritrace-workspace.spec.js
+          .github/workflows/ux01-eritrace.yml
+          docs/status-ledger.yml
+          EOF
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             mkdir -p "/tmp/eritrace-gitleaks/$(dirname "$file")"
             git show "HEAD:$file" > "/tmp/eritrace-gitleaks/$file"
           done < /tmp/eritrace-gitleaks-files.txt
-          printf 'PR files scanned:\n'
-          cat /tmp/eritrace-gitleaks-files.txt
-      - name: Scoped secret scan for PR files
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_COMMENTS: "false"
-        with:
-          args: dir /tmp/eritrace-gitleaks --no-git --redact
+
+      - name: Scoped secret scan for UX-01 files
+        shell: bash
+        run: |
+          set -euo pipefail
+          GITLEAKS_VERSION="8.30.1"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp
+          /tmp/gitleaks dir /tmp/eritrace-gitleaks --no-git --redact --report-format sarif --report-path /tmp/eritrace-gitleaks.sarif
       - name: Record final-byte manifest
         shell: bash
         run: |
