@@ -5287,6 +5287,10 @@ body::before{opacity:.035;filter:grayscale(1) saturate(.7);}
 }
 
 @media (max-width: 600px) {
+  .topbar-title {
+    display: none;
+  }
+
   .eritrace-metric-grid,
   .eritrace-snapshot-grid {
     grid-template-columns: minmax(0, 1fr);
