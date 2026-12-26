@@ -31,6 +31,7 @@ jobs:
           set -euo pipefail
           rm -rf /tmp/eritrace-gitleaks
           mkdir -p /tmp/eritrace-gitleaks
+          cp .gitleaks.toml /tmp/eritrace-gitleaks/.gitleaks.toml
           cat > /tmp/eritrace-gitleaks-files.txt <<'EOF'
           index.html
           style.css
@@ -58,7 +59,7 @@ jobs:
           curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp
           set +e
-          /tmp/gitleaks dir /tmp/eritrace-gitleaks --redact --report-format sarif --report-path /tmp/eritrace-gitleaks.sarif
+          /tmp/gitleaks dir /tmp/eritrace-gitleaks --config /tmp/eritrace-gitleaks/.gitleaks.toml --redact --report-format sarif --report-path /tmp/eritrace-gitleaks.sarif
           status=$?
           set -e
           if [ -f /tmp/eritrace-gitleaks.sarif ]; then
