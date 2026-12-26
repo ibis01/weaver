@@ -64,16 +64,16 @@ jobs:
           set -e
           if [ -f /tmp/eritrace-gitleaks.sarif ]; then
             python3 - <<'PY'
-import json
-p="/tmp/eritrace-gitleaks.sarif"
-d=json.load(open(p))
-for run in d.get("runs", []):
-  for r in run.get("results", []):
-    loc=(r.get("locations") or [{}])[0].get("physicalLocation") or {}
-    art=loc.get("artifactLocation") or {}
-    region=loc.get("region") or {}
-    print(f"RULE={r.get('ruleId')} FILE={art.get('uri')} LINE={region.get('startLine')} COL={region.get('startColumn')} MSG={r.get('message',{}).get('text')}")
-PY
+            import json
+            p="/tmp/eritrace-gitleaks.sarif"
+            d=json.load(open(p))
+            for run in d.get("runs", []):
+              for r in run.get("results", []):
+                loc=(r.get("locations") or [{}])[0].get("physicalLocation") or {}
+                art=loc.get("artifactLocation") or {}
+                region=loc.get("region") or {}
+                print(f"RULE={r.get('ruleId')} FILE={art.get('uri')} LINE={region.get('startLine')} COL={region.get('startColumn')} MSG={r.get('message',{}).get('text')}")
+            PY
           fi
           exit $status
       - name: Record final-byte manifest
