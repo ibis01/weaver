@@ -446,6 +446,71 @@
         "https://github.com/ibis01/weaver/actions/runs/51910986107"
       ],
       "note": "Executed by the BD-07 security receipt workflow against the current branch tree with the pinned official Gitleaks binary. No scan result or byte count was inferred."
+    },
+    {
+      "id": "bd07-current-tree-601c9f08a4bb",
+      "kind": "executed",
+      "executedAt": "2026-12-26T06:45:05.189346Z",
+      "tool": {
+        "name": "gitleaks",
+        "version": "8.24.3",
+        "mode": "detect --no-git",
+        "config": ".gitleaks.toml"
+      },
+      "baseline": "601c9f08a4bb39c14eff68d1ec06354e17832cde",
+      "scope": "current-tree verification of every file pinned by the latest executed receipt; receipt JSON excluded",
+      "manifest": [
+        ".github/workflows/docs-status-check.yml 1597",
+        ".gitleaks.toml 1043",
+        "concat.js 8316",
+        "dist/bundle.js 1668866",
+        "dist/bundle.min.js 789889",
+        "docs/security/wp01s-f-security-register.md 58508",
+        "docs/status-ledger.yml 95680",
+        "docs/wp02/PUBLISH-WIRED-TREE 586",
+        "docs/wp02/artifacts/wp02a-bundle-exec-child.js 3385",
+        "docs/wp02/artifacts/wp02a-integration.test.js.part1 15107",
+        "docs/wp02/artifacts/wp02a-integration.test.js.part2 17203",
+        "docs/wp02/artifacts/wp02b-eligibility.test.js 12387",
+        "docs/wp02/wp02-discovery-reliability.md 33133",
+        "docs/wp02/wp02-gems-wiring.patch 23914",
+        "docs/wp02/wp02b-final-report.md 42932",
+        "docs/wp02/wp02b-schemas-delta.patch 3563",
+        "js/api/provider-fetch.js 19815",
+        "js/api/schemas.js 13684",
+        "js/features/gems.js 144211",
+        "js/features/shield.js 57511",
+        "js/intelligence/run-metrics.js 5696",
+        "scripts/oneoff/prospective-collect.js 55503",
+        "style.css 108678",
+        "test/e2e/wp02c-browser-acceptance.spec.js 57117",
+        "test/security/wp01s-acceptance-gate.test.js 24867",
+        "test/security/wp01s-final-integrity.test.js 43393",
+        "test/setup.js 4294",
+        "test/unit/gems-persist.test.js 7790",
+        "test/unit/gems-shield-filter.test.js 19766",
+        "test/unit/guard-fallback-invariant.test.js 4105",
+        "test/unit/helpers/wp02a-bundle-exec-child.js 3385",
+        "test/unit/wp02-discovery-correctness.test.js 10869",
+        "test/unit/wp02-provider-fetch.test.js 14393",
+        "test/unit/wp02-run-metrics.test.js 4454",
+        "test/unit/wp02a-integration.test.js 32310",
+        "test/unit/wp02b-eligibility.test.js 12387",
+        "test/unit/wp02c-convergence-delivery.test.js 32634",
+        "test/unit/wp02c-f4-numeric-integrity.test.js 17098",
+        "test/unit/wp02c-f5-concentration-integrity.test.js 14374",
+        "test/unit/wp02c-f6-actionable-eligibility.test.js 25035",
+        "test/unit/wp02c-f7-deterministic-selection.test.js 12934",
+        "test/unit/wp02c-shield-metrics.test.js 10596"
+      ],
+      "filesScanned": 42,
+      "bytesScanned": 3533008,
+      "findings": 0,
+      "result": "no leaks found",
+      "evidenceRef": [
+        "https://github.com/ibis01/weaver/actions/runs/51911012468"
+      ],
+      "note": "Executed by the BD-07 security receipt workflow against the current branch tree with the pinned official Gitleaks binary. No scan result or byte count was inferred."
     }
   ]
 }
