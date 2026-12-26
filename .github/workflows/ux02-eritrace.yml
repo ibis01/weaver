@@ -37,39 +37,19 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          p = Path('docs/status-ledger.yml')
+          p = Path("docs/status-ledger.yml")
           s = p.read_text()
-          marker = '\n# --- Gates and phases'
-          if 'eritraceUX02TokenResearch:' not in s:
-              entry = '''  eritraceUX02TokenResearch:
-              entry += "\n    at: '2026-12-27T00:00:00+00:00'"
-              entry += "\n    source: >-"
-              entry += "\n      PR UX-02 token discovery and research composition on branch"
-              entry += "\n      ux02-eritrace-token-research. Scope is presentation and routing:"
-              entry += "\n      Ethereum-first Discovery, existing Explorer coin details,"
-              entry += "\n      evidence provenance, Token Shield findings and canonical Watchlist"
-              entry += "\n      persistence. No intelligence scoring, methodology, BD-07 parameters,"
-              entry += "\n      frozen PEPE evidence or predictive trading changed."
-              entry += "\n    claimClass: built"
-              entry += "\n    evidenceRef:"
-              entry += "\n      - js/features/explorer.js"
-              entry += "\n      - js/ui/eritrace-research.js"
-              entry += "\n      - js/features/watchlist.js"
-              entry += "\n      - js/features/evidence-card.js"
-              entry += "\n      - test/e2e/ux02-eritrace-research.spec.js"
-              entry += "\n      - .github/workflows/ux02-eritrace.yml"
-              entry += "\n    finalBytesStatus: source-built-pending-final-receipt"
-              entry += "\n    ciVerification: pending"
-              entry += "\n    gitleaksVerification: pending"
-              entry += "\n    screenshots: pending"
-              entry += "\n    note: >-"
-              entry += "\n      Generated dist is rebuilt from source by the UX-02 workflow. Final"
-              entry += "\n      acceptance remains pending until the owner-authored generated-bundle"
-              entry += "\n      and receipt commit has green exact-head CI and screenshot evidence.\n"
-              s = s[:s.index(marker)] + entry + s[s.index(marker):]
-          s = s.replace("verifiedAt: '2026-12-26T16:30:36+00:00'", "verifiedAt: '2026-12-27T00:00:00+00:00'")
+          s = s.replace(
+              "verifiedAt: '2026-12-27T00:05:00+00:00'",
+              "verifiedAt: '2026-12-27T00:10:00+00:00'",
+          )
+          s = s.replace(
+              "finalBytesStatus: source-built-pending-final-receipt",
+              "finalBytesStatus: source-built-finalizing",
+          )
           p.write_text(s)
           PY
+
       - name: Build final Gitleaks scope and receipt manifest
         shell: bash
         run: |
