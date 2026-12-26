@@ -56,9 +56,9 @@
        even when no manifest is present. -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Weaver">
+  <meta name="apple-mobile-web-app-title" content="EriTrace">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="application-name" content="Weaver">
+  <meta name="application-name" content="EriTrace">
 
   <!-- Disable iOS auto-detection of phone numbers / addresses. A
        crypto app has lots of digit strings that Safari would
@@ -69,10 +69,10 @@
        CDN carry only the origin, not the full URL. -->
   <meta name="referrer" content="strict-origin-when-cross-origin">
 
-  <title>Weaver — Crypto Portfolio &amp; Intelligence</title>
+  <title>EriTrace — Follow the evidence.</title>
   <meta
     name="description"
-    content="Evidence-driven crypto intelligence and safety platform. Non-custodial portfolio tracking, on-chain analysis, and thesis monitoring."
+    content="EriTrace — a trustworthy research workspace for discovering, investigating, and monitoring crypto evidence."
   >
 
   <!-- Prevent search-engine indexing of a personal app. Remove if
@@ -222,14 +222,10 @@
   <div class="app">
     <aside class="sidebar" id="sidebar">
       <div class="brand">
-        <img
-          src="assets/logo.png?v=20261023"
-          alt=""
-          width="32"
-          height="32"
-          decoding="async"
-        >
-        <span>Weaver</span>
+        <a class="eritrace-brand" href="#/dashboard" aria-label="EriTrace home">
+          <span class="eritrace-mark" aria-hidden="true"></span>
+          <span class="eritrace-brand-copy"><strong>EriTrace</strong><small>Follow the evidence.</small></span>
+        </a>
       </div>
       <nav id="nav" aria-label="Main navigation"></nav>
     </aside>
@@ -238,7 +234,8 @@
 
     <main class="main">
       <div class="topbar">
-        <h1 id="page-title" class="topbar-title">Dashboard</h1>
+        <div class="topbar-title-wrap"><span class="eritrace-beta topbar-beta">Research Beta</span><h1 id="page-title" class="topbar-title">Research workspace</h1></div>
+        <div class="eritrace-topbar-search"><label class="sr-only" for="eritrace-global-search">Search token or address</label><input id="eritrace-global-search" type="search" autocomplete="off" placeholder="Search token or address…" spellcheck="false"><button id="eritrace-global-search-clear" class="icon-btn eritrace-search-clear" type="button" aria-label="Clear search" hidden>×</button><div id="eritrace-search-results" class="eritrace-search-results" hidden></div></div>
         <button
           class="hamburger"
           id="btn-hamburger"
@@ -250,6 +247,7 @@
         <div class="topbar-actions">
           <span id="last-updated" class="muted small" aria-live="polite"></span>
           <select id="currency" aria-label="Select display currency"></select>
+          <button class="icon-btn" id="btn-theme" type="button" aria-label="Toggle light and dark mode" title="Toggle light and dark mode">◐</button>
           <button
             class="icon-btn"
             id="btn-refresh"
