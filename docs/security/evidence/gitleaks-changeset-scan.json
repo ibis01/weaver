@@ -410,6 +410,38 @@
         "docs/status-ledger.yml 96035"
       ],
       "note": "Actually executed in UX-01 workflow run 51936017213. The isolated nine-file tree was scanned with the pinned Gitleaks 8.30.1 binary using the repository .gitleaks.toml configuration; the tool reported 0 findings over 289,417 bytes. This superseding receipt specifically re-pins docs/status-ledger.yml at its current 96,035-byte revision so S5 byte-drift coverage is preserved."
+    },
+    {
+      "id": "eritrace-ux01-acceptance-final",
+      "kind": "executed",
+      "executedAt": "2026-12-26T10:55:00Z",
+      "tool": {
+        "name": "gitleaks",
+        "version": "8.30.1",
+        "mode": "detect --no-git",
+        "config": "Weaver committed .gitleaks.toml"
+      },
+      "scope": "UX-01 final acceptance tree, including source UI, UX tests/workflow, status ledger, and generated dist bundles.",
+      "baseline": "38847a177d837a10d03f7ddc2f617e309bc3201d",
+      "workflowRun": 51937612274,
+      "filesScanned": 11,
+      "bytesScanned": 2767268,
+      "findings": 0,
+      "result": "no leaks found",
+      "manifest": [
+        "index.html 13235",
+        "style.css 118603",
+        "concat.js 8349",
+        "js/app.js 24482",
+        "js/ui/research-workspace.js 10171",
+        "js/ui/eritrace-shell.js 3839",
+        "test/e2e/ux01-eritrace-workspace.spec.js 10221",
+        ".github/workflows/ux01-eritrace.yml 4649",
+        "docs/status-ledger.yml 96035",
+        "dist/bundle.js 1679144",
+        "dist/bundle.min.js 797805"
+      ],
+      "note": "Executed in the dedicated UX-01 workflow. The scan used Weaver's committed .gitleaks.toml, including the existing exact false-positive dispositions, and reported 0 leaks over the final acceptance tree. This receipt supersedes the earlier UX receipt and pins the generated bundle sizes needed by S5."
     }
   ]
 }
