@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-26T06:49:30Z'
+verifiedAt: '2026-12-26T06:52:30Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -45,7 +45,7 @@ deployment:
 evidence:
 
   bd07ProofIntegrityHardening:
-    at: '2026-12-26T06:49:30Z'
+    at: '2026-12-26T06:52:30Z'
     claimClass: built
     source: 'PR #83 BD-07 canonical-chain, checkpoint-binding, canonical-digest and recovery hardening'
     evidenceRef:
