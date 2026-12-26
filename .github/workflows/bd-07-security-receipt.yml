@@ -1,0 +1,106 @@
+name: BD-07 security receipt refresh
+
+on:
+  push:
+    branches: [docs/bd-00-reference-architecture]
+    paths-ignore:
+      - 'docs/security/evidence/gitleaks-changeset-scan.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-receipt:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install pinned Gitleaks
+        run: |
+          set -euo pipefail
+          VERSION=8.24.3
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_$VERSION_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
+          tar -xzf /tmp/gitleaks.tgz -C /tmp
+          /tmp/gitleaks version
+
+      - name: Scan latest executed-manifest files at current bytes
+        env:
+          RECEIPT: docs/security/evidence/gitleaks-changeset-scan.json
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, shutil
+          receipt = pathlib.Path(os.environ["RECEIPT"])
+          data = json.loads(receipt.read_text())
+          latest = {}
+          for scan in data["scans"]:
+              if scan.get("kind") != "executed":
+                  continue
+              for entry in scan.get("manifest", []):
+                  path, size = entry.rsplit(" ", 1)
+                  latest[path] = int(size)
+          root = pathlib.Path("/tmp/gitleaks-scope")
+          if root.exists():
+              shutil.rmtree(root)
+          root.mkdir(parents=True)
+          for rel in latest:
+              src = pathlib.Path(rel)
+              if not src.is_file():
+                  raise SystemExit("missing pinned path: " + rel)
+              dst = root / rel
+              dst.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(src, dst)
+          shutil.copy2(".gitleaks.toml", root / ".gitleaks.toml")
+          print("files:", len(latest))
+          print("scope bytes:", sum(p.stat().st_size for p in root.rglob("*") if p.is_file() and p.name != ".gitleaks.toml"))
+          PY
+          /tmp/gitleaks detect --no-git --redact --exit-code=1 --source=/tmp/gitleaks-scope --config=/tmp/gitleaks-scope/.gitleaks.toml
+
+      - name: Append executed receipt
+        env:
+          RECEIPT: docs/security/evidence/gitleaks-changeset-scan.json
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, datetime
+          receipt_path = pathlib.Path(os.environ["RECEIPT"])
+          data = json.loads(receipt_path.read_text())
+          latest = {}
+          for scan in data["scans"]:
+              if scan.get("kind") != "executed":
+                  continue
+              for entry in scan.get("manifest", []):
+                  path, _ = entry.rsplit(" ", 1)
+                  latest[path] = pathlib.Path(path)
+          manifest = [f"{p.as_posix()} {p.stat().st_size}" for p in sorted(latest.values(), key=lambda x: x.as_posix())]
+          data["scans"].append({
+              "id": "bd07-current-tree-" + os.environ["GITHUB_SHA"][:12],
+              "kind": "executed",
+              "executedAt": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
+              "tool": {"name": "gitleaks", "version": "8.24.3", "mode": "detect --no-git", "config": ".gitleaks.toml"},
+              "baseline": os.environ["GITHUB_SHA"],
+              "scope": "current-tree verification of every file pinned by the latest executed receipt; receipt JSON excluded",
+              "manifest": manifest,
+              "filesScanned": len(manifest),
+              "bytesScanned": sum(int(x.rsplit(" ",1)[1]) for x in manifest),
+              "findings": 0,
+              "result": "no leaks found",
+              "evidenceRef": [os.environ["GITHUB_SERVER_URL"] + "/" + os.environ["GITHUB_REPOSITORY"] + "/actions/runs/" + os.environ["GITHUB_RUN_ID"]],
+              "note": "Executed by the BD-07 security receipt workflow against the current branch tree with the pinned official Gitleaks binary. No scan result or byte count was inferred."
+          })
+          receipt_path.write_text(json.dumps(data, indent=2) + "\n")
+          PY
+
+      - name: Commit receipt
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/security/evidence/gitleaks-changeset-scan.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "security: refresh gitleaks receipt for BD-07 branch"
+          git push origin HEAD:docs/bd-00-reference-architecture
