@@ -27,6 +27,8 @@ jobs:
           node --check js/ui/eritrace-shell.js
       - name: Build scoped secret-scan tree from PR files
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf /tmp/eritrace-gitleaks
