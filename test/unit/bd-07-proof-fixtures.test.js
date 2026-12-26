@@ -1,12 +1,15 @@
 'use strict';
 const assert = require('node:assert/strict');
+const {describe,it} = require('node:test');
 
 const {
   decodeSwap,
   validateReceipt,
   canonicalDigest,
   canonicalCoverageDigest,
-  eventId
+  eventId,
+  decodePool,
+  signed24
 } = require('../../scripts/bd-07-proof/run-proof.js');
 
 const V2_POOL = {
@@ -72,8 +75,8 @@ describe('BD-07 exact ABI and receipt evidence fixtures', () => {
         topicAddress('0x6666666666666666666666666666666666666666')
       ],
       data:'0x'+[
-        signedWord(-7n), signedWord(11n), 123456789n, 987654321n, signedWord(-60n)
-      ].map((x,i)=>i<4?x:wordHex((1n<<256n)+(-60n))).join('')
+        signedWord(-7n), signedWord(11n), wordHex(123456789n), wordHex(987654321n), signedWord(-60n)
+      ].join('')
     };
     const row=decodeSwap(log,V3_POOL);
     assert.equal(row.amount0,'-7');
@@ -81,6 +84,21 @@ describe('BD-07 exact ABI and receipt evidence fixtures', () => {
     assert.equal(row.sqrtPriceX96,'123456789');
     assert.equal(row.liquidity,'987654321');
     assert.equal(row.tick,'-60');
+  });
+
+  it('decodes V3 PoolCreated second data word and signed negative ticks', () => {
+    const factory='0xdddddddddddddddddddddddddddddddddddddd';
+    const log={blockNumber:256,blockHash:'0x'+'1'.repeat(64),transactionHash:'0x'+'2'.repeat(64),logIndex:3,
+      topics:['0x783cca1c0412dd0d695e784568c96da2e9c22ff989357a2e8b1d9b2b4e6b7118',topicAddress(V3_POOL.token0),topicAddress(V3_POOL.token1),wordHex(3000n)],
+      data:'0x'+wordHex(60n)+wordHex(BigInt(V3_POOL.poolAddress))};
+    const pool=decodePool(log,'v3',factory);
+    assert.equal(pool.poolAddress,V3_POOL.poolAddress);
+    assert.equal(pool.feeTierOrNull,3000);
+    assert.equal(signed24(signedWord(-60n)),-60);
+    assert.equal(signed24(signedWord(60n)),60);
+    assert.equal(signed24(signedWord(-8388608n)),-8388608);
+    assert.equal(signed24(wordHex(8388607n)),8388607);
+    assert.throws(()=>decodePool({...log,data:'0x'+wordHex(60n)},'v3',factory),/MALFORMED_RESPONSE/);
   });
 
   it('rejects a receipt with wrong event identity or data', async () => {
