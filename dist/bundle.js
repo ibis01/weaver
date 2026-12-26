@@ -46092,20 +46092,44 @@ window.W = window.W || {};
     const hamburger = document.getElementById("btn-hamburger");
     const backdrop = document.getElementById("sidebar-backdrop");
     const sidebarEl = document.querySelector(".sidebar");
+    let returnFocusEl = null;
 
-    function closeDrawer() {
+    function isMobileDrawerMode() {
+      return window.matchMedia?.("(max-width: 860px)")?.matches ?? window.innerWidth <= 860;
+    }
+
+    function closeDrawer({ returnFocus = true } = {}) {
       if (!sidebarEl) return;
+      const wasOpen = sidebarEl.classList.contains("open");
       sidebarEl.classList.remove("open");
+      sidebarEl.setAttribute("aria-hidden", isMobileDrawerMode() ? "true" : "false");
       if (backdrop) backdrop.hidden = true;
       if (hamburger) hamburger.setAttribute("aria-expanded", "false");
+      if (returnFocus && wasOpen) {
+        const target =
+          returnFocusEl && returnFocusEl.isConnected
+            ? returnFocusEl
+            : hamburger;
+        if (target && typeof target.focus === "function") {
+          requestAnimationFrame(() => target.focus());
+        }
+      }
+      returnFocusEl = null;
     }
 
     function openDrawer() {
-      if (!sidebarEl) return;
+      if (!sidebarEl || !isMobileDrawerMode()) return;
+      returnFocusEl = document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : hamburger;
       sidebarEl.classList.add("open");
+      sidebarEl.setAttribute("aria-hidden", "false");
       if (backdrop) backdrop.hidden = false;
       if (hamburger) hamburger.setAttribute("aria-expanded", "true");
     }
+
+    // Establish a deterministic initial state before the first screenshot.
+    closeDrawer({ returnFocus: false });
 
     if (hamburger && sidebarEl) {
       hamburger.addEventListener("click", () => {
@@ -46114,19 +46138,17 @@ window.W = window.W || {};
       });
     }
 
-    if (backdrop) backdrop.addEventListener("click", closeDrawer);
+    if (backdrop) backdrop.addEventListener("click", () => closeDrawer());
 
-    // Inject a mobile-only close button into the sidebar header.
-    // Hidden on desktop via CSS; visible and wired on mobile.
     try {
-      const brand = sidebarEl.querySelector(".brand");
+      const brand = sidebarEl?.querySelector(".brand");
       if (brand && !brand.querySelector(".sidebar-close-btn")) {
         const closeBtn = document.createElement("button");
         closeBtn.type = "button";
         closeBtn.className = "sidebar-close-btn";
         closeBtn.setAttribute("aria-label", "Close menu");
         closeBtn.textContent = "✕";
-        closeBtn.addEventListener("click", closeDrawer);
+        closeBtn.addEventListener("click", () => closeDrawer());
         brand.appendChild(closeBtn);
       }
     } catch (e) {
@@ -46139,12 +46161,31 @@ window.W = window.W || {};
     const navEl = document.getElementById("nav");
     if (navEl) {
       navEl.querySelectorAll("a").forEach((a) => {
-        a.addEventListener("click", closeDrawer);
+        a.addEventListener("click", () => closeDrawer());
       });
     }
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeDrawer();
+      if (e.key === "Escape" && sidebarEl?.classList.contains("open")) {
+        e.preventDefault();
+        closeDrawer();
+      }
+    });
+
+    let resizeFrame = 0;
+    window.addEventListener("resize", () => {
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(() => {
+        if (!isMobileDrawerMode() || sidebarEl?.classList.contains("open")) {
+          closeDrawer({ returnFocus: false });
+        } else {
+          closeDrawer({ returnFocus: false });
+        }
+      });
+    }, { passive: true });
+
+    window.addEventListener("hashchange", () => {
+      if (sidebarEl?.classList.contains("open")) closeDrawer({ returnFocus: false });
     });
   }
 
