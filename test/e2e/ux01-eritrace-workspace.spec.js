@@ -81,25 +81,131 @@ async function installFixture(page, overrides = {}) {
 }
 
 test.describe("UX-01 EriTrace acceptance", () => {
-  test("workspace screenshots at all target viewports", async ({ page }) => {
+  test("workspace screenshots at 320, 390, 768 and 1440 in both themes", async ({ page }) => {
     await installFixture(page);
-    for (const vp of [
+    const viewports = [
+      { name: "mobile-320x844", width: 320, height: 844 },
       { name: "mobile-390x844", width: 390, height: 844 },
       { name: "tablet-768x1024", width: 768, height: 1024 },
       { name: "desktop-1440x900", width: 1440, height: 900 },
-    ]) {
-      await page.setViewportSize({ width: vp.width, height: vp.height });
-      await page.goto("/#/dashboard");
-      await expect(page.getByRole("heading", { name: "Follow the evidence." })).toBeVisible();
-      await expect(page.getByRole("link", { name: /Discover/ }).first()).toBeVisible();
-      await expect(page.getByRole("link", { name: /Investigate/ }).first()).toBeVisible();
-      await expect(page.getByRole("link", { name: /Monitor/ }).first()).toBeVisible();
-      const overflow = await page.evaluate(() => ({
-        scrollWidth: document.documentElement.scrollWidth,
-        clientWidth: document.documentElement.clientWidth,
-      }));
-      expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1);
-      await page.screenshot({ path: "test-results/ux01-after-" + vp.name + ".png", fullPage: true });
+    ];
+
+    async function assertGeometry(viewport) {
+      await page.evaluate(() => document.fonts.ready);
+
+      const geometry = await page.evaluate(() => {
+        const selectors = {
+          menu: "#btn-hamburger",
+          brand: ".eritrace-topbar-brand",
+          title: "#page-title",
+          currency: "#currency",
+          theme: "#btn-theme",
+          refresh: "#btn-refresh",
+          search: "#eritrace-global-search",
+          metrics: ".eritrace-metric-grid",
+          metricOne: ".eritrace-metric-grid > div:nth-child(1)",
+          metricTwo: ".eritrace-metric-grid > div:nth-child(2)",
+        };
+
+        const rect = (selector) => {
+          const el = document.querySelector(selector);
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return {
+            left: r.left,
+            right: r.right,
+            top: r.top,
+            bottom: r.bottom,
+            width: r.width,
+            height: r.height,
+          };
+        };
+
+        const rects = Object.fromEntries(
+          Object.entries(selectors).map(([key, selector]) => [key, rect(selector)]),
+        );
+
+        const boxVisible = (r) =>
+          r &&
+          r.width > 0 &&
+          r.height > 0 &&
+          r.left >= -0.5 &&
+          r.right <= window.innerWidth + 0.5 &&
+          r.top >= -0.5;
+
+        const overlap = (a, b) =>
+          a &&
+          b &&
+          a.left < b.right - 0.5 &&
+          a.right > b.left + 0.5 &&
+          a.top < b.bottom - 0.5 &&
+          a.bottom > b.top + 0.5;
+
+        const firstRow = ["menu", "brand", "title", "currency", "theme", "refresh"]
+          .map((key) => rects[key])
+          .filter(Boolean);
+
+        const firstRowHasOverlap = firstRow.some((left, i) =>
+          firstRow.some((right, j) => i < j && overlap(left, right)),
+        );
+
+        const body = document.body.getBoundingClientRect();
+        const doc = document.documentElement.getBoundingClientRect();
+        return {
+          viewportWidth: window.innerWidth,
+          bodyWidth: body.width,
+          documentWidth: doc.width,
+          scrollWidth: document.documentElement.scrollWidth,
+          bodyScrollWidth: document.body.scrollWidth,
+          rects,
+          firstRowHasOverlap,
+        };
+      });
+
+      expect(geometry.viewportWidth).toBe(viewport.width);
+      expect(geometry.documentWidth).toBeLessThanOrEqual(viewport.width + 0.5);
+      expect(geometry.bodyWidth).toBeLessThanOrEqual(viewport.width + 0.5);
+      expect(geometry.scrollWidth).toBeLessThanOrEqual(viewport.width + 0.5);
+      expect(geometry.bodyScrollWidth).toBeLessThanOrEqual(viewport.width + 0.5);
+      expect(geometry.firstRowHasOverlap).toBe(false);
+
+      for (const key of ["brand", "currency", "theme", "refresh", "search"]) {
+        expect(geometry.rects[key], key + " must exist").not.toBeNull();
+        expect(geometry.rects[key].width).toBeGreaterThan(0);
+        expect(geometry.rects[key].height).toBeGreaterThan(0);
+        expect(geometry.rects[key].left).toBeGreaterThanOrEqual(-0.5);
+        expect(geometry.rects[key].right).toBeLessThanOrEqual(viewport.width + 0.5);
+      }
+
+      if (viewport.width <= 980) {
+        expect(geometry.rects.menu).not.toBeNull();
+        expect(geometry.rects.menu.left).toBeGreaterThanOrEqual(-0.5);
+        expect(geometry.rects.menu.right).toBeLessThanOrEqual(viewport.width + 0.5);
+      }
+
+      const shot = await page.screenshot({
+        path: "test-results/ux01-after-" + viewport.name + "-" +
+          (await page.locator("html").getAttribute("data-theme")) + ".png",
+        fullPage: true,
+      });
+      expect(shot.readUInt32BE(16)).toBe(viewport.width);
+    }
+
+    for (const theme of ["dark", "light"]) {
+      for (const viewport of viewports) {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.goto("/#/dashboard");
+        await page.evaluate((value) => {
+          document.documentElement.setAttribute("data-theme", value);
+          if (window.W?.theme) window.W.theme.current = value;
+        }, theme);
+
+        await expect(page.getByRole("heading", { name: "Follow the evidence." })).toBeVisible();
+        await expect(page.getByRole("link", { name: /Discover/ }).first()).toBeVisible();
+        await expect(page.getByRole("link", { name: /Investigate/ }).first()).toBeVisible();
+        await expect(page.getByRole("link", { name: /Monitor/ }).first()).toBeVisible();
+        await assertGeometry(viewport);
+      }
     }
   });
 
@@ -230,6 +336,87 @@ test.describe("UX-01 EriTrace acceptance", () => {
     await button.click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect.poll(() => page.evaluate(() => W.store.get("settings", {}).theme)).toBe("dark");
+  });
+
+  test("long currency metrics remain readable with full values accessible", async ({ page }) => {
+    await installFixture(page, {
+      global: {
+        total_market_cap: { usd: 9876543210987 },
+        total_volume: { usd: 1234567890123 },
+        market_cap_percentage: { btc: 57.4 },
+      },
+    });
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto("/#/dashboard");
+    await page.evaluate(() => document.fonts.ready);
+
+    const metrics = page.locator(".eritrace-metric-grid > div strong");
+    await expect(metrics.nth(0)).toHaveText("$9.88T");
+    await expect(metrics.nth(1)).toHaveText("$1.23T");
+
+    const values = await metrics.evaluateAll((nodes) =>
+      nodes.slice(0, 2).map((node) => ({
+        text: node.textContent,
+        aria: node.getAttribute("aria-label"),
+        title: node.getAttribute("title"),
+      })),
+    );
+    expect(values[0].aria).toBe("$9,876,543,210,987.00");
+    expect(values[1].aria).toBe("$1,234,567,890,123.00");
+    expect(values[0].title).toBe(values[0].aria);
+    expect(values[1].title).toBe(values[1].aria);
+
+    const geometry = await page.evaluate(() =>
+      [...document.querySelectorAll(".eritrace-metric-grid > div")].map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          left: r.left,
+          right: r.right,
+          width: r.width,
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+        };
+      }),
+    );
+    expect(geometry.every((r) =>
+      r.left >= -0.5 &&
+      r.right <= 320.5 &&
+      r.width > 0 &&
+      r.scrollWidth <= r.clientWidth + 1,
+    )).toBe(true);
+  });
+
+  test("empty and error states remain clean at narrow width in both themes", async ({ page }) => {
+    await installFixture(page, {
+      global: null,
+      globalState: { state: "unknown", label: "Unavailable" },
+      provenance: [],
+      savedResearch: [],
+    });
+
+    for (const theme of ["dark", "light"]) {
+      await page.setViewportSize({ width: 320, height: 844 });
+      await page.goto("/#/dashboard");
+      await page.evaluate((value) => {
+        document.documentElement.setAttribute("data-theme", value);
+        if (window.W?.theme) window.W.theme.current = value;
+        return document.fonts.ready;
+      }, theme);
+      await expect(page.getByText("Unavailable").first()).toBeVisible();
+
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        bodyScrollWidth: document.body.scrollWidth,
+      }));
+      expect(overflow.scrollWidth).toBeLessThanOrEqual(320.5);
+      expect(overflow.bodyScrollWidth).toBeLessThanOrEqual(320.5);
+
+      const shot = await page.screenshot({
+        path: "test-results/ux01-after-empty-" + theme + ".png",
+        fullPage: true,
+      });
+      expect(shot.readUInt32BE(16)).toBe(320);
+    }
   });
 
   test("failure-state evidence remains explicit", async ({ page }) => {
