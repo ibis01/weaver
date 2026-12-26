@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-26T06:36:30Z'
+verifiedAt: '2026-12-26T06:49:30Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -44,6 +44,20 @@ deployment:
 # --- Evidence streams ---------------------------------------------------
 evidence:
 
+  bd07ProofIntegrityHardening:
+    at: '2026-12-26T06:49:30Z'
+    claimClass: built
+    source: 'PR #83 BD-07 canonical-chain, checkpoint-binding, canonical-digest and recovery hardening'
+    evidenceRef:
+      - 'https://github.com/ibis01/weaver/pull/83'
+    branch: docs/bd-00-reference-architecture
+    liveHistoricalProof: not-executed
+    economicBuyerClassification: not-performed
+    paidProviderUse: false
+    note: >-
+      Final-tree proof harness hardening adds finalized-chain checks, observed
+      header continuity, configuration-bound checkpoints and separate canonical
+      pool/swap digests. The live historical proof remains manually gated.
   bd07OfflineHarnessRepair:
     at: '2026-12-26T06:36:30Z'
     claimClass: verified
