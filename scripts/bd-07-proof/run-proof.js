@@ -547,7 +547,6 @@ async function runMode(mode) {
 
   if(mode==='clean-1' || mode==='clean-2') {
     const finalizedHead=await validateCanonicalHead(rpc);
-    const finalizedHead=await validateCanonicalHead(rpc);
     const discovery=await discoverPools(rpc);
     assertNoCoverageUnknown(discovery.coverage);
     const checkpoint={cursor:{poolIndex:0},rows:[],coverage:discovery.coverage,counts:counts([]),pools:discovery.pools};
