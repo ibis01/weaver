@@ -63,10 +63,15 @@ W.researchWorkspace = (() => {
   }
 
   async function renderOverview(root) {
-    const globalPromise = W.api?.global ? W.api.global().catch(() => null) : Promise.resolve(null);
-    const researchPromise = W.evidenceCard?.fetchProvenance
-      ? W.evidenceCard.fetchProvenance(4).catch(() => null)
-      : Promise.resolve(null);
+    const fixture = window.__ERITRACE_UI_FIXTURE__ || null;
+    const globalPromise = fixture?.global
+      ? Promise.resolve({data: fixture.global})
+      : (W.api?.global ? W.api.global().catch(() => null) : Promise.resolve(null));
+    const researchPromise = fixture && Array.isArray(fixture.provenance)
+      ? Promise.resolve(fixture.provenance)
+      : (W.evidenceCard?.fetchProvenance
+        ? W.evidenceCard.fetchProvenance(4).catch(() => null)
+        : Promise.resolve(null));
 
     const [globalData, research] = await Promise.all([globalPromise, researchPromise]);
     if (!root.isConnected) return;
@@ -134,7 +139,7 @@ W.researchWorkspace = (() => {
       <section class="eritrace-workspace" aria-labelledby="eritrace-workspace-title">
         <div class="eritrace-workspace-head">
           <div>
-            <div class="eritrace-kicker">Research workspace <span class="eritrace-beta">Research Beta</span></div>
+            <div class="eritrace-kicker">Research workspace <span class="eritrace-beta">${fixture ? "Fixture preview" : "Research Beta"}</span></div>
             <h2 id="eritrace-workspace-title">Follow the evidence.</h2>
             <p>Discover assets. Investigate what the data actually supports. Monitor what changes.</p>
           </div>
