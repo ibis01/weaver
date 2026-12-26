@@ -30,7 +30,10 @@
         results.hidden=false; results.querySelector("[data-address]").onclick=()=>{input.value="";clear.hidden=true;close();location.hash="#/token/"+encodeURIComponent(q);}; return;
       }
       timer=window.setTimeout(async()=>{
-        try{ const fixture=window.__ERITRACE_UI_FIXTURE__?.search; const response=fixture ? {coins:fixture} : await W.api?.search?.(q); if(seq!==requestSeq) return; render(Array.isArray(response?.coins)?response.coins:[]); }
+        try{ const fixture=window.__ERITRACE_UI_FIXTURE__;
+          const mapped = fixture?.searchByQuery && fixture.searchByQuery[q] ? fixture.searchByQuery[q] : fixture?.search;
+          const response = mapped ? { coins: mapped } : await W.api?.search?.(q);
+          if (fixture?.searchDelayMs) await new Promise((resolve) => setTimeout(resolve, Number(fixture.searchDelayMs) || 0)); if(seq!==requestSeq) return; render(Array.isArray(response?.coins)?response.coins:[]); }
         catch{ if(seq!==requestSeq) return; results.innerHTML="<div class=\"eritrace-search-empty\">Search unavailable. The source did not respond.</div>"; results.hidden=false; }
       },280);
     });
