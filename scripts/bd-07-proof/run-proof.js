@@ -607,6 +607,7 @@ async function runMode(mode) {
     const result=await scanPools(rpc,discovery.pools,checkpoint,paths.checkpoint);
     assertNoCoverageUnknown(result.state.coverage);
     requirePositive(result.state.rows);
+    const headers=await validateObservedHeaders(rpc,result.state.rows,discovery.pools);
     const crossChecks=await crossCheckEvidence(rpc,result.state.rows);
     const output={
       mode,
