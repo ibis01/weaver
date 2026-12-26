@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-20T18:46:48Z'
+verifiedAt: '2026-12-26T06:36:30Z'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -43,6 +43,27 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07OfflineHarnessRepair:
+    at: '2026-12-26T06:36:30Z'
+    claimClass: verified
+    source: 'PR #83, BD-07 offline-only proof harness repair and fixture CI'
+    evidenceRef:
+      - 'https://github.com/ibis01/weaver/actions/runs/51910094970'
+    branch: docs/bd-00-reference-architecture
+    fixtureTests: '12 passed, 0 failed (Node.js 22)'
+    syntaxCheck: passed
+    realEntryPointRecovery: verified-offline-with-mocked-rpc
+    liveHistoricalProof: not-executed
+    independentLiveRpcCrossCheck: not-executed
+    mergeStatus: not-merged
+    frozenPepeGate0cGate0d: unchanged-by-this-changeset
+    note: >-
+      Source edits corrected V3 decoding, receipt cross-check logic,
+      cumulative request accounting, explicit checkpoint path and durable
+      ordered-pool registry. GitHub branch pushes run only offline fixtures;
+      any live historical proof requires separate authorized manual dispatch.
+      Passing offline fixtures do not establish historical mainnet results.
 
   wp01SecurityRemediation:
     at: '2026-12-15T19:49:13+01:00'
