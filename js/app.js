@@ -87,8 +87,8 @@ window.W = window.W || {};
     {
       label: "RESEARCH",
       items: [
-        { id: "gems", icon: "🔍", label: "Discover", route: "#/gems" },
-        { id: "token", icon: "📈", label: "Analyze", route: "#/token" },
+        { id: "gems", icon: "⌕", label: "Discover", route: "#/gems" },
+        { id: "token", icon: "◎", label: "Research detail", route: "#/token" },
         {
           id: "shield",
           icon: "🛡️",
@@ -115,7 +115,7 @@ window.W = window.W || {};
           route: "#/whales",
         },
         { id: "smart", icon: "🧠", label: "Smart Money", route: "#/smart" },
-        { id: "investigate", icon: "🔎", label: "Investigate", route: "#/investigate" },
+        { id: "investigate", icon: "⊙", label: "Investigate", route: "#/investigate" },
       ],
     },
     {
@@ -179,7 +179,7 @@ window.W = window.W || {};
   }
 
   const routes = {
-    dashboard: (v) => safeRender(v, "dashboard", () => W.dashboard?.render),
+    dashboard: (v) => W.researchWorkspace?.mount ? W.researchWorkspace.mount(v) : safeRender(v, "dashboard", () => W.dashboard?.render),
     portfolio: (v) =>
       safeRender(v, "portfolio", () => W.dashboard?.renderPortfolio),
     walletsync: (v) => safeRender(v, "walletsync", () => W.walletSync?.render),
@@ -649,6 +649,42 @@ window.W = window.W || {};
     });
   }
 
+  function initEriTraceShell() {
+    const input = document.getElementById("eritrace-global-search");
+    const results = document.getElementById("eritrace-search-results");
+    const clear = document.getElementById("eritrace-global-search-clear");
+    if (input && !input._eritraceBound) {
+      input._eritraceBound = true;
+      let timer = null;
+      const close = () => { if (results) { results.hidden = true; results.innerHTML = ""; } };
+      const renderResults = (coins) => {
+        if (!results) return;
+        if (!coins.length) { results.innerHTML = '<div class="eritrace-search-empty">No matching assets. Nothing is inferred.</div>'; results.hidden = false; return; }
+        results.innerHTML = coins.slice(0,8).map((c) => `<button type="button" class="eritrace-search-result" data-search-id="${esc(c.id)}"><span><strong>${esc(c.name || "Unknown")}</strong><small>${esc(String(c.symbol || "").toUpperCase())}</small></span><span>›</span></button>`).join("");
+        results.querySelectorAll("[data-search-id]").forEach((el) => el.addEventListener("click", () => { const id=el.dataset.searchId; close(); location.hash="#/coin/"+encodeURIComponent(id); }));
+        results.hidden = false;
+      };
+      input.addEventListener("input", () => {
+        clear.hidden = !input.value;
+        const q=input.value.trim();
+        window.clearTimeout(timer);
+        if(q.length<2){ close(); return; }
+        if(/^0x[a-fA-F0-9]{40}$/.test(q)){ results.innerHTML=`<button type="button" class="eritrace-search-result" data-address="${esc(q)}"><span><strong>Investigate contract</strong><small>${esc(q.slice(0,10)+"…"+q.slice(-8))}</small></span><span>›</span></button>`; results.hidden=false; results.querySelector("[data-address]").onclick=()=>{close();location.hash="#/token/"+encodeURIComponent(q)}; return; }
+        timer=window.setTimeout(async()=>{
+          try{ const data=await W.api?.search?.(q); renderResults(Array.isArray(data?.coins)?data.coins:[]); }
+          catch(e){ if(results){results.innerHTML='<div class="eritrace-search-empty">Search unavailable. The underlying data source did not respond.</div>'; results.hidden=false;} }
+        },280);
+      });
+      clear?.addEventListener("click",()=>{input.value="";clear.hidden=true;close();input.focus();});
+      document.addEventListener("click",(e)=>{ if(!input.contains(e.target) && !(results&&results.contains(e.target))) close(); });
+    }
+    const themeBtn=document.getElementById("btn-theme");
+    if(themeBtn && !themeBtn._eritraceBound){
+      themeBtn._eritraceBound=true;
+      themeBtn.onclick=()=>{ const next=(W.theme?.toggle?.()||"dark"); const raw=W.store?.get?.("settings",{})||{}; W.store?.set?.("settings",{...raw,theme:next}); themeBtn.textContent=next==="light"?"☀":"◐"; };
+    }
+  }
+
   function init() {
     console.log("[App] Initializing Weaver...");
 
@@ -659,6 +695,7 @@ window.W = window.W || {};
       ["toolbar", initToolbarButtons],
       ["unhandledRejection", initUnhandledRejectionHandler],
       ["telegramTest", initTelegramTestButton],
+      ["eritraceShell", initEriTraceShell],
     ];
 
     for (const [name, fn] of steps) {
