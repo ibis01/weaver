@@ -17,6 +17,13 @@ W.researchWorkspace = (() => {
       `<span class="eritrace-action-arrow" aria-hidden="true">↗</span></a>`;
   }
   function freshnessState() {
+    const fixtureState = window.__ERITRACE_UI_FIXTURE__?.globalState;
+    if (fixtureState && typeof fixtureState === "object") {
+      return {
+        state: fixtureState.state || "unknown",
+        label: fixtureState.label || (fixtureState.state === "stale" ? "Stale" : fixtureState.state === "available" ? "Reported" : "Unavailable"),
+      };
+    }
     const health = W.dataHealth?.get?.("global-market");
     const source = W.api?.source || "unknown";
     if (source === "unavailable") return { state: "unknown", label: "Unavailable" };
@@ -38,8 +45,13 @@ W.researchWorkspace = (() => {
   async function renderOverview(root) {
     const generation = ++renderGeneration;
     const fixture = window.__ERITRACE_UI_FIXTURE__ || null;
-    const globalPromise = fixture?.global ? Promise.resolve({ data: fixture.global }) : (W.api?.global ? W.api.global().catch(() => null) : Promise.resolve(null));
-    const researchPromise = fixture && Array.isArray(fixture.provenance) ? Promise.resolve(fixture.provenance) : (W.evidenceCard?.fetchProvenance ? W.evidenceCard.fetchProvenance(4).catch(() => null) : Promise.resolve(null));
+    const delayed = (value, ms) => ms > 0 ? new Promise((resolve) => setTimeout(() => resolve(value), ms)) : Promise.resolve(value);
+    const globalPromise = fixture?.global
+      ? delayed({ data: fixture.global }, Number(fixture.globalDelayMs) || 0)
+      : (W.api?.global ? W.api.global().catch(() => null) : Promise.resolve(null));
+    const researchPromise = fixture && Array.isArray(fixture.provenance)
+      ? delayed(fixture.provenance, Number(fixture.provenanceDelayMs) || 0)
+      : (W.evidenceCard?.fetchProvenance ? W.evidenceCard.fetchProvenance(4).catch(() => null) : Promise.resolve(null));
     const [globalData, research] = await Promise.all([globalPromise, researchPromise]);
     if (!root.isConnected || generation !== renderGeneration || currentRoute() !== "dashboard") return;
     const g = globalData?.data || null;
