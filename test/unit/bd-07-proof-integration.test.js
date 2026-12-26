@@ -100,10 +100,28 @@ test('real CLI: two clean replays, deterministic interruption=10, durable resume
 test('negative: wrong chain id fails closed',t=>{
  const {root,mock}=setup(t); const r=invoke('clean-1',root,mock,{BD07_FIXTURE_WRONG_CHAIN:'1'}); assert.equal(r.status,1); assert.match(r.stderr,/CHAIN_ID_MISMATCH/);
 });
+test('negative: persisted budget at 1999 refuses the next request at the hard ceiling',t=>{
+ const {root,mock}=setup(t);
+ fs.writeFileSync(path.join(root,'budget-state-clean-1.json'),JSON.stringify({requests:1999,failures:0}));
+ fs.writeFileSync(path.join(root,'budget-state-total.json'),JSON.stringify({requests:1999,failures:0}));
+ const r=invoke('clean-1',root,mock);
+ assert.equal(r.status,1);assert.match(r.stderr,/BUDGET_EXHAUSTED/);
+});
+
 test('negative: failed range is not silently counted as zero',t=>{
  const {root,mock}=setup(t),r=invoke('clean-1',root,mock,{BD07_FIXTURE_FAIL_COVERAGE:'1'});
  assert.equal(r.status,1);assert.match(r.stderr,/UNKNOWN_COVERAGE_PRESENT/);
 });
+test('negative: coverage with an internal gap is rejected',()=>{
+ const {root,mock}=setup({after(){}});
+ // Directly exercise the exported coverage validator with a gap in the expected interval.
+ const mod=require('../../scripts/bd-07-proof/run-proof.js');
+ assert.throws(()=>mod.assertCompleteCoverage([
+   {scopeType:'factory',scopeId:F2,topic:TOPIC.c2,from:20000000,to:20000010,status:'COMPLETE'},
+   {scopeType:'factory',scopeId:F2,topic:TOPIC.c2,from:20000012,to:20009999,status:'COMPLETE'}
+ ],[{scopeType:'factory',scopeId:F2,topic:TOPIC.c2,from:20000000,to:20009999}]),/COVERAGE_GAP/);
+});
+
 test('negative: malformed swap fails coverage gate',t=>{
  const {root,mock}=setup(t),r=invoke('clean-1',root,mock,{BD07_FIXTURE_MALFORMED:'1'});
  assert.equal(r.status,1);assert.match(r.stderr,/POOL_COVERAGE_UNRESOLVED/);
