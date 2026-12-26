@@ -89,7 +89,7 @@ describe('BD-07 exact ABI and receipt evidence fixtures', () => {
   it('decodes V3 PoolCreated second data word and signed negative ticks', () => {
     const factory='0xdddddddddddddddddddddddddddddddddddddd';
     const log={blockNumber:256,blockHash:'0x'+'1'.repeat(64),transactionHash:'0x'+'2'.repeat(64),logIndex:3,
-      topics:['0x783cca1c0412dd0d695e784568c96da2e9c22ff989357a2e8b1d9b2b4e6b7118',topicAddress(V3_POOL.token0),topicAddress(V3_POOL.token1),wordHex(3000n)],
+      topics:['0x783cca1c0412dd0d695e784568c96da2e9c22ff989357a2e8b1d9b2b4e6b7118',topicAddress(V3_POOL.token0),topicAddress(V3_POOL.token1),'0x'+wordHex(3000n)],
       data:'0x'+wordHex(60n)+wordHex(BigInt(V3_POOL.poolAddress))};
     const pool=decodePool(log,'v3',factory);
     assert.equal(pool.poolAddress,V3_POOL.poolAddress);
