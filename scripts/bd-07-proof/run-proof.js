@@ -46,6 +46,10 @@ function digest(rows) {
     .update(rows.map(stable).join('\n') + (rows.length ? '\n' : ''), 'utf8')
     .digest('hex');
 }
+function canonicalJsonDigest(value) {
+  return crypto.createHash('sha256').update(JSON.stringify(value, Object.keys(value).sort()), 'utf8').digest('hex');
+}
+const CONFIG_DIGEST = canonicalJsonDigest(CONFIG);
 function read(p, fallback) {
   return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : fallback;
 }
@@ -282,14 +286,42 @@ function canonicalRows(rows) {
     a.transactionHash.localeCompare(b.transactionHash)
   );
 }
-function canonicalDigest(rows) {
-  return digest(canonicalRows(rows).map(row => {
-    const copy = {...row};
-    delete copy.rawTopics;
-    delete copy.rawData;
-    return copy;
+function canonicalSwapRows(rows) {
+  return canonicalRows(rows).map(row => ({
+    chainId: row.chainId,
+    blockNumber: row.blockNumber,
+    blockHash: row.blockHash,
+    transactionHash: row.transactionHash,
+    transactionIndex: row.transactionIndex,
+    logIndex: row.logIndex,
+    poolAddress: row.poolAddress,
+    token0: row.token0,
+    token1: row.token1,
+    amount0: row.protocolVersion === 'v2' ? String(BigInt(row.amount0In) - BigInt(row.amount0Out)) : row.amount0,
+    amount1: row.protocolVersion === 'v2' ? String(BigInt(row.amount1In) - BigInt(row.amount1Out)) : row.amount1,
+    sender: row.sender,
+    recipient: row.recipient,
+    protocolVersion: row.protocolVersion,
+    sourceFactory: row.sourceFactory
   }));
 }
+function canonicalDigest(rows) { return digest(canonicalSwapRows(rows)); }
+function canonicalPoolRows(pools) {
+  return pools.slice().sort((a,b)=>a.creationBlock-b.creationBlock||a.logIndex-b.logIndex||a.transactionHash.localeCompare(b.transactionHash)||a.poolAddress.localeCompare(b.poolAddress)).map(pool => ({
+    chainId: pool.chainId,
+    factoryAddress: pool.factoryAddress,
+    creationBlock: pool.creationBlock,
+    creationBlockHash: pool.creationBlockHash,
+    transactionHash: pool.transactionHash,
+    logIndex: pool.logIndex,
+    poolAddress: pool.poolAddress,
+    token0: pool.token0,
+    token1: pool.token1,
+    feeTierOrNull: pool.feeTierOrNull,
+    protocolVersion: pool.protocolVersion
+  }));
+}
+function canonicalPoolDigest(pools) { return digest(canonicalPoolRows(pools)); }
 function canonicalCoverageDigest(coverage) {
   const rows = coverage.map(c => ({
     scopeType:c.scopeType,
@@ -339,18 +371,24 @@ function upsertRows(target, incoming) {
 }
 function atomicCheckpoint(pathname, state) {
   atomicWrite(pathname, {
-    version:2,
+    version:3,
+    configDigest:CONFIG_DIGEST,
+    chainId:CONFIG.chainId,
+    fromBlock:CONFIG.fromBlock,
+    toBlock:CONFIG.toBlock,
+    factories:CONFIG.factories,
     cursor:state.cursor,
     rows:canonicalRows(state.rows),
     coverage:state.coverage,
     counts:state.counts,
     pools:state.pools,
-    poolRegistryDigest:digest(state.pools)
+    poolRegistryDigest:digest(state.pools),
+    canonicalPoolDigest:canonicalPoolDigest(state.pools)
   });
 }
 function readCheckpoint(pathname) {
   const state = read(pathname, null);
-  if (!state || state.version !== 2 || !Array.isArray(state.rows) || !Array.isArray(state.coverage) || !Array.isArray(state.pools) || state.poolRegistryDigest !== digest(state.pools) || !Number.isSafeInteger(state.cursor?.poolIndex) || state.cursor.poolIndex < 0 || state.cursor.poolIndex > state.pools.length) {
+  if (!state || state.version !== 3 || state.configDigest !== CONFIG_DIGEST || state.chainId !== CONFIG.chainId || state.fromBlock !== CONFIG.fromBlock || state.toBlock !== CONFIG.toBlock || JSON.stringify(state.factories) !== JSON.stringify(CONFIG.factories) || !Array.isArray(state.rows) || !Array.isArray(state.coverage) || !Array.isArray(state.pools) || state.poolRegistryDigest !== digest(state.pools) || state.canonicalPoolDigest !== canonicalPoolDigest(state.pools) || !Number.isSafeInteger(state.cursor?.poolIndex) || state.cursor.poolIndex < 0 || state.cursor.poolIndex > state.pools.length) {
     throw new Error('CHECKPOINT_INVALID');
   }
   if (state.coverage.some(c=>c.status!=='COMPLETE')) throw new Error('CHECKPOINT_UNRESOLVED_COVERAGE');
@@ -408,6 +446,31 @@ function requirePositive(rows) {
   const c=counts(rows);
   if(c.total===0 || c.v2===0 || c.v3===0) throw new Error('EMPTY_OR_MISSING_PROTOCOL_RESULTS');
   if(c.uniqueEvents !== c.total) throw new Error('DUPLICATE_EVENT_IDS');
+}
+async function validateCanonicalHead(rpc) {
+  const chainId = await rpc.call('eth_chainId', []);
+  if(Number(BigInt(chainId)) !== CONFIG.chainId) throw new Error('CHAIN_ID_MISMATCH');
+  const finalized = await rpc.call('eth_getBlockByNumber', ['finalized', false]);
+  if(!finalized || !finalized.number || !finalized.hash || !finalized.parentHash) throw new Error('FINALIZED_HEADER_UNAVAILABLE');
+  const head = Number(BigInt(finalized.number));
+  if(head < CONFIG.toBlock) throw new Error('FINALIZED_HEAD_BEFORE_PROOF_RANGE');
+  return {number:head,hash:String(finalized.hash).toLowerCase(),parentHash:String(finalized.parentHash).toLowerCase()};
+}
+async function validateObservedHeaders(rpc, rows, pools) {
+  const blockNumbers = new Set([...rows.map(r=>r.blockNumber),...pools.map(p=>p.creationBlock)]);
+  const sorted = [...blockNumbers].sort((a,b)=>a-b);
+  const headers=[];
+  for(const n of sorted) {
+    const h=await rpc.call('eth_getBlockByNumber',['0x'+n.toString(16),false]);
+    if(!h || !h.hash || !h.parentHash || Number(BigInt(h.number))!==n) throw new Error('CANONICAL_HEADER_INVALID');
+    headers.push({number:n,hash:String(h.hash).toLowerCase(),parentHash:String(h.parentHash).toLowerCase()});
+  }
+  const byNumber=new Map(headers.map(h=>[h.number,h]));
+  for(const h of headers) {
+    const previous=byNumber.get(h.number-1);
+    if(previous && previous.hash !== h.parentHash) throw new Error('REORG_DETECTED');
+  }
+  return headers;
 }
 
 async function discoverPools(rpc) {
@@ -483,12 +546,16 @@ async function runMode(mode) {
   const rpc=new Rpc(paths);
 
   if(mode==='clean-1' || mode==='clean-2') {
+    const finalizedHead=await validateCanonicalHead(rpc);
+    const finalizedHead=await validateCanonicalHead(rpc);
     const discovery=await discoverPools(rpc);
     assertNoCoverageUnknown(discovery.coverage);
     const checkpoint={cursor:{poolIndex:0},rows:[],coverage:discovery.coverage,counts:counts([]),pools:discovery.pools};
     atomicCheckpoint(paths.checkpoint,checkpoint);
     const result=await scanPools(rpc,discovery.pools,checkpoint,paths.checkpoint);
     assertNoCoverageUnknown(result.state.coverage);
+    const headers=await validateObservedHeaders(rpc,result.state.rows,discovery.pools);
+    const headers=await validateObservedHeaders(rpc,result.state.rows,discovery.pools);
     requirePositive(result.state.rows);
     const crossChecks=await crossCheckEvidence(rpc,result.state.rows);
     const output={
@@ -497,8 +564,11 @@ async function runMode(mode) {
       requestCounts:rpc.summary(),
       poolCount:discovery.pools.length,
       swapCounts:counts(result.state.rows),
+      finalizedHead,
       canonicalEventDigest:canonicalDigest(result.state.rows),
+      canonicalPoolDiscoveryDigest:canonicalPoolDigest(discovery.pools),
       canonicalCoverageDigest:canonicalCoverageDigest(result.state.coverage),
+      observedHeaderDigest:digest(headers),
       failures:result.state.coverage.filter(x=>x.status!=='COMPLETE'),
       completed:true
     };
@@ -533,6 +603,7 @@ async function runMode(mode) {
 
   if(mode==='resume') {
     const checkpoint=readCheckpoint(paths.checkpoint);
+    const finalizedHead=await validateCanonicalHead(rpc);
     const discovery=await discoverPools(rpc);
     if (digest(discovery.pools)!==checkpoint.poolRegistryDigest) throw new Error('POOL_REGISTRY_MISMATCH');
     const result=await scanPools(rpc,discovery.pools,checkpoint,paths.checkpoint);
@@ -545,8 +616,11 @@ async function runMode(mode) {
       requestCounts:rpc.summary(),
       poolCount:discovery.pools.length,
       swapCounts:counts(result.state.rows),
+      finalizedHead,
       canonicalEventDigest:canonicalDigest(result.state.rows),
+      canonicalPoolDiscoveryDigest:canonicalPoolDigest(discovery.pools),
       canonicalCoverageDigest:canonicalCoverageDigest(result.state.coverage),
+      observedHeaderDigest:digest(headers),
       failures:result.state.coverage.filter(x=>x.status!=='COMPLETE'),
       completed:true
     };
@@ -569,12 +643,17 @@ async function runMode(mode) {
     const pairs={
       clean1_vs_clean2_event:[a.canonicalEventDigest,b.canonicalEventDigest],
       clean1_vs_resumed_event:[a.canonicalEventDigest,r.canonicalEventDigest],
-      clean1_vs_clean2_coverage:[a.canonicalCoverageDigest,b.canonicalCoverageDigest]
+      clean1_vs_clean2_coverage:[a.canonicalCoverageDigest,b.canonicalCoverageDigest],
+      clean1_vs_clean2_pool:[a.canonicalPoolDiscoveryDigest,b.canonicalPoolDiscoveryDigest],
+      clean1_vs_resumed_pool:[a.canonicalPoolDiscoveryDigest,r.canonicalPoolDiscoveryDigest]
     };
     if(a.canonicalEventDigest!==b.canonicalEventDigest) throw new Error('CLEAN_EVENT_DIGEST_MISMATCH');
     if(a.canonicalEventDigest!==r.canonicalEventDigest) throw new Error('RECOVERY_EVENT_DIGEST_MISMATCH');
     if(a.canonicalCoverageDigest!==b.canonicalCoverageDigest) throw new Error('CLEAN_COVERAGE_DIGEST_MISMATCH');
     if(a.canonicalCoverageDigest!==r.canonicalCoverageDigest) throw new Error('RECOVERY_COVERAGE_DIGEST_MISMATCH');
+    if(a.canonicalPoolDiscoveryDigest!==b.canonicalPoolDiscoveryDigest) throw new Error('CLEAN_POOL_DIGEST_MISMATCH');
+    if(a.canonicalPoolDiscoveryDigest!==r.canonicalPoolDiscoveryDigest) throw new Error('RECOVERY_POOL_DIGEST_MISMATCH');
+    if(a.observedHeaderDigest!==b.observedHeaderDigest || a.observedHeaderDigest!==r.observedHeaderDigest) throw new Error('HEADER_DIGEST_MISMATCH');
     atomicWrite(path.join(ROOT,'dataset-manifest.json'),{
       config:CONFIG,
       paths:{
