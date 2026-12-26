@@ -474,6 +474,38 @@
         "dist/bundle.min.js 798507"
       ],
       "note": "Executed by the definitive UX-01 workflow after the responsive source changes and regenerated dist were present on the branch. The repository-configured .gitleaks.toml policy was used unchanged; the tool reported 0 findings over 2,778,272 bytes. This supersedes prior EriTrace receipts and re-pins the final generated bundles and responsive source bytes required by S5."
+    },
+    {
+      "id": "eritrace-ux01-owner-finalization",
+      "kind": "executed",
+      "executedAt": "2026-12-26T11:29:28Z",
+      "tool": {
+        "name": "gitleaks",
+        "version": "8.30.1",
+        "mode": "detect --no-git",
+        "config": "Weaver committed .gitleaks.toml"
+      },
+      "scope": "Final owner-authored UX-01 release tree at 48148be4e3c160acb5763baea6813c35a3ea3ba4. Scope is the UX source/UI, UX acceptance tests/workflow, status ledger, and generated dist bundles. The receipt JSON is excluded from its own scan scope.",
+      "baseline": "48148be4e3c160acb5763baea6813c35a3ea3ba4",
+      "workflowRun": 51942051790,
+      "filesScanned": 11,
+      "bytesScanned": 2793390,
+      "findings": 0,
+      "result": "no leaks found",
+      "manifest": [
+        "index.html 13286",
+        "style.css 121690",
+        "concat.js 8349",
+        "js/app.js 25993",
+        "js/ui/research-workspace.js 10563",
+        "js/ui/eritrace-shell.js 3839",
+        "test/e2e/ux01-eritrace-workspace.spec.js 21594",
+        ".github/workflows/ux01-eritrace.yml 4649",
+        "docs/status-ledger.yml 96035",
+        "dist/bundle.js 1682055",
+        "dist/bundle.min.js 799337"
+      ],
+      "note": "Executed by the dedicated UX-01 workflow on the owner-authored finalization head. The repository-configured Gitleaks policy was used unchanged and the scan exited cleanly. This receipt supersedes the prior EriTrace receipt and pins the exact final owner-authored byte set used by the successful UX-01 workflow."
     }
   ]
 }
