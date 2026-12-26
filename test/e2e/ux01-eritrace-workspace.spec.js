@@ -144,6 +144,8 @@ test.describe("UX-01 EriTrace acceptance", () => {
 
     await page.goto("/#/dashboard");
     await openMenu();
+    await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
+    await expect(page.getByRole("button", { name: /Toggle navigation menu/i })).toHaveAttribute("aria-expanded", "false");
     await page.getByRole("link", { name: /Monitor/ }).first().click();
     await expect(page).toHaveURL(/#\/watchlist/);
   });
