@@ -2533,9 +2533,14 @@ W.formatCurrency = function (value, options = {}) {
   const decimals = options.decimals ?? 2;
 
   if (options.compact) {
-    if (abs >= 1e9) return neg + sym + (abs / 1e9).toFixed(2) + "B";
-    if (abs >= 1e6) return neg + sym + (abs / 1e6).toFixed(2) + "M";
-    if (abs >= 1e5) return neg + sym + (abs / 1e3).toFixed(1) + "K";
+    const compactNumber = (scaled) =>
+      scaled >= 100 || Number.isInteger(scaled)
+        ? String(Number(scaled.toFixed(0)))
+        : String(Number(scaled.toFixed(2)));
+    if (abs >= 1e12) return neg + sym + compactNumber(abs / 1e12) + "T";
+    if (abs >= 1e9) return neg + sym + compactNumber(abs / 1e9) + "B";
+    if (abs >= 1e6) return neg + sym + compactNumber(abs / 1e6) + "M";
+    if (abs >= 1e5) return neg + sym + compactNumber(abs / 1e3) + "K";
   }
 
   return (
@@ -2667,8 +2672,8 @@ W.researchWorkspace = (() => {
     const watchCount = Array.isArray(watchList) ? watchList.length : null;
     const checkedAt = new Date().toLocaleString();
     const marketPanel = hasValidMarket ? `<div class="eritrace-panel"><div class="eritrace-panel-head"><span>Market overview</span>${statusLabel(health.state, health.label)}</div><div class="eritrace-metric-grid">` +
-      `<div><span class="eritrace-metric-label">Total market cap</span><strong>${W.fmt?.money ? W.fmt.money(g.total_market_cap.usd,{compact:true}) : "—"}</strong></div>` +
-      `<div><span class="eritrace-metric-label">24h volume</span><strong>${W.fmt?.money ? W.fmt.money(g.total_volume.usd,{compact:true}) : "—"}</strong></div>` +
+      `<div><span class="eritrace-metric-label">Total market cap</span><strong aria-label="${esc(W.fmt?.money ? W.fmt.money(g.total_market_cap.usd,{compact:false}) : "Unknown")}" title="${esc(W.fmt?.money ? W.fmt.money(g.total_market_cap.usd,{compact:false}) : "Unknown")}">${esc(W.fmt?.money ? W.fmt.money(g.total_market_cap.usd,{compact:true}) : "—")}</strong></div>` +
+      `<div><span class="eritrace-metric-label">24h volume</span><strong aria-label="${esc(W.fmt?.money ? W.fmt.money(g.total_volume.usd,{compact:false}) : "Unknown")}" title="${esc(W.fmt?.money ? W.fmt.money(g.total_volume.usd,{compact:false}) : "Unknown")}">${esc(W.fmt?.money ? W.fmt.money(g.total_volume.usd,{compact:true}) : "—")}</strong></div>` +
       `<div><span class="eritrace-metric-label">BTC dominance</span><strong>${Number.isFinite(g.market_cap_percentage?.btc) ? g.market_cap_percentage.btc.toFixed(1)+"%" : "Unknown"}</strong></div>` +
       `<div><span class="eritrace-metric-label">Provider status</span><strong class="eritrace-value-small">${esc(W.api?.source || "Unknown")}</strong></div></div></div>` :
       `<div class="eritrace-panel eritrace-panel-muted"><div class="eritrace-panel-head"><span>Market overview</span>${statusLabel(health.state, health.label)}</div><p class="muted small">The market source did not provide complete current fields. Missing information is shown as unknown rather than zero or safe.</p><p class="muted small">Checked ${esc(checkedAt)}</p></div>`;
