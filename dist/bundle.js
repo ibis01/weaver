@@ -2718,11 +2718,51 @@ W.researchWorkspace = (() => {
   function mount(root) {
     if (!root) return;
     root.dataset.route = "dashboard";
-    root.innerHTML = `<div class="eritrace-workspace eritrace-loading"><div class="eritrace-workspace-head"><div><div class="eritrace-kicker">Research workspace</div><h2>Follow the evidence.</h2><p>Loading current research context…</p></div></div></div>`;
-    renderOverview(root).catch((e) => {
+
+    // Keep the accepted EriTrace overview as the first, always-present
+    // surface, but restore functional compatibility with the established
+    // Dashboard renderer below it. This deliberately reuses the production
+    // decision-engine consumption, renderSignals/renderEvidencePreview and
+    // openSignalDrawer wiring instead of cloning intelligence logic here.
+    root.innerHTML = `<section class="eritrace-workspace eritrace-loading" aria-labelledby="eritrace-workspace-title">
+      <div class="eritrace-workspace-head">
+        <div>
+          <div class="eritrace-kicker">Research workspace <span class="eritrace-beta">Research Beta</span></div>
+          <h2 id="eritrace-workspace-title">Follow the evidence.</h2>
+          <p>Discover assets. Investigate what the data actually supports. Monitor what changes.</p>
+        </div>
+        <div class="eritrace-updated" aria-live="polite">Loading current research context…</div>
+      </div>
+    </section>
+    <section class="eritrace-functional-section" aria-labelledby="eritrace-functional-title">
+      <div class="eritrace-functional-head">
+        <div>
+          <div class="eritrace-kicker">Decision intelligence</div>
+          <h3 id="eritrace-functional-title">Recent signals &amp; evidence</h3>
+          <p class="muted small">Live dashboard decisions, supporting/contradicting/unknown evidence, and the existing market and portfolio panels.</p>
+        </div>
+      </div>
+      <div id="eritrace-legacy-dashboard" class="eritrace-legacy-dashboard card" aria-label="Dashboard intelligence"></div>
+    </section>`;
+
+    const legacy = root.querySelector("#eritrace-legacy-dashboard");
+    const dashboardRender = W.dashboard?.render;
+    if (legacy && typeof dashboardRender === "function") {
+      Promise.resolve(dashboardRender(legacy)).catch((e) => {
+        if (!root.isConnected || currentRoute() !== "dashboard") return;
+        console.warn("[EriTrace] functional dashboard render failed:", e?.message);
+        legacy.innerHTML = `<div class="card"><p class="muted">The decision dashboard could not load. Existing routes remain available.</p></div>`;
+      });
+    }
+
+    renderOverview(root.querySelector(".eritrace-workspace")).catch((e) => {
       if (!root.isConnected || currentRoute() !== "dashboard") return;
       console.warn("[EriTrace] workspace overview failed:", e?.message);
-      root.innerHTML = `<section class="eritrace-workspace eritrace-panel-muted"><div class="eritrace-kicker">Research workspace <span class="eritrace-beta">Research Beta</span></div><h2>Follow the evidence.</h2><p class="muted small">The workspace could not load its summary. Existing routes remain available.</p></section>`;
+      const overview = root.querySelector(".eritrace-workspace");
+      if (overview) {
+        overview.classList.remove("eritrace-loading");
+        overview.innerHTML += `<p class="muted small">The summary could not be refreshed; the decision intelligence panels below remain available.</p>`;
+      }
     });
   }
   return Object.freeze({ mount, renderOverview });
