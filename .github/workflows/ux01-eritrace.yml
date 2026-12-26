@@ -1,0 +1,37 @@
+name: UX-01 EriTrace screenshots
+
+on:
+  push:
+    branches: [ux01-eritrace-research-workspace]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ux01:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Build
+        run: npm run build
+      - name: UX-01 journeys and screenshots
+        run: npx playwright test test/e2e/ux01-eritrace-workspace.spec.js
+      - name: Upload UX-01 screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eritrace-ux01-screenshots
+          path: |
+            test-results/
+            playwright-report/
