@@ -58,24 +58,7 @@ jobs:
           GITLEAKS_VERSION="8.30.1"
           curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp
-          set +e
           /tmp/gitleaks dir /tmp/eritrace-gitleaks --config /tmp/eritrace-gitleaks/.gitleaks.toml --redact --report-format sarif --report-path /tmp/eritrace-gitleaks.sarif
-          status=$?
-          set -e
-          if [ -f /tmp/eritrace-gitleaks.sarif ]; then
-            python3 - <<'PY'
-            import json
-            p="/tmp/eritrace-gitleaks.sarif"
-            d=json.load(open(p))
-            for run in d.get("runs", []):
-              for r in run.get("results", []):
-                loc=(r.get("locations") or [{}])[0].get("physicalLocation") or {}
-                art=loc.get("artifactLocation") or {}
-                region=loc.get("region") or {}
-                print(f"RULE={r.get('ruleId')} FILE={art.get('uri')} LINE={region.get('startLine')} COL={region.get('startColumn')} MSG={r.get('message',{}).get('text')}")
-            PY
-          fi
-          exit $status
       - name: Record final-byte manifest
         shell: bash
         run: |
