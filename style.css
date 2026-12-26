@@ -5174,6 +5174,38 @@ body::before{opacity:.035;filter:grayscale(1) saturate(.7);}
 }
 [data-theme="light"] .eritrace-action,[data-theme="light"] .eritrace-panel{box-shadow:0 8px 24px -18px rgba(16,38,44,.25);}
 [data-theme="light"] #eritrace-global-search{background:rgba(255,255,255,.92);}
+/* UX-01 functional compatibility: keep legacy decision intelligence visible inside the accepted workspace. */
+.eritrace-functional-section{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  padding:2px 0 40px;
+  min-width:0;
+}
+.eritrace-functional-head{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:16px;
+}
+.eritrace-functional-head h3{
+  margin:4px 0 4px;
+  font-size:clamp(20px,2.4vw,28px);
+  letter-spacing:-.5px;
+}
+.eritrace-functional-head p{
+  margin:0;
+  max-width:920px;
+}
+#eritrace-legacy-dashboard{
+  padding:0;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+}
+@media (max-width: 980px){
+  .eritrace-functional-head{align-items:flex-start;flex-direction:column;}
+}
 /* UX-01 responsive contract: explicit topbar rows and evidence-safe metrics. */
 @media (max-width: 980px) {
   .topbar {
