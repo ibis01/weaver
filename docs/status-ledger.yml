@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-20T18:46:48Z'
+verifiedAt: '2026-12-26T10:55:00+01:00'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -1481,6 +1481,36 @@ evidence:
       age + latest probe conclusion, and the rollback path (90-day artifacts)
     claimClass: built
     note: evidence accrues each time the workflow runs; operator runs it per the release checklist
+
+  eritraceUX01ResearchWorkspace:
+    at: '2026-12-26T10:55:00+01:00'
+    source: >-
+      PR #84 UX-01 presentation-layer acceptance repair on branch
+      ux01-eritrace-research-workspace. Scope is UI-only: EriTrace brand,
+      Discover -> Investigate -> Monitor workspace, responsive layout,
+      persistent search, explicit data-state rendering and deterministic
+      browser fixtures. No intelligence engine, frozen PEPE evidence,
+      BD-07 parameters, storage keys, API paths or research IDs changed.
+    claimClass: built
+    pullRequest: 84
+    evidenceRef:
+      - js/ui/research-workspace.js
+      - js/ui/eritrace-shell.js
+      - js/app.js
+      - index.html
+      - style.css
+      - test/e2e/ux01-eritrace-workspace.spec.js
+      - .github/workflows/ux01-eritrace.yml
+    finalBytesStatus: pending
+    ciVerification: pending
+    gitleaksVerification: pending
+    note: >-
+      Previous PR head 8de24a5 failed build because the workspace files
+      contained literal escaped template backticks; this acceptance repair
+      removes the syntax defect and consolidates initialization. Final
+      verification is intentionally pending until the corrected head has
+      green build/unit/integration/security/E2E, status-ledger, gitleaks and
+      UX screenshot workflow evidence. No merge or deployment claim is made.
 
 # --- Gates and phases (claim class per entry) ----------------------------
 gates:
