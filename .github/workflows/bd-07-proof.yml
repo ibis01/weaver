@@ -3,8 +3,6 @@ name: BD-07 bounded historical proof
 on:
   push:
     branches: [docs/bd-00-reference-architecture]
-    paths-ignore:
-      - 'docs/bd-07-proof/results/**'
   workflow_dispatch:
 
 permissions:
@@ -16,12 +14,21 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Run bounded proof
-        run: node scripts/bd-07-proof/run-proof.js
+      - name: Execute clean replay 1
+        run: node scripts/bd-07-proof/run-proof.js clean-1
+      - name: Execute clean replay 2
+        run: node scripts/bd-07-proof/run-proof.js clean-2
+      - name: Execute deterministic interruption
+        run: node scripts/bd-07-proof/run-proof.js interrupted
+        continue-on-error: true
+      - name: Verify interruption state
+        run: test -f docs/bd-07-proof/results/recovery-checkpoint.json
+      - name: Resume from durable checkpoint
+        run: node scripts/bd-07-proof/run-proof.js resume
+      - name: Finalize proof assertions
+        run: node scripts/bd-07-proof/run-proof.js finalize
       - name: Commit proof evidence to branch
         if: success()
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
