@@ -1,4 +1,4 @@
-const { test, expect } = require("./fixtures");
+const { test, expect, installHermeticMocks } = require("./fixtures");
 
 const BASE_FIXTURE = {
   global: {
@@ -103,19 +103,20 @@ test.describe("UX-01 EriTrace acceptance", () => {
     }
   });
 
-  test("before screenshots from published main", async ({ page, context }) => {
+  test("before screenshots from exact main bytes", async ({ context }) => {
     const baseline = await context.newPage();
+    await installHermeticMocks(baseline);
     for (const vp of [
       { name: "mobile-390x844", width: 390, height: 844 },
       { name: "tablet-768x1024", width: 768, height: 1024 },
       { name: "desktop-1440x900", width: 1440, height: 900 },
     ]) {
       await baseline.setViewportSize({ width: vp.width, height: vp.height });
-      await baseline.goto("https://ibis01.github.io/weaver/#/dashboard", {
+      await baseline.goto("http://127.0.0.1:8081/#/dashboard", {
         waitUntil: "domcontentloaded",
         timeout: 30000,
       });
-      await baseline.waitForTimeout(1500);
+      await baseline.waitForSelector("#view .card, #view .dash-hero", { timeout: 20000 });
       await baseline.screenshot({ path: "test-results/ux01-before-main-" + vp.name + ".png", fullPage: true });
     }
     await baseline.close();
