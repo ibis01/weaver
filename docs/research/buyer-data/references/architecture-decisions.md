@@ -1,4 +1,3 @@
-
 # BD-00R — Architecture Decisions
 
 ## 1. Narrow native collector
@@ -52,22 +51,28 @@ This directly aligns with Weaver's evidence-first constitution and the existing 
 
 BUSL-1.1 and product-scope restrictions mean Spellbook should not become a Weaver runtime dependency.
 
-## BD-01–BD-09 integration map
+## BD roadmap milestone mapping
 
-No separate BD-01–BD-09 roadmap/spec file was present in the current public main tree at baseline. This map is therefore the actionable integration record until the authoritative BD specification is present.
+The reference study maps to the agreed BD roadmap without renumbering:
 
-| BD stage | Reference finding | Required outcome |
-|---|---|---|
-| BD-01 Discovery | Ponder factory registration | Deterministic factory-driven pool registry |
-| BD-02 Extraction | Ethereum ETL range jobs | Adaptive block windows and explicit provider failure classes |
-| BD-03 Persistence | Ponder schema plus ETL progress | Durable cursor, immutable event identity and coverage manifest |
-| BD-04 Decoding | Uniswap V2/V3 core interfaces | Exact event decoding and protocol-specific accounting |
-| BD-05 Attribution | Weaver buyer pipeline plus router semantics | Evidence-backed economic buyer authority |
-| BD-06 Historical pricing | V2 reserves / V3 sqrtPriceX96 | Immutable price observations with provenance |
-| BD-07 Validation | ETL fixtures plus Weaver tests | Synthetic adversarial fixtures and verified mainnet fixtures |
-| BD-08 Research integration | Dune normalization concepts | Canonical schema without Dune SQL/license dependency |
-| BD-09 Budget/operations | ETL progress and adaptive batching | Free-provider budget, resumability and audit logs |
+| Milestone | Scope | Reference contribution | Required outcome |
+|---|---|---|---|
+| **BD-00** | Baseline and research contract | Evidence-first scope and bounded research rules | Baseline, invariants and acceptance contract are frozen before implementation |
+| **BD-00R** | Reference architecture | Ponder, Ethereum ETL, Uniswap, Dune, viem and Execution API study | Architecture decisions, licence inventory and bounded proof plan accepted |
+| **BD-01** | Provider infrastructure | viem / Execution API request primitives; ETL request budgeting | Provider adapters, retries, budgets and explicit failure classes |
+| **BD-02** | DEX pool discovery | Ponder factory-driven child discovery; V2/V3 factory events | Deterministic PairCreated / PoolCreated pool registry |
+| **BD-03** | Swap ingestion and normalization | ETL range extraction; protocol event schemas; immutable event identity | Exact Swap ingestion with chainId + txHash + logIndex identity |
+| **BD-04** | Economic buyer attribution | Universal Router transaction context; Weaver buyer-attribution design | Evidence-backed economic buyer authority with UNKNOWN when unresolved |
+| **BD-05** | Durable storage, backfill and reorg handling | Ponder/ETL persistence principles | Durable checkpoints, coverage manifests, resumable backfill and reorg reconciliation |
+| **BD-06** | Outcome measurement | V2 reserve state and V3 price state as historical inputs | Provenance-carrying outcome observations without post-hoc selection |
+| **BD-07** | Verified historical pilot | Bounded historical proof defined by BD-00R | Small reproducible pilot with independent raw-RPC cross-checks |
+| **BD-08** | Controlled data expansion | Reference-derived scaling constraints | Expand only under explicit request budgets and preserved coverage evidence |
+| **BD-09** | Research evaluation | Deterministic datasets and provenance requirements | Reproducible evaluation; no predictive claim without frozen protocol evidence |
 
-## Stop condition
+### Stop condition
 
-BD-00 and BD-00R must be accepted before production collector implementation begins.
+BD-00R documentation establishes the architecture boundary. It does **not** implement BD-01 or later milestones.
+
+The bounded historical proof belongs to **BD-07** and may begin only after BD-00R is accepted and the proof configuration is committed. Production collector implementation remains prohibited until the BD roadmap gates are reviewed.
+
+Frozen PEPE evidence and all existing research ledgers remain outside this documentation change.
