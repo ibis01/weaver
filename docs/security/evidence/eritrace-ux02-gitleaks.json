@@ -1,0 +1,84 @@
+{
+  "schema": "weaver-security-evidence/eritrace-ux02-final-byte-v1",
+  "generatedAt": "2026-12-27T00:00:00Z",
+  "tool": {
+    "name": "gitleaks",
+    "version": "8.30.1",
+    "mode": "dir (no-git)",
+    "config": ".gitleaks.toml"
+  },
+  "findings": 0,
+  "result": "no leaks found",
+  "files": [
+    {
+      "path": "index.html",
+      "bytes": 13323,
+      "sha256": "6b92310d94839202bd515e412a841f4727995b356c70b0ac0b44c36bea0c44a2"
+    },
+    {
+      "path": "style.css",
+      "bytes": 126529,
+      "sha256": "a3c0b6a144074af1404efac333e60464c97831bb115abecc975bdfd39be94bd0"
+    },
+    {
+      "path": "concat.js",
+      "bytes": 8381,
+      "sha256": "91796948b8d1963ff06be6c719bca243053a1209216f0c91899e0ff2ff2af998"
+    },
+    {
+      "path": "js/app.js",
+      "bytes": 26217,
+      "sha256": "248abd6d65d1284aef46d966cbefcb8a1ed323995c2e5ebdd8813c7cf85336b2"
+    },
+    {
+      "path": "js/features/explorer.js",
+      "bytes": 32418,
+      "sha256": "1df7c044001e882c8df0e8f1e99f64b8bc806b60c90534383e256505f8a00e19"
+    },
+    {
+      "path": "js/features/watchlist.js",
+      "bytes": 5868,
+      "sha256": "f16ae5b29bd946e291ec8e782139ae28b9e5e5a744fb95630661e6a2c846f1df"
+    },
+    {
+      "path": "js/ui/research-workspace.js",
+      "bytes": 12479,
+      "sha256": "77748e9b498499f33a81e96eebb3fbcb3212fb1bc7620cca9469e7ab0a7f289f"
+    },
+    {
+      "path": "js/ui/eritrace-research.js",
+      "bytes": 13471,
+      "sha256": "e1a226c3bfd05aa3f51cd164575ee804b2fb7c0eb5b45c1f66ff6e41ac927790"
+    },
+    {
+      "path": "test/e2e/ux01-eritrace-workspace.spec.js",
+      "bytes": 21630,
+      "sha256": "2e42ab529e550b0a862ec48dd6ef32e87d7df0b00056e0c289b1c760ad5285b8"
+    },
+    {
+      "path": "test/e2e/ux02-eritrace-research.spec.js",
+      "bytes": 9620,
+      "sha256": "1ca7a69c4b87bb41abadfd3bc5370048202bcf0295d2885c1f945b5f81054ba4"
+    },
+    {
+      "path": ".github/workflows/ux02-eritrace.yml",
+      "bytes": 5318,
+      "sha256": "0ce95ff0ad7ef2b3d156cfdf47d1629617237dad6789a9bbc094ab9b4d2491b3"
+    },
+    {
+      "path": "docs/status-ledger.yml",
+      "bytes": 98931,
+      "sha256": "553fa7241eee26c38cfcfc7ea0095227c03e8303aa686f2d3e9e5670bf8af23e"
+    },
+    {
+      "path": "dist/bundle.js",
+      "bytes": 1702213,
+      "sha256": "b1f7bc93ca4a1a15fddd8dc41a02b90a521512c4a139169f9ae05dba64e84951"
+    },
+    {
+      "path": "dist/bundle.min.js",
+      "bytes": 814857,
+      "sha256": "7e60bf024f04859982a2a2f23e34b5c52269b0bc23c1e7f7167f88bc2e81ce42"
+    }
+  ]
+}
