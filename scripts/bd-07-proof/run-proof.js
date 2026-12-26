@@ -349,6 +349,24 @@ function canonicalCoverageDigest(coverage) {
   }
   return digest(merged);
 }
+function assertCompleteCoverage(coverage, expectedRanges) {
+  for (const expected of expectedRanges) {
+    const rows=coverage
+      .filter(c=>c.scopeType===expected.scopeType && c.scopeId===String(expected.scopeId).toLowerCase() &&
+        c.topic===expected.topic && c.status==='COMPLETE')
+      .map(c=>({from:c.from,to:c.to}))
+      .sort((a,b)=>a.from-b.from || a.to-b.to);
+    let cursor=expected.from;
+    for (const row of rows) {
+      if (row.to < cursor) continue;
+      if (row.from > cursor) throw new Error('COVERAGE_GAP');
+      cursor=Math.max(cursor,row.to+1);
+      if(cursor>expected.to) break;
+    }
+    if(cursor<=expected.to) throw new Error('COVERAGE_GAP');
+  }
+}
+
 function assertNoCoverageUnknown(coverage) {
   const unknown = coverage.filter(c => c.status !== 'COMPLETE');
   if (unknown.length) {
@@ -510,6 +528,7 @@ async function scanPools(rpc, pools, checkpointState, checkpointPath, stopAfterP
     const topic=pool.protocolVersion==='v2'?TOPIC.v2Swap:TOPIC.v3Swap;
     const from=Math.max(CONFIG.fromBlock,pool.creationBlock);
     const logs=await adaptiveLogs(rpc,{scopeType:'pool',scopeId:pool.poolAddress,topic,from,to:CONFIG.toBlock},state.coverage);
+    assertCompleteCoverage(state.coverage,[{scopeType:'pool',scopeId:pool.poolAddress,topic,from,to:CONFIG.toBlock}]);
     const newRows=[];
     for(const log of logs) {
       try {
@@ -549,6 +568,10 @@ async function runMode(mode) {
     const finalizedHead=await validateCanonicalHead(rpc);
     const discovery=await discoverPools(rpc);
     assertNoCoverageUnknown(discovery.coverage);
+    assertCompleteCoverage(discovery.coverage,[
+      {scopeType:'factory',scopeId:CONFIG.factories.v2,topic:TOPIC.v2Created,from:CONFIG.fromBlock,to:CONFIG.toBlock},
+      {scopeType:'factory',scopeId:CONFIG.factories.v3,topic:TOPIC.v3Created,from:CONFIG.fromBlock,to:CONFIG.toBlock}
+    ]);
     const checkpoint={cursor:{poolIndex:0},rows:[],coverage:discovery.coverage,counts:counts([]),pools:discovery.pools};
     atomicCheckpoint(paths.checkpoint,checkpoint);
     const result=await scanPools(rpc,discovery.pools,checkpoint,paths.checkpoint);
@@ -709,6 +732,6 @@ if (require.main === module) {
 
 module.exports = {
   CONFIG, TOPIC, word, decodeSwap, decodePool, signed256, signed24,
-  canonicalDigest, canonicalCoverageDigest, eventId, counts, requirePositive,
+  canonicalDigest, canonicalPoolDigest, canonicalCoverageDigest, eventId, counts, requirePositive, assertCompleteCoverage,
   validateReceipt, atomicCheckpoint, readCheckpoint, makeCoverage, upsertRows
 };
