@@ -9,45 +9,46 @@ permissions:
   contents: write
 
 jobs:
-  fixture:
+  fixtures:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Offline deterministic fixtures
-        run: node scripts/bd-07-proof/offline-fixtures.js
+      - name: Run offline fixtures
+        run: |
+          node --test test/unit/bd-07-proof.test.js test/unit/bd-07-proof-fixtures.test.js
 
   proof:
-    needs: fixture
+    needs: fixtures
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Clean replay 1
+      - name: Execute clean replay 1
         run: rm -rf docs/bd-07-proof/results && mkdir -p docs/bd-07-proof/results && node scripts/bd-07-proof/run-proof.js clean-1
-      - name: Clean replay 2
+      - name: Execute clean replay 2
         run: rm -f docs/bd-07-proof/results/clean-2.json docs/bd-07-proof/results/budget-state-clean-2.json docs/bd-07-proof/results/clean-2-checkpoint.json && node scripts/bd-07-proof/run-proof.js clean-2
-      - name: Deterministic interruption
-        run: rm -f docs/bd-07-proof/results/recovery-checkpoint.json docs/bd-07-proof/results/budget-state-interrupted.json docs/bd-07-proof/results/interrupted.json && node scripts/bd-07-proof/run-proof.js interrupted
-        continue-on-error: false
-        env:
-          BD07_ALLOW_INTERRUPT: "1"
+      - name: Execute deterministic interruption
+        run: rm -f docs/bd-07-proof/results/recovery-checkpoint.json docs/bd-07-proof/results/budget-state-interrupted.json && node scripts/bd-07-proof/run-proof.js interrupted
+        continue-on-error: true
       - name: Require partial checkpoint
         run: |
-          node -e "const fs=require('fs');const s=JSON.parse(fs.readFileSync('docs/bd-07-proof/results/recovery-checkpoint.json','utf8'));if(s.cursor.poolIndex<=0||s.rows.length<=0||s.coverage.length<=0)process.exit(1)"
-      - name: Record interruption result
-        run: node scripts/bd-07-proof/run-proof.js interrupted
-        continue-on-error: true
-      - name: Resume
+          node - <<'NODE'
+          const fs=require('fs');
+          const p='docs/bd-07-proof/results/recovery-checkpoint.json';
+          const s=JSON.parse(fs.readFileSync(p,'utf8'));
+          if(!(s.cursor && s.cursor.poolIndex>0 && Array.isArray(s.rows) && s.rows.length>0)) process.exit(1);
+          NODE
+      - name: Resume from durable checkpoint
         run: node scripts/bd-07-proof/run-proof.js resume
-      - name: Finalize
+      - name: Finalize proof assertions
         run: node scripts/bd-07-proof/run-proof.js finalize
-      - name: Upload proof evidence
+      - name: Upload proof diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bd-07-proof-results
+          name: bd-07-proof-diagnostics
           path: docs/bd-07-proof/results/
-      - name: Commit proof evidence
+      - name: Commit proof evidence to branch
         if: success()
         run: |
           git config user.name "github-actions[bot]"

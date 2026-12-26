@@ -338,7 +338,7 @@ function readCheckpoint(pathname) {
   }
   return state;
 }
-async function validateReceipt(rpc, txHash, log, pool, cache) {
+async async function validateReceipt(rpc, txHash, log, pool, cache) {
   if (!cache.has(txHash)) cache.set(txHash, await rpc.call('eth_getTransactionReceipt',[txHash]));
   const receipt = cache.get(txHash);
   if (!receipt) throw Object.assign(new Error('MISSING_RECEIPT'), {code:'MISSING_RECEIPT'});
@@ -576,5 +576,6 @@ if (require.main === module) {
 
 module.exports = {
   CONFIG, TOPIC, word, decodeSwap, decodePool, signed256, signed24,
-  canonicalDigest, canonicalCoverageDigest, eventId, counts, requirePositive
+  canonicalDigest, canonicalCoverageDigest, eventId, counts, requirePositive,
+  validateReceipt, atomicCheckpoint, readCheckpoint, makeCoverage, upsertRows
 };

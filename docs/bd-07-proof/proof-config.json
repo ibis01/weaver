@@ -25,6 +25,11 @@
     "encoding": "utf8",
     "format": "canonical-jsonl",
     "sort": "stable-event-order",
-    "eventKey": ["chainId", "transactionHash", "logIndex"]
-  }
+    "eventKey": [
+      "chainId",
+      "transactionHash",
+      "logIndex"
+    ]
+  },
+  "crossCheckRpcUrl": "https://ethereum.publicnode.com"
 }
