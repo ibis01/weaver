@@ -162,6 +162,27 @@ test.describe("UX-01 EriTrace acceptance", () => {
         };
       });
 
+      if (geometry.bodyScrollWidth > viewport.width + 0.5) {
+        const offenders = await page.evaluate(() =>
+          [...document.querySelectorAll("*")]
+            .map((el) => {
+              const r = el.getBoundingClientRect();
+              return {
+                tag: el.tagName,
+                id: el.id,
+                cls: typeof el.className === "string" ? el.className : "",
+                left: Math.round(r.left * 100) / 100,
+                right: Math.round(r.right * 100) / 100,
+                width: Math.round(r.width * 100) / 100,
+              };
+            })
+            .filter((x) => x.width > window.innerWidth + 1 || x.right > window.innerWidth + 1)
+            .sort((a, b) => b.right - a.right)
+            .slice(0, 12),
+        );
+        console.log("UX-01 overflow diagnostic:", JSON.stringify(offenders));
+      }
+
       expect(geometry.viewportWidth).toBe(viewport.width);
       expect(geometry.documentWidth).toBeLessThanOrEqual(viewport.width + 0.5);
       expect(geometry.bodyWidth).toBeLessThanOrEqual(viewport.width + 0.5);
