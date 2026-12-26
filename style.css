@@ -5180,6 +5180,8 @@ body::before{opacity:.035;filter:grayscale(1) saturate(.7);}
   flex-direction:column;
   gap:12px;
   padding:2px 0 40px;
+  width:100%;
+  max-width:100%;
   min-width:0;
 }
 .eritrace-functional-head{
@@ -5202,6 +5204,10 @@ body::before{opacity:.035;filter:grayscale(1) saturate(.7);}
   border:0;
   background:transparent;
   box-shadow:none;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  overflow-x:clip;
 }
 @media (max-width: 980px){
   .eritrace-functional-head{align-items:flex-start;flex-direction:column;}
