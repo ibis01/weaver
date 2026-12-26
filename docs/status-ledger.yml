@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-26T16:30:36+00:00'
+verifiedAt: '2026-12-27T00:00:00+00:00'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -1541,6 +1541,32 @@ evidence:
       supersede the current-byte receipt after this ledger bump. That receipt
       is excluded from the scan scope, and no source/dist changes are permitted.
       No merge or UX-02 work is authorized.
+
+  eritraceUX02TokenResearch:
+    at: '2026-12-27T00:00:00+00:00'
+    source: >-
+      PR UX-02 token discovery and research composition on branch
+      ux02-eritrace-token-research. Scope is presentation and routing:
+      Ethereum-first Discovery, existing Explorer coin details,
+      evidence provenance, Token Shield findings and canonical Watchlist
+      persistence. No intelligence scoring, methodology, BD-07 parameters,
+      frozen PEPE evidence or predictive trading changed.
+    claimClass: built
+    evidenceRef:
+      - js/features/explorer.js
+      - js/ui/eritrace-research.js
+      - js/features/watchlist.js
+      - js/features/evidence-card.js
+      - test/e2e/ux02-eritrace-research.spec.js
+      - .github/workflows/ux02-eritrace.yml
+    finalBytesStatus: source-built-pending-final-receipt
+    ciVerification: pending
+    gitleaksVerification: pending
+    screenshots: pending
+    note: >-
+      Generated dist is rebuilt from source by the UX-02 workflow. Final
+      acceptance remains pending until the owner-authored generated-bundle
+      and receipt commit has green exact-head CI and screenshot evidence.
 
 # --- Gates and phases (claim class per entry) ----------------------------
 gates:

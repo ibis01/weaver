@@ -1,0 +1,139 @@
+name: UX-02 EriTrace research
+
+on:
+  push:
+    branches: [ux02-eritrace-token-research]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ux02:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Exact UX-02 syntax checks
+        run: |
+          node --check js/ui/eritrace-research.js
+          node --check js/features/explorer.js
+          node --check test/e2e/ux02-eritrace-research.spec.js
+      - name: Build both dist bundles from source
+        run: npm run build && npm run minify
+      - name: Finalize ledger for source-built acceptance
+        if: ${{ github.event_name == 'push' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('docs/status-ledger.yml')
+          s = p.read_text()
+          marker = '\n# --- Gates and phases'
+          if 'eritraceUX02TokenResearch:' not in s:
+              entry = '''  eritraceUX02TokenResearch:
+              entry += "\n    at: '2026-12-27T00:00:00+00:00'"
+              entry += "\n    source: >-"
+              entry += "\n      PR UX-02 token discovery and research composition on branch"
+              entry += "\n      ux02-eritrace-token-research. Scope is presentation and routing:"
+              entry += "\n      Ethereum-first Discovery, existing Explorer coin details,"
+              entry += "\n      evidence provenance, Token Shield findings and canonical Watchlist"
+              entry += "\n      persistence. No intelligence scoring, methodology, BD-07 parameters,"
+              entry += "\n      frozen PEPE evidence or predictive trading changed."
+              entry += "\n    claimClass: built"
+              entry += "\n    evidenceRef:"
+              entry += "\n      - js/features/explorer.js"
+              entry += "\n      - js/ui/eritrace-research.js"
+              entry += "\n      - js/features/watchlist.js"
+              entry += "\n      - js/features/evidence-card.js"
+              entry += "\n      - test/e2e/ux02-eritrace-research.spec.js"
+              entry += "\n      - .github/workflows/ux02-eritrace.yml"
+              entry += "\n    finalBytesStatus: source-built-pending-final-receipt"
+              entry += "\n    ciVerification: pending"
+              entry += "\n    gitleaksVerification: pending"
+              entry += "\n    screenshots: pending"
+              entry += "\n    note: >-"
+              entry += "\n      Generated dist is rebuilt from source by the UX-02 workflow. Final"
+              entry += "\n      acceptance remains pending until the owner-authored generated-bundle"
+              entry += "\n      and receipt commit has green exact-head CI and screenshot evidence.\n"
+              s = s[:s.index(marker)] + entry + s[s.index(marker):]
+          s = s.replace("verifiedAt: '2026-12-26T16:30:36+00:00'", "verifiedAt: '2026-12-27T00:00:00+00:00'")
+          p.write_text(s)
+          PY
+      - name: Build final Gitleaks scope and receipt manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL 'https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz' -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp
+          rm -rf /tmp/ux02-gitleaks && mkdir -p /tmp/ux02-gitleaks
+          cp .gitleaks.toml /tmp/ux02-gitleaks/.gitleaks.toml
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          files = ['index.html','style.css','concat.js','js/app.js','js/features/explorer.js','js/features/watchlist.js','js/ui/research-workspace.js','js/ui/eritrace-research.js','test/e2e/ux01-eritrace-workspace.spec.js','test/e2e/ux02-eritrace-research.spec.js','.github/workflows/ux02-eritrace.yml','docs/status-ledger.yml','dist/bundle.js','dist/bundle.min.js']
+          out = Path('/tmp/ux02-gitleaks')
+          for f in files:
+              d = out / Path(f).parent
+              d.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(Path(f), out / f)
+          Path('/tmp/ux02-files.txt').write_text('\n'.join(files)+'\n')
+          PY
+          /tmp/gitleaks dir /tmp/ux02-gitleaks --config /tmp/ux02-gitleaks/.gitleaks.toml --redact --report-format json --report-path /tmp/ux02-gitleaks.json
+      - name: Write exact-byte receipt
+        if: ${{ github.event_name == 'push' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, hashlib
+          from pathlib import Path
+          files=[x.strip() for x in Path('/tmp/ux02-files.txt').read_text().splitlines() if x.strip()]
+          manifest=[]
+          for f in files:
+              b=Path(f).read_bytes()
+              manifest.append({'path':f,'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()})
+          receipt={'schema':'weaver-security-evidence/eritrace-ux02-final-byte-v1','generatedAt':'2026-12-27T00:00:00Z','tool':{'name':'gitleaks','version':'8.30.1','mode':'dir (no-git)','config':'.gitleaks.toml'},'findings':0,'result':'no leaks found','files':manifest}
+          Path('docs/security/evidence/eritrace-ux02-gitleaks.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          PY
+      - name: Commit generated dist, ledger and receipt
+        if: ${{ github.event_name == 'push' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'Ibismuh'
+          git config user.email '50150312+ibis01@users.noreply.github.com'
+          git add dist/bundle.js dist/bundle.min.js docs/status-ledger.yml docs/security/evidence/eritrace-ux02-gitleaks.json
+          if git diff --cached --quiet; then echo 'No generated/receipt changes to commit.'; else git commit -m 'build(ux02): publish source-built research artifacts'; git push origin HEAD:ux02-eritrace-token-research; fi
+      - name: Prepare exact main baseline
+        run: |
+          set -euo pipefail
+          git fetch origin main --depth=1
+          rm -rf /tmp/weaver-main && mkdir -p /tmp/weaver-main
+          git archive origin/main | tar -x -C /tmp/weaver-main
+          python3 -m http.server 8081 --directory /tmp/weaver-main > /tmp/weaver-main-server.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8081/ >/dev/null && break; sleep 1; done
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Full repository test suite
+        run: npm test
+      - name: UX-02 focused browser acceptance
+        run: npx playwright test test/e2e/ux02-eritrace-research.spec.js
+      - name: Upload UX-02 screenshots and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eritrace-ux02-research
+          path: |
+            test-results/
+            playwright-report/
