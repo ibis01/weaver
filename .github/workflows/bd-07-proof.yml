@@ -1,0 +1,30 @@
+name: BD-07 bounded historical proof
+
+on:
+  push:
+    branches: [docs/bd-00-reference-architecture]
+    paths-ignore:
+      - 'docs/bd-07-proof/results/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run bounded proof
+        run: node scripts/bd-07-proof/run-proof.js
+      - name: Commit proof evidence to branch
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/bd-07-proof/results
+          git commit -m "proof: record BD-07 bounded historical evidence" || exit 0
+          git push origin HEAD:docs/bd-00-reference-architecture
