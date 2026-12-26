@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-20T18:46:48Z'
+verifiedAt: '2026-12-26T16:30:36+00:00'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -1481,6 +1481,66 @@ evidence:
       age + latest probe conclusion, and the rollback path (90-day artifacts)
     claimClass: built
     note: evidence accrues each time the workflow runs; operator runs it per the release checklist
+
+  eritraceUX01ResearchWorkspace:
+    at: '2026-12-26T22:28:00+01:00'
+    source: >-
+      PR #84 UX-01R functional compatibility repair on branch
+      ux01-eritrace-research-workspace. The accepted EriTrace overview is
+      preserved, and the real production Dashboard renderer is mounted
+      beneath it so Recent Signals, Why / Evidence, the evidence drawer,
+      market panels, portfolio holdings and Add Holding / wallet actions
+      remain reachable through the real user-facing route. Mobile drawer
+      closure uses the existing accessible Close menu control, and the
+      global search input now exposes an explicit accessible name. No
+      intelligence logic, BD-07 parameters, frozen PEPE evidence, storage
+      keys, API paths or research IDs changed.
+    claimClass: built
+    pullRequest: 84
+    evidenceRef:
+      - js/ui/research-workspace.js
+      - js/ui/dashboard.js
+      - js/app.js
+      - index.html
+      - style.css
+      - test/e2e/critical-path.spec.js
+      - test/e2e/dashboard-acceptance.spec.js
+      - test/e2e/weaver.spec.js
+      - test/e2e/ux01-eritrace-workspace.spec.js
+      - .github/workflows/ux01-eritrace.yml
+      - .github/workflows/test-and-build.yml
+      - dist/bundle.js
+      - dist/bundle.min.js
+    finalBytesStatus: verified-source-built
+    sourceBuildVerification:
+      sourceHead: 'b61d542d04d137f5b371007c1e81eff7f12f914d'
+      sourceBuildWorkflowRun: 52017142084
+      generatedDistStatus: current
+      note: 'The UX-01 workflow ran npm run build && npm run minify in the source checkout and confirmed the generated dist was already current. No bot-generated dist commit is part of the owner-authored head.'
+    ciVerification:
+      verifiedHead: 'b61d542d04d137f5b371007c1e81eff7f12f914d'
+      fullSuiteWorkflowRun: 52017426078
+      playwright: '78 passed / 0 failed'
+      criticalPathIncluded: true
+      dashboardAcceptanceIncluded: true
+      weaverE2EIncluded: true
+      uxScreenshotWorkflowRun: 52017421135
+      uxScreenshots: 'PASS — 320/390/768/1440, both themes'
+      note: 'These acceptance results were verified before the ledger-only publication commit; no source, test, or dist bytes changed after this verified head.'
+    gitleaksVerification:
+      verifiedHead: 'b61d542d04d137f5b371007c1e81eff7f12f914d'
+      standardWorkflowRun: 52017426140
+      scopedUxWorkflowRun: 52017421135
+      findings: 0
+      tool: 'Gitleaks 8.30.1 for the scoped UX receipt; repository-configured Gitleaks workflow also passed on the same head.'
+      note: 'A receipt-only final publication remains after this ledger bump; it changes only the receipt JSON and triggers a final exact-head check rerun.'
+    finalReceiptStatus: pending-receipt-only-publication
+    note: >-
+      Final acceptance is complete on the verified owner head. The next commit
+      will change only docs/security/evidence/gitleaks-changeset-scan.json to
+      supersede the current-byte receipt after this ledger bump. That receipt
+      is excluded from the scan scope, and no source/dist changes are permitted.
+      No merge or UX-02 work is authorized.
 
 # --- Gates and phases (claim class per entry) ----------------------------
 gates:

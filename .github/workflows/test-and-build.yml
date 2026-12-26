@@ -18,7 +18,7 @@ permissions:
 jobs:
   test-and-build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
 
     steps:
       - name: Checkout
@@ -117,6 +117,23 @@ jobs:
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
+
+      # The full suite includes the UX-01 before/after screenshot test.
+      # Serve the exact PR base (or current main on a push) on its required port.
+      - name: Prepare exact main-branch baseline server
+        env:
+          BASELINE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin "$BASELINE_SHA" --depth=1
+          baseline_dir="$(mktemp -d)"
+          git archive "$BASELINE_SHA" | tar -x -C "$baseline_dir"
+          python3 -m http.server 8081 --bind 127.0.0.1 --directory "$baseline_dir" > /tmp/weaver-main-server.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8081/ >/dev/null && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8081/ >/dev/null
 
       - name: Playwright E2E
         run: npm run test:e2e

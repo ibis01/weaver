@@ -176,7 +176,9 @@ test.describe("Responsive layout", () => {
       timeout: 2000,
     });
 
-    await hamburger.click();
+    const closeMenu = page.getByRole("button", { name: "Close menu" });
+    await expect(closeMenu).toBeVisible({ timeout: 2000 });
+    await closeMenu.click();
     await expect(hamburger).toHaveAttribute("aria-expanded", "false", {
       timeout: 2000,
     });
