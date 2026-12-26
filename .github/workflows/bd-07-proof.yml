@@ -30,7 +30,7 @@ jobs:
         run: node --check scripts/bd-07-proof/run-proof.js
       - name: Run offline fixtures
         run: |
-          node --test test/unit/bd-07-proof.test.js test/unit/bd-07-proof-fixtures.test.js
+          node --test test/unit/bd-07-proof.test.js test/unit/bd-07-proof-fixtures.test.js test/unit/bd-07-proof-integration.test.js
 
   proof:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.approved_sha == github.sha }}
