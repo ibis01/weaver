@@ -1,0 +1,33 @@
+name: Temporary BD-07 S5 exact-tree scan
+
+on:
+  push:
+    branches: [tmp/bd07-s5-exact-tree]
+
+permissions:
+  contents: read
+
+jobs:
+  s5-exact-tree:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact pushed tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+
+      - name: Install pinned Gitleaks
+        run: |
+          set -euo pipefail
+          VERSION=8.24.3
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
+          tar -xzf /tmp/gitleaks.tgz -C /tmp
+          /tmp/gitleaks version
+
+      - name: Scan exact finalized ledger bytes
+        run: |
+          set -euo pipefail
+          sha256sum docs/status-ledger.yml
+          wc -c < docs/status-ledger.yml
+          /tmp/gitleaks detect --no-git --redact --exit-code=1 --source=docs/status-ledger.yml --config=.gitleaks.toml
