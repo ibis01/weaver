@@ -83,8 +83,14 @@
         return;
       }
       timer=window.setTimeout(async()=>{
-        try{const data=await W.api?.search?.(q);render(Array.isArray(data?.coins)?data.coins:[]);}
-        catch{results.innerHTML='<div class="eritrace-search-empty">Search unavailable. The source did not respond.</div>';results.hidden=false;}
+        try{
+          const data=window.__ERITRACE_UI_FIXTURE__?.search;
+          const response=data ? {coins:data} : await W.api?.search?.(q);
+          render(Array.isArray(response?.coins)?response.coins:[]);
+        }catch{
+          results.innerHTML='<div class="eritrace-search-empty">Search unavailable. The source did not respond.</div>';
+          results.hidden=false;
+        }
       },280);
     });
     clear.addEventListener("click",()=>{input.value="";clear.hidden=true;close();input.focus();});
