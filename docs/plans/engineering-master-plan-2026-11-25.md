@@ -1,3 +1,15 @@
+# CURRENT STATUS — December 20, 2026 baseline
+
+> **Current repository baseline:** `main@9b9e25f7bbad8d518358a2fe3ba21d040d5a2d3a` (merged December 20, 2026).
+>
+> **BD-00R review status:** PR #83 is the active review vehicle; the BD-00R documentation is under review and has not been accepted yet.
+>
+> **Next authorized step:** bounded historical proof only after BD-00R review/acceptance and its committed proof configuration. No production collector, predictive model, or research-parameter change is authorized by this PR.
+>
+> **Frozen evidence:** Gate 0c, Gate 0d and the frozen PEPE experiment remain unchanged.
+>
+> **Scope:** documentation/reference-study correction only. This section is a current-status pointer; the dated 2026-11-25 review below remains historical and is not overwritten.
+
 # Weaver Engineering Improvement Master Plan
 
 **Review baseline:** `ibis01/weaver` `main` at commit `ad3d223`
@@ -709,3 +721,22 @@ Weaver is ready for **multi-user SaaS** only after authentication, object/functi
 [4]: https://api-security.owasp.org/editions/2023/en/0x11-t10/ "OWASP Top 10 API Security Risks – 2023"
 
 [5]: https://docs.github.com/en/actions/reference/security/secure-use "GitHub Actions secure use reference"
+
+## BD-00R — Buyer-data reference architecture study
+
+**Status:** proposed for review; no production collector implementation authorized.
+
+The BD-00R study in docs/research/buyer-data/references/ establishes the architecture baseline for BD-01–BD-09:
+
+- factory-driven child discovery;
+- adaptive block-range extraction;
+- durable coverage-aware checkpoints;
+- exact V2/V3 event decoding;
+- receipt reuse and deterministic event identity;
+- evidence-backed economic-buyer attribution;
+- provenance-carrying historical price observations;
+- free-provider budget enforcement.
+
+Reference licenses are deliberately conservative. MIT/CC0 references are dependency candidates; GPL/BUSL references are study-only unless a separate legal review authorizes reuse.
+
+The bounded historical proof is specified, but production collector implementation is explicitly blocked until BD-00 and BD-00R are accepted. Frozen PEPE evidence and existing research parameters remain untouched.
