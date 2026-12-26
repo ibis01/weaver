@@ -28,6 +28,7 @@ const files = [
 
   // ── UI Core ──────────────────────────────────────────────────
   "js/ui/theme.js",
+  "js/ui/research-workspace.js",
   "js/ui/ui.js",
   "js/ui/vault-unlock.js",
   "js/ui/data-status.js",

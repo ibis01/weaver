@@ -1,0 +1,124 @@
+name: UX-01 EriTrace screenshots
+
+on:
+  push:
+    branches: [ux01-eritrace-research-workspace]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ux01:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Exact UX JavaScript syntax checks
+        run: |
+          node --check js/ui/research-workspace.js
+          node --check js/ui/eritrace-shell.js
+      - name: Build isolated UX-01 secret-scan tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/eritrace-gitleaks
+          mkdir -p /tmp/eritrace-gitleaks
+          cp .gitleaks.toml /tmp/eritrace-gitleaks/.gitleaks.toml
+          cat > /tmp/eritrace-gitleaks-files.txt <<'EOF'
+          index.html
+          style.css
+          concat.js
+          js/app.js
+          js/ui/research-workspace.js
+          js/ui/eritrace-shell.js
+          test/e2e/ux01-eritrace-workspace.spec.js
+          .github/workflows/ux01-eritrace.yml
+          docs/status-ledger.yml
+          dist/bundle.js
+          dist/bundle.min.js
+          EOF
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            mkdir -p "/tmp/eritrace-gitleaks/$(dirname "$file")"
+            git show "HEAD:$file" > "/tmp/eritrace-gitleaks/$file"
+          done < /tmp/eritrace-gitleaks-files.txt
+
+      - name: Scoped secret scan for UX-01 files
+        shell: bash
+        run: |
+          set -euo pipefail
+          GITLEAKS_VERSION="8.30.1"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp
+          /tmp/gitleaks dir /tmp/eritrace-gitleaks --config /tmp/eritrace-gitleaks/.gitleaks.toml --redact --report-format sarif --report-path /tmp/eritrace-gitleaks.sarif
+      - name: Record final-byte manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo '{'
+            echo '  "commit": "'"$(git rev-parse HEAD)"'",'
+            echo '  "files": ['
+            first=1
+            while IFS= read -r file; do
+              [ -z "$file" ] && continue
+              hash="$(sha256sum "/tmp/eritrace-gitleaks/$file" | awk '{print $1}')"
+              if [ "$first" -eq 0 ]; then echo ','; fi
+              printf '    {"path":"%s","sha256":"%s"}' "$file" "$hash"
+              first=0
+            done < /tmp/eritrace-gitleaks-files.txt
+            echo
+            echo '  ]'
+            echo '}'
+          } > test-results-eritrace-byte-manifest.json
+      - name: Build from source
+        run: npm run build && npm run minify
+      - name: Commit generated dist from source
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- dist/bundle.js dist/bundle.min.js; then
+            echo "Generated dist already matches source."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/bundle.js dist/bundle.min.js
+          git commit -m "build: refresh generated dist from source"
+          git push origin HEAD:ux01-eritrace-research-workspace
+      - name: Prepare exact main-branch baseline server
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main --depth=1
+          rm -rf /tmp/weaver-main
+          mkdir -p /tmp/weaver-main
+          git archive origin/main | tar -x -C /tmp/weaver-main
+          python3 -m http.server 8081 --directory /tmp/weaver-main > /tmp/weaver-main-server.log 2>&1 &
+          echo $! > /tmp/weaver-main-server.pid
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8081/ >/dev/null && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8081/ >/dev/null
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: UX-01 journeys and screenshots
+        run: npx playwright test test/e2e/ux01-eritrace-workspace.spec.js
+      - name: Upload UX-01 screenshots, report and byte manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eritrace-ux01-screenshots
+          path: |
+            test-results/
+            playwright-report/
+            test-results-eritrace-byte-manifest.json

@@ -87,8 +87,8 @@ window.W = window.W || {};
     {
       label: "RESEARCH",
       items: [
-        { id: "gems", icon: "🔍", label: "Discover", route: "#/gems" },
-        { id: "token", icon: "📈", label: "Analyze", route: "#/token" },
+        { id: "gems", icon: "⌕", label: "Discover", route: "#/gems" },
+        { id: "token", icon: "◎", label: "Research detail", route: "#/token" },
         {
           id: "shield",
           icon: "🛡️",
@@ -115,7 +115,7 @@ window.W = window.W || {};
           route: "#/whales",
         },
         { id: "smart", icon: "🧠", label: "Smart Money", route: "#/smart" },
-        { id: "investigate", icon: "🔎", label: "Investigate", route: "#/investigate" },
+        { id: "investigate", icon: "⊙", label: "Investigate", route: "#/investigate" },
       ],
     },
     {
@@ -179,7 +179,7 @@ window.W = window.W || {};
   }
 
   const routes = {
-    dashboard: (v) => safeRender(v, "dashboard", () => W.dashboard?.render),
+    dashboard: (v) => W.researchWorkspace?.mount ? W.researchWorkspace.mount(v) : safeRender(v, "dashboard", () => W.dashboard?.render),
     portfolio: (v) =>
       safeRender(v, "portfolio", () => W.dashboard?.renderPortfolio),
     walletsync: (v) => safeRender(v, "walletsync", () => W.walletSync?.render),
