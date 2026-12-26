@@ -127,14 +127,23 @@ test.describe("UX-01 EriTrace acceptance", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/#/dashboard");
 
+    const openMenu = async () => {
+      const hamburger = page.getByRole("button", { name: /Toggle navigation menu/i });
+      await hamburger.click();
+      await expect(hamburger).toHaveAttribute("aria-expanded", "true");
+    };
+
+    await openMenu();
     await page.getByRole("link", { name: /Discover/ }).first().click();
     await expect(page).toHaveURL(/#\/gems/);
 
     await page.goto("/#/dashboard");
+    await openMenu();
     await page.getByRole("link", { name: /Investigate/ }).first().click();
     await expect(page).toHaveURL(/#\/investigate/);
 
     await page.goto("/#/dashboard");
+    await openMenu();
     await page.getByRole("link", { name: /Monitor/ }).first().click();
     await expect(page).toHaveURL(/#\/watchlist/);
   });

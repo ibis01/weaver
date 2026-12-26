@@ -6,8 +6,18 @@
   function bindTheme(){
     const btn=document.getElementById("btn-theme"); if(!btn || btn._eritraceBound) return;
     btn._eritraceBound=true;
-    const sync=()=>{btn.textContent=document.documentElement.getAttribute("data-theme")==="light"?"☀":"◐";};
-    btn.onclick=()=>{ const next=W.theme?.toggle?.() || "dark"; const raw=W.store?.get?.("settings",{}) || {}; W.store?.set?.("settings",{...raw,theme:next}); sync(); };
+    const sync=()=>{
+      const current = document.documentElement.getAttribute("data-theme")==="light" ? "light" : "dark";
+      if (W.theme) W.theme.current = current;
+      btn.textContent=current==="light"?"☀":"◐";
+    };
+    btn.onclick=()=>{
+      sync();
+      const next=W.theme?.toggle?.() || "dark";
+      const raw=W.store?.get?.("settings",{}) || {};
+      W.store?.set?.("settings",{...raw,theme:next});
+      sync();
+    };
     sync();
   }
   function bindSearch(){
