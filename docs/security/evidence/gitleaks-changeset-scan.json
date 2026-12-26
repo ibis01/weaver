@@ -442,6 +442,38 @@
         "dist/bundle.min.js 797805"
       ],
       "note": "Executed in the dedicated UX-01 workflow. The scan used Weaver's committed .gitleaks.toml, including the existing exact false-positive dispositions, and reported 0 leaks over the final acceptance tree. This receipt supersedes the earlier UX receipt and pins the generated bundle sizes needed by S5."
+    },
+    {
+      "id": "eritrace-ux01-responsive-final",
+      "kind": "executed",
+      "executedAt": "2026-12-26T11:17:18Z",
+      "tool": {
+        "name": "gitleaks",
+        "version": "8.30.1",
+        "mode": "detect --no-git",
+        "config": "Weaver committed .gitleaks.toml"
+      },
+      "scope": "Final responsive UX-01 acceptance tree at 7cfefcef543501548fb3b4a3cadb21967abeec1d, including the final responsive source, tests/workflow, status ledger, and generated dist bundles.",
+      "baseline": "7cfefcef543501548fb3b4a3cadb21967abeec1d",
+      "workflowRun": 51939956463,
+      "filesScanned": 11,
+      "bytesScanned": 2778272,
+      "findings": 0,
+      "result": "no leaks found",
+      "manifest": [
+        "index.html 13286",
+        "style.css 121176",
+        "concat.js 8349",
+        "js/app.js 24482",
+        "js/ui/research-workspace.js 10563",
+        "js/ui/eritrace-shell.js 3839",
+        "test/e2e/ux01-eritrace-workspace.spec.js 16842",
+        ".github/workflows/ux01-eritrace.yml 4649",
+        "docs/status-ledger.yml 96035",
+        "dist/bundle.js 1680544",
+        "dist/bundle.min.js 798507"
+      ],
+      "note": "Executed by the definitive UX-01 workflow after the responsive source changes and regenerated dist were present on the branch. The repository-configured .gitleaks.toml policy was used unchanged; the tool reported 0 findings over 2,778,272 bytes. This supersedes prior EriTrace receipts and re-pins the final generated bundles and responsive source bytes required by S5."
     }
   ]
 }
