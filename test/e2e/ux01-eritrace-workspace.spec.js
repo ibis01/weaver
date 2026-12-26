@@ -144,9 +144,8 @@ test.describe("UX-01 EriTrace acceptance", () => {
 
     await page.goto("/#/dashboard");
     await openMenu();
-    const hamburger = page.getByRole("button", { name: /Toggle navigation menu/i });
-    await hamburger.click();
-    await expect(hamburger).toHaveAttribute("aria-expanded", "false");
+    await page.getByRole("button", { name: "Close menu" }).click();
+    await expect(page.getByRole("button", { name: /Toggle navigation menu/i })).toHaveAttribute("aria-expanded", "false");
     await expect(page.locator("#sidebar")).not.toHaveClass(/\bopen\b/);
     await expect(page.locator("#sidebar-backdrop")).toBeHidden();
     const monitorAction = page.locator(".eritrace-action-monitor");
