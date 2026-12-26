@@ -666,5 +666,12 @@
       ],
       "note": "Real GitHub Gitleaks workflow execution on the exact current ledger change. This receipt intentionally records pull_request-diff scope rather than claiming a no-git full-tree scan."
     }
-  ]
+  ],
+  "pendingSupersedingScan": {
+    "purpose": "Trigger a real Gitleaks PR scan against the finalized ledger bytes before appending the superseding executed receipt; this marker is not evidence and will be removed after the scan.",
+    "targetFiles": [
+      "docs/status-ledger.yml"
+    ],
+    "targetRef": "0f75099f9e3de39ad87e0de18dec0341568c3e51"
+  }
 }
