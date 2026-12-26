@@ -33,7 +33,10 @@ W.researchWorkspace = (() => {
     return { state: "unknown", label: "Unknown" };
   }
   function renderDiscoverySnapshot() {
-    const saved = Array.isArray(W.theses?.all?.()) ? W.theses.all() : [];
+    const fixtureSaved = window.__ERITRACE_UI_FIXTURE__?.savedResearch;
+    const saved = Array.isArray(fixtureSaved)
+      ? fixtureSaved
+      : (Array.isArray(W.theses?.all?.()) ? W.theses.all() : []);
     const recent = saved.filter((t) => t && t.createdAt).sort((a,b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 4);
     if (!recent.length) return `<div class="eritrace-panel eritrace-panel-muted"><div class="eritrace-panel-head"><span>Saved research</span>${statusLabel("unknown","No saved research")}</div><p class="muted small">No saved research records are present yet.</p></div>`;
     const latest = recent[0];
@@ -46,7 +49,8 @@ W.researchWorkspace = (() => {
     const generation = ++renderGeneration;
     const fixture = window.__ERITRACE_UI_FIXTURE__ || null;
     const delayed = (value, ms) => ms > 0 ? new Promise((resolve) => setTimeout(() => resolve(value), ms)) : Promise.resolve(value);
-    const globalPromise = fixture?.global
+    const hasFixtureGlobal = !!fixture && Object.prototype.hasOwnProperty.call(fixture, "global");
+    const globalPromise = hasFixtureGlobal
       ? delayed({ data: fixture.global }, Number(fixture.globalDelayMs) || 0)
       : (W.api?.global ? W.api.global().catch(() => null) : Promise.resolve(null));
     const researchPromise = fixture && Array.isArray(fixture.provenance)
