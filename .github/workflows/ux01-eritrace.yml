@@ -41,6 +41,8 @@ jobs:
           test/e2e/ux01-eritrace-workspace.spec.js
           .github/workflows/ux01-eritrace.yml
           docs/status-ledger.yml
+          dist/bundle.js
+          dist/bundle.min.js
           EOF
           while IFS= read -r file; do
             [ -z "$file" ] && continue
