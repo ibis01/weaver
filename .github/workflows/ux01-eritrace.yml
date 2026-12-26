@@ -25,18 +25,52 @@ jobs:
         run: |
           node --check js/ui/research-workspace.js
           node --check js/ui/eritrace-shell.js
-      - name: Scoped secret scan for PR changes
+      - name: Build scoped secret-scan tree from PR files
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/eritrace-gitleaks
+          mkdir -p /tmp/eritrace-gitleaks
+          git diff --name-only main...HEAD > /tmp/eritrace-gitleaks-files.txt
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            mkdir -p "/tmp/eritrace-gitleaks/$(dirname "$file")"
+            git show "HEAD:$file" > "/tmp/eritrace-gitleaks/$file"
+          done < /tmp/eritrace-gitleaks-files.txt
+          printf 'PR files scanned:\n'
+          cat /tmp/eritrace-gitleaks-files.txt
+      - name: Scoped secret scan for PR files
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: "false"
         with:
-          args: git --log-opts="main..HEAD" --redact
+          args: dir /tmp/eritrace-gitleaks --no-git --redact
+      - name: Record final-byte manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo '{'
+            echo '  "commit": "'"$(git rev-parse HEAD)"'",'
+            echo '  "files": ['
+            first=1
+            while IFS= read -r file; do
+              [ -z "$file" ] && continue
+              hash="$(sha256sum "/tmp/eritrace-gitleaks/$file" | awk '{print $1}')"
+              if [ "$first" -eq 0 ]; then echo ','; fi
+              printf '    {"path":"%s","sha256":"%s"}' "$file" "$hash"
+              first=0
+            done < /tmp/eritrace-gitleaks-files.txt
+            echo
+            echo '  ]'
+            echo '}'
+          } > test-results-eritrace-byte-manifest.json
       - name: Build from source
         run: npm run build
       - name: UX-01 journeys and screenshots
         run: npx playwright test test/e2e/ux01-eritrace-workspace.spec.js
-      - name: Upload UX-01 screenshots and report
+      - name: Upload UX-01 screenshots, report and byte manifest
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -44,3 +78,4 @@ jobs:
           path: |
             test-results/
             playwright-report/
+            test-results-eritrace-byte-manifest.json
