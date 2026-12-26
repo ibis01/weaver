@@ -31,8 +31,9 @@ jobs:
           set -euo pipefail
           rm -rf /tmp/eritrace-gitleaks
           mkdir -p /tmp/eritrace-gitleaks
-          git fetch origin 9b9e25f7bbad8d518358a2fe3ba21d040d5a2d3a --depth=1
-          git diff --name-only 9b9e25f7bbad8d518358a2fe3ba21d040d5a2d3a...HEAD > /tmp/eritrace-gitleaks-files.txt
+          PR_NUMBER="$(gh pr list --head "$GITHUB_REF_NAME" --state open --json number --jq '.[0].number')"
+          test -n "$PR_NUMBER"
+          gh pr diff "$PR_NUMBER" --name-only > /tmp/eritrace-gitleaks-files.txt
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             mkdir -p "/tmp/eritrace-gitleaks/$(dirname "$file")"
