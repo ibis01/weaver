@@ -9,31 +9,45 @@ permissions:
   contents: write
 
 jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline deterministic fixtures
+        run: node scripts/bd-07-proof/offline-fixtures.js
+
   proof:
+    needs: fixture
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Execute clean replay 1
+      - name: Clean replay 1
         run: rm -rf docs/bd-07-proof/results && mkdir -p docs/bd-07-proof/results && node scripts/bd-07-proof/run-proof.js clean-1
-      - name: Execute clean replay 2
-        run: rm -rf docs/bd-07-proof/results/clean-2.json docs/bd-07-proof/results/budget-state-clean-2.json && node scripts/bd-07-proof/run-proof.js clean-2
-      - name: Execute deterministic interruption
-        run: rm -f docs/bd-07-proof/results/recovery-checkpoint.json docs/bd-07-proof/results/budget-state-interrupted.json && node scripts/bd-07-proof/run-proof.js interrupted
+      - name: Clean replay 2
+        run: rm -f docs/bd-07-proof/results/clean-2.json docs/bd-07-proof/results/budget-state-clean-2.json docs/bd-07-proof/results/clean-2-checkpoint.json && node scripts/bd-07-proof/run-proof.js clean-2
+      - name: Deterministic interruption
+        run: rm -f docs/bd-07-proof/results/recovery-checkpoint.json docs/bd-07-proof/results/budget-state-interrupted.json docs/bd-07-proof/results/interrupted.json && node scripts/bd-07-proof/run-proof.js interrupted
+        continue-on-error: false
+        env:
+          BD07_ALLOW_INTERRUPT: "1"
+      - name: Require partial checkpoint
+        run: |
+          node -e "const fs=require('fs');const s=JSON.parse(fs.readFileSync('docs/bd-07-proof/results/recovery-checkpoint.json','utf8'));if(s.cursor.poolIndex<=0||s.rows.length<=0||s.coverage.length<=0)process.exit(1)"
+      - name: Record interruption result
+        run: node scripts/bd-07-proof/run-proof.js interrupted
         continue-on-error: true
-      - name: Verify interruption state
-        run: test -f docs/bd-07-proof/results/recovery-checkpoint.json
-      - name: Resume from durable checkpoint
+      - name: Resume
         run: node scripts/bd-07-proof/run-proof.js resume
-      - name: Finalize proof assertions
+      - name: Finalize
         run: node scripts/bd-07-proof/run-proof.js finalize
-      - name: Upload proof diagnostics
+      - name: Upload proof evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bd-07-proof-diagnostics
+          name: bd-07-proof-results
           path: docs/bd-07-proof/results/
-      - name: Commit proof evidence to branch
+      - name: Commit proof evidence
         if: success()
         run: |
           git config user.name "github-actions[bot]"
