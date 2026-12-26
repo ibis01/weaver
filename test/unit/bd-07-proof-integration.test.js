@@ -43,7 +43,7 @@ function mockRpcScript() {
     " if(method==='eth_chainId'){ result=process.env.BD07_FIXTURE_WRONG_CHAIN==='1'?'0x2':'0x1';",
     " } else if(method==='eth_getBlockByNumber'){",
     "   const tag=params[0];",
-    "   if(tag==='finalized'){ result={number:process.env.BD07_FIXTURE_OLD_FINALIZED==='1'?'0x12c0000':'0x1312d00',hash:'0x'+'c'.repeat(64),parentHash:'0x'+'d'.repeat(64)};",
+    "   if(tag==='finalized'){ result={number:process.env.BD07_FIXTURE_OLD_FINALIZED==='1'?'0x12c0000':'0x131540f',hash:'0x'+'c'.repeat(64),parentHash:'0x'+'d'.repeat(64)};",
     "   } else { const n=Number(BigInt(tag)); result={number:tag,hash:'0x'+n.toString(16).padStart(64,'0'),parentHash:n>0?'0x'+(n-1).toString(16).padStart(64,'0'):'0x'+'0'.repeat(64)}; }",
     " } else if(method==='eth_getLogs'){",
     "   const q=params[0], address=String(q.address).toLowerCase();",
