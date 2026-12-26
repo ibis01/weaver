@@ -92,6 +92,10 @@ test('real CLI: two clean replays, deterministic interruption=10, durable resume
  assert.ok(total.requests>0&&total.requests<=2000);
  assert.ok(c.requestCounts.requests>load(root,'interrupted.json').requestCounts.requests);
 });
+test('negative: wrong chain id fails closed',t=>{
+ const {root,mock}=setup(t); const bad=fs.readFileSync(mock,'utf8').replace("result='0x1';","result='0x2';"); fs.writeFileSync(mock,bad);
+ const r=invoke('clean-1',root,mock); assert.equal(r.status,1); assert.match(r.stderr,/CHAIN_ID_MISMATCH/);
+});
 test('negative: failed range is not silently counted as zero',t=>{
  const {root,mock}=setup(t),r=invoke('clean-1',root,mock,{BD07_FIXTURE_FAIL_COVERAGE:'1'});
  assert.equal(r.status,1);assert.match(r.stderr,/UNKNOWN_COVERAGE_PRESENT/);
@@ -103,6 +107,10 @@ test('negative: malformed swap fails coverage gate',t=>{
 test('negative: independent RPC contradiction fails closed',t=>{
  const {root,mock}=setup(t),r=invoke('clean-1',root,mock,{BD07_FIXTURE_CROSS_MISMATCH:'1'});
  assert.equal(r.status,1);assert.match(r.stderr,/SECOND_RPC_RECEIPT_MISMATCH/);
+});
+test('negative: finalized head cannot precede proof range',t=>{
+ const {root,mock}=setup(t); const bad=fs.readFileSync(mock,'utf8').replace("number:'0x1312d00'","number:'0x12c0000'"); fs.writeFileSync(mock,bad);
+ const r=invoke('clean-1',root,mock); assert.equal(r.status,1); assert.match(r.stderr,/FINALIZED_HEAD_BEFORE_PROOF_RANGE/);
 });
 test('negative: altered persisted pool registry refuses recovery',t=>{
  const {root,mock}=setup(t);run('interrupted',root,mock,{},10);
