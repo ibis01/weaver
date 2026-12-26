@@ -2477,6 +2477,40 @@ th.num {
    10. CROSS-DEVICE — VERY NARROW SCREENS (320–400 px)
    ═══════════════════════════════════════════════════════════════ */
 @media (max-width: 400px) {
+  .topbar-title-wrap {
+    max-width: none;
+  }
+
+  .topbar-actions {
+    gap: 2px;
+  }
+
+  .topbar-actions #currency {
+    width: 60px;
+    min-width: 60px;
+    max-width: 60px;
+    height: 40px;
+    padding: 6px 18px 6px 6px;
+    font-size: 12px;
+    text-overflow: clip;
+  }
+
+  .topbar-actions .icon-btn {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .topbar-title-wrap {
+    gap: 5px;
+  }
+
+  .eritrace-topbar-brand {
+    font-size: 16px;
+    letter-spacing: -0.35px;
+  }
+
   .main {
     padding: 12px;
   }
