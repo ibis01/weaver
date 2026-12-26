@@ -15,11 +15,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Execute clean replay 1
-        run: node scripts/bd-07-proof/run-proof.js clean-1
+        run: rm -rf docs/bd-07-proof/results && mkdir -p docs/bd-07-proof/results && node scripts/bd-07-proof/run-proof.js clean-1
       - name: Execute clean replay 2
-        run: node scripts/bd-07-proof/run-proof.js clean-2
+        run: rm -rf docs/bd-07-proof/results/clean-2.json docs/bd-07-proof/results/budget-state-clean-2.json && node scripts/bd-07-proof/run-proof.js clean-2
       - name: Execute deterministic interruption
-        run: node scripts/bd-07-proof/run-proof.js interrupted
+        run: rm -f docs/bd-07-proof/results/recovery-checkpoint.json docs/bd-07-proof/results/budget-state-interrupted.json && node scripts/bd-07-proof/run-proof.js interrupted
         continue-on-error: true
       - name: Verify interruption state
         run: test -f docs/bd-07-proof/results/recovery-checkpoint.json

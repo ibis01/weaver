@@ -18,7 +18,7 @@ const TOPIC = {
 const mode = process.argv[2] || 'clean';
 const checkpointPath = process.argv[3] || path.join(ROOT, 'recovery-checkpoint.json');
 const telemetryPath = path.join(ROOT, 'telemetry.jsonl');
-const budgetPath = path.join(ROOT, 'budget-state.json');
+const budgetPath = process.env.BD07_BUDGET_PATH || path.join(ROOT, `budget-state-${mode}.json`);
 
 function hexBig(h){ return BigInt(h); }
 function word(data,i){ const s=2+i*64, h=data.slice(s,s+64); if(h.length!==64) throw new Error('MALFORMED_RESPONSE'); return h; }
