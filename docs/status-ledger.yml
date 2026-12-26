@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-26T15:00:00+01:00'
+verifiedAt: '2026-12-26T16:25:06+00:00'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -1510,7 +1510,12 @@ evidence:
       removes the syntax defect and consolidates initialization. Final
       verification is intentionally pending until the corrected head has
       green build/unit/integration/security/E2E, status-ledger, gitleaks and
-      UX screenshot workflow evidence. No merge or deployment claim is made.
+      UX screenshot workflow evidence. CI run 51942344885 on 320893f
+      passed build and unit/integration/security/worker stages, then was
+      cancelled during the 78-test Playwright run at the 20-minute job limit.
+      CI repair raises the job limit to 40 minutes and enables line plus HTML
+      reporters; exact-head full-suite verification remains pending.
+      No merge or deployment claim is made.
 
 # --- Gates and phases (claim class per entry) ----------------------------
 gates:
