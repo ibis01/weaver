@@ -40,7 +40,12 @@ function mockRpcScript() {
     "global.fetch=async(url,options)=>{",
     " const body=JSON.parse(options.body), method=body.method, params=body.params;",
     " let result;",
-    " if(method==='eth_getLogs'){",
+    " if(method==='eth_chainId'){ result=process.env.BD07_FIXTURE_WRONG_CHAIN==='1'?'0x2':'0x1';",
+    " } else if(method==='eth_getBlockByNumber'){",
+    "   const tag=params[0];",
+    "   if(tag==='finalized'){ result={number:process.env.BD07_FIXTURE_OLD_FINALIZED==='1'?'0x12c0000':'0x1312d00',hash:'0x'+'c'.repeat(64),parentHash:'0x'+'d'.repeat(64)};",
+    "   } else { const n=Number(BigInt(tag)); result={number:tag,hash:'0x'+n.toString(16).padStart(64,'0'),parentHash:n>0?'0x'+(n-1).toString(16).padStart(64,'0'):'0x'+'0'.repeat(64)}; }",
+    " } else if(method==='eth_getLogs'){",
     "   const q=params[0], address=String(q.address).toLowerCase();",
     "   const from=Number(BigInt(q.fromBlock)),to=Number(BigInt(q.toBlock));",
     "   if(process.env.BD07_FIXTURE_FAIL_COVERAGE==='1' && address===F2 && from<=20000001 && to>=20000001) return {ok:false,status:503,text:async()=>JSON.stringify({error:{message:'simulated provider failure'}})};",
@@ -93,8 +98,7 @@ test('real CLI: two clean replays, deterministic interruption=10, durable resume
  assert.ok(c.requestCounts.requests>load(root,'interrupted.json').requestCounts.requests);
 });
 test('negative: wrong chain id fails closed',t=>{
- const {root,mock}=setup(t); const bad=fs.readFileSync(mock,'utf8').replace("result='0x1';","result='0x2';"); fs.writeFileSync(mock,bad);
- const r=invoke('clean-1',root,mock); assert.equal(r.status,1); assert.match(r.stderr,/CHAIN_ID_MISMATCH/);
+ const {root,mock}=setup(t); const r=invoke('clean-1',root,mock,{BD07_FIXTURE_WRONG_CHAIN:'1'}); assert.equal(r.status,1); assert.match(r.stderr,/CHAIN_ID_MISMATCH/);
 });
 test('negative: failed range is not silently counted as zero',t=>{
  const {root,mock}=setup(t),r=invoke('clean-1',root,mock,{BD07_FIXTURE_FAIL_COVERAGE:'1'});
@@ -109,8 +113,7 @@ test('negative: independent RPC contradiction fails closed',t=>{
  assert.equal(r.status,1);assert.match(r.stderr,/SECOND_RPC_RECEIPT_MISMATCH/);
 });
 test('negative: finalized head cannot precede proof range',t=>{
- const {root,mock}=setup(t); const bad=fs.readFileSync(mock,'utf8').replace("number:'0x1312d00'","number:'0x12c0000'"); fs.writeFileSync(mock,bad);
- const r=invoke('clean-1',root,mock); assert.equal(r.status,1); assert.match(r.stderr,/FINALIZED_HEAD_BEFORE_PROOF_RANGE/);
+ const {root,mock}=setup(t); const r=invoke('clean-1',root,mock,{BD07_FIXTURE_OLD_FINALIZED:'1'}); assert.equal(r.status,1); assert.match(r.stderr,/FINALIZED_HEAD_BEFORE_PROOF_RANGE/);
 });
 test('negative: altered persisted pool registry refuses recovery',t=>{
  const {root,mock}=setup(t);run('interrupted',root,mock,{},10);
