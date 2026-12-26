@@ -201,6 +201,10 @@ test.describe("UX-01 EriTrace acceptance", () => {
         }, theme);
 
         await expect(page.getByRole("heading", { name: "Follow the evidence." })).toBeVisible();
+        await page.waitForFunction(() => !document.querySelector("#sidebar")?.classList.contains("open"));
+        await page.waitForTimeout(250);
+        await expect(page.locator("#sidebar")).not.toHaveClass(/\bopen\b/);
+        await expect(page.locator("#sidebar-backdrop")).toBeHidden();
         await expect(page.getByRole("link", { name: /Discover/ }).first()).toBeVisible();
         await expect(page.getByRole("link", { name: /Investigate/ }).first()).toBeVisible();
         await expect(page.getByRole("link", { name: /Monitor/ }).first()).toBeVisible();
