@@ -439,9 +439,10 @@ test.describe("UX-01 EriTrace acceptance", () => {
     const search = page.getByLabel("Search token or address");
     await search.fill("eth");
     await search.fill("btc");
-    await expect(page.locator("#eritrace-search-results")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Bitcoin/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Ethereum/ })).toHaveCount(0);
+    const results = page.locator("#eritrace-search-results");
+    await expect(results).toBeVisible();
+    await expect(results.getByRole("button", { name: /Bitcoin/ })).toHaveCount(1);
+    await expect(results.getByRole("button", { name: /Ethereum/ })).toHaveCount(0);
   });
 
   test("light/dark theme switching uses the production theme/store APIs", async ({ page }) => {

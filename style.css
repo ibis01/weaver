@@ -5208,6 +5208,18 @@ body::before{opacity:.035;filter:grayscale(1) saturate(.7);}
 }
 /* UX-01 responsive contract: explicit topbar rows and evidence-safe metrics. */
 @media (max-width: 980px) {
+  /* The production dashboard is now part of the EriTrace route. Keep the
+     flex shell constrained to the viewport so its legacy grids cannot widen
+     the page's scrollable body on mobile/tablet. */
+  html, body, .app, .main {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .main {
+    box-sizing: border-box;
+  }
+
   .topbar {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
