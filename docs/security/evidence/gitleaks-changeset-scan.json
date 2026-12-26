@@ -610,6 +610,58 @@
         "playwright.config.js": "9115ce0d233cee647baa149dc23d1ac3886da96cef3766001d84a462dfeb3e1e"
       },
       "note": "Executed using the official Gitleaks 8.30.1 binary and unchanged repository config, exit 0, empty JSON report. Isolated bytes were compared against final content files; the carrying commit only adds this receipt."
+    },
+    {
+      "id": "eritrace-ux01r-final-current-bytes",
+      "kind": "executed",
+      "executedAt": "2026-12-26T22:08:00Z",
+      "tool": {
+        "name": "gitleaks",
+        "version": "8.30.1",
+        "mode": "dir (no-git)",
+        "config": "Weaver committed .gitleaks.toml (repository config, unchanged)"
+      },
+      "scope": "Exact current UX-01R owner-authored tree at commit 2b0ecc3af7ae0afa96abc18e39aa45dd7d025552. Same 13-file UX-01 acceptance scope as the preceding executed receipt, including current source, generated dist, workflows, Playwright config and status ledger. The receipt JSON itself is excluded from the scan scope.",
+      "baseline": "2b0ecc3af7ae0afa96abc18e39aa45dd7d025552",
+      "contentBaseline": {
+        "commit": "2b0ecc3af7ae0afa96abc18e39aa45dd7d025552",
+        "tree": "8258b9608e0aa17c744123a16d4c85cf105100f1"
+      },
+      "filesScanned": 13,
+      "bytesScanned": 2800623,
+      "findings": 0,
+      "result": "no leaks found",
+      "manifest": [
+        "index.html 13286",
+        "style.css 122848",
+        "concat.js 8349",
+        "js/app.js 25993",
+        "js/ui/research-workspace.js 12479",
+        "js/ui/eritrace-shell.js 3839",
+        "test/e2e/ux01-eritrace-workspace.spec.js 21630",
+        ".github/workflows/ux01-eritrace.yml 4649",
+        "docs/status-ledger.yml 96941",
+        "dist/bundle.js 1683971",
+        "dist/bundle.min.js 800644",
+        ".github/workflows/test-and-build.yml 5177",
+        "playwright.config.js 817"
+      ],
+      "sha256Manifest": {
+        "index.html": "546fb77ad151784850d2d8d081d9b578ae9c7dae78a6b6f0abfeaf5ecb0d8d87",
+        "style.css": "91a2d49ee4e8e23e4f31b1678e0d11c5455ed31d0e46a04500c380fe19ce5996",
+        "concat.js": "af9034b623883a1c5177fff363c4d2d3536e4dafb891219c2879b2d28b294e74",
+        "js/app.js": "def50dfbbd28c86bc85983583f52313d75a356add29eaf99a92e1e3765b99a11",
+        "js/ui/research-workspace.js": "77748e9b498499f33a81e96eebb3fbcb3212fb1bc7620cca9469e7ab0a7f289f",
+        "js/ui/eritrace-shell.js": "1dccf0944398f6a78e68f6b7ed79ce9ade69b4389ebf5f75d69b6a3e4c32d988",
+        "test/e2e/ux01-eritrace-workspace.spec.js": "2e42ab529e550b0a862ec48dd6ef32e87d7df0b00056e0c289b1c760ad5285b8",
+        ".github/workflows/ux01-eritrace.yml": "ade3759a1a1503ebcf105074a143a0f7fa48aaaaa67d20a16231c45eba3cccfe",
+        "docs/status-ledger.yml": "b99156c209aa15e3298c7ccce55883dc110406aa204483f8b8a26725d8ebbb38",
+        "dist/bundle.js": "2d3e316b7c63eae3f5eb02aec7e5cf7d5cf7db88fbed7b3daddf6d12c950c03f",
+        "dist/bundle.min.js": "3f4bd78630f411034dc0fe19c4e0315903f2bd46563c020ead397a22abbbb269",
+        ".github/workflows/test-and-build.yml": "c0d56f3d6981c1d429343950f820614a2a860b570626d44aacb61663a79e302d",
+        "playwright.config.js": "9115ce0d233cee647baa149dc23d1ac3886da96cef3766001d84a462dfeb3e1e"
+      },
+      "note": "Executed in the repository UX-01 acceptance workflow run 52015405466 using the official Gitleaks 8.30.1 binary and unchanged repository config; the scoped secret scan step completed successfully with zero findings. The source-build step in the same workflow then ran npm run build && npm run minify from this same checkout and produced dist/bundle.js and dist/bundle.min.js byte-for-byte as carried by this commit. This supersedes eritrace-ux01-ci-baseline-server because docs/status-ledger.yml and other pinned files changed legitimately after that receipt."
     }
   ]
 }
