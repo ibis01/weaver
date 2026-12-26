@@ -78,6 +78,21 @@ jobs:
           } > test-results-eritrace-byte-manifest.json
       - name: Build from source
         run: npm run build
+      - name: Prepare exact main-branch baseline server
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main --depth=1
+          rm -rf /tmp/weaver-main
+          mkdir -p /tmp/weaver-main
+          git archive origin/main | tar -x -C /tmp/weaver-main
+          python3 -m http.server 8081 --directory /tmp/weaver-main > /tmp/weaver-main-server.log 2>&1 &
+          echo $! > /tmp/weaver-main-server.pid
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8081/ >/dev/null && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8081/ >/dev/null
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
       - name: UX-01 journeys and screenshots
