@@ -311,9 +311,9 @@ W.explorer = (() => {
           </div>
           <div class="eritrace-discovery-metrics">
             <div><span>Contract</span><strong>${ESC(c.contract || "Unknown")}</strong></div>
-            <div><span>Price</span><strong>${ESC(finite(c.price) ? W.fmt.price(c.price) : "—")}</strong></div>
-            <div><span>Liquidity</span><strong>${ESC(finite(c.liquidity) ? W.fmt.money(c.liquidity, {compact:true}) : "—")}</strong></div>
-            <div><span>24h volume</span><strong>${ESC(finite(c.volume) ? W.fmt.money(c.volume, {compact:true}) : "—")}</strong></div>
+            <div><span>Price</span><strong>${ESC(Number.isFinite(c.price) ? W.fmt.price(c.price) : "—")}</strong></div>
+            <div><span>Liquidity</span><strong>${ESC(Number.isFinite(c.liquidity) ? W.fmt.money(c.liquidity, {compact:true}) : "—")}</strong></div>
+            <div><span>24h volume</span><strong>${ESC(Number.isFinite(c.volume) ? W.fmt.money(c.volume, {compact:true}) : "—")}</strong></div>
             <div><span>Age</span><strong>${ESC(c.age || "—")}</strong></div>
             <div><span>Source</span><strong>${ESC(c.freshness)}</strong></div>
           </div>
