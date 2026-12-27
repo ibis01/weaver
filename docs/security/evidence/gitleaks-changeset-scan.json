@@ -1187,6 +1187,85 @@
         "docs/status-ledger.yml": "7e34d4b13ba3e92514aa4b881e69d70d5361d621"
       },
       "note": "Repository-configured Gitleaks 8.24.3 executed cleanly on the maintenance changeset immediately before final receipt publication. This receipt pins the exact current bytes of the maintenance files and final ledger; the receipt itself is excluded."
+    },
+    {
+      "id": "dependency-maintenance-final-byte-receipt-5acfe699",
+      "kind": "executed",
+      "executedAt": "2026-12-27T07:40:00Z",
+      "tool": {
+        "name": "gitleaks",
+        "version": "8.24.3",
+        "mode": "git-first-parent changeset",
+        "config": ".gitleaks.toml",
+        "workflowRun": 52075744533
+      },
+      "scope": "Exact current dependency-maintenance PR #87 changeset after ledger synchronization and proxy-cache MSW compatibility repair. The standalone central receipt JSON is excluded from its own scan scope.",
+      "baseline": "5acfe69991f4084aa65411d5d2c8374d31a20b54",
+      "contentBaseline": {
+        "commit": "5acfe69991f4084aa65411d5d2c8374d31a20b54"
+      },
+      "filesScanned": 17,
+      "bytesScanned": 392579,
+      "findings": 0,
+      "result": "no leaks found",
+      "manifest": [
+        ".github/dependabot.yml 1012",
+        ".github/workflows/codeql.yml 1107",
+        ".github/workflows/deploy-worker.yml 8572",
+        ".github/workflows/docs-status-check.yml 1597",
+        ".github/workflows/gate-0d-collect.yml 1522",
+        ".github/workflows/news.yml 2349",
+        ".github/workflows/release-manifest.yml 6449",
+        ".github/workflows/rollback-worker.yml 4233",
+        ".github/workflows/test-and-build.yml 5177",
+        ".github/workflows/ux01-eritrace.yml 4696",
+        ".github/workflows/ux02-eritrace.yml 8812",
+        "cf-worker/package-lock.json 151913",
+        "cf-worker/package.json 678",
+        "cf-worker/test/proxy-cache.test.js 9549",
+        "package-lock.json 82603",
+        "package.json 1789",
+        "docs/status-ledger.yml 100521"
+      ],
+      "sha256Manifest": {
+        ".github/dependabot.yml": "257a044211281b010f78b7957c5f60d3f34b578e7138acf0acceac75f90fd7c0",
+        ".github/workflows/codeql.yml": "9c2b3a93246170e9024771e6d1ea63060055f18e8ce90ab1956690029641f37f",
+        ".github/workflows/deploy-worker.yml": "7790a58c4a1952d9d173635782522d14cb942d31631581af0c81cdb1bfae61ce",
+        ".github/workflows/docs-status-check.yml": "90513ad5af043ea2f5c63e32916086b8373289b8613c5fe797761c9b80da6b91",
+        ".github/workflows/gate-0d-collect.yml": "813162a39cd05dfef90a3c107ae248a575bfdf366a5d927379c9af3593acf7cd",
+        ".github/workflows/news.yml": "e72bb7867da1b037417d27a2645ff0cdaee3ae543144fd3cfb3ed629081aae77",
+        ".github/workflows/release-manifest.yml": "af90242e8975aea609db21263a0996759dd7d8f6faca2a3507e42e504d2dfa50",
+        ".github/workflows/rollback-worker.yml": "03c76578dc7512e83110f62d98d655c48e01ede0a9dfb28f85a2b9bebf5eb208",
+        ".github/workflows/test-and-build.yml": "8b0a13b9c3fd34172c80522bd1bebf893014d04b6c6f1dab09cd132d581e655c",
+        ".github/workflows/ux01-eritrace.yml": "517a084153ee449c112efae884fc34be9f61fde7c8711eecdaffc10a6d1d3ed7",
+        ".github/workflows/ux02-eritrace.yml": "7731f88fe377cd075b8bd1a411fe0441f043b3d69996f22677225d2fe43e0c0c",
+        "cf-worker/package-lock.json": "455d3876150cca8444f64cb5f2cc2c9669bacadf0abdf3a3573fbf08490b3f27",
+        "cf-worker/package.json": "78e4fbdfff22e765b9768212190929efc6ea616799db8611061dadf0bd97c205",
+        "cf-worker/test/proxy-cache.test.js": "2d664252701d8e6939b0606f9e924dae4d6e848645ac566a06831ad94e06f4dc",
+        "package-lock.json": "4f0efb6d79e96cd9d18cf1f86df63748b57b101c4b4edd4b7cb08f35f5e2fe57",
+        "package.json": "9974954ff40377ac6e949d9928f6a15bddfc875e4d64d594364705f2f0387598",
+        "docs/status-ledger.yml": "4e1d3c680db461d6787cab87cf6c3cda47288bfd1bbc5bc076d9a1ebe457bd31"
+      },
+      "gitBlobShaManifest": {
+        ".github/dependabot.yml": "17307e53e1f6d08c2b260fad9534532138e108ca",
+        ".github/workflows/codeql.yml": "e84392909bd3ba2df99d7fee9931a9b7d833326d",
+        ".github/workflows/deploy-worker.yml": "8b45d5e324f2d261a506f05d532cbbfa8726cdb8",
+        ".github/workflows/docs-status-check.yml": "7786b904c2e9fb9bd6066f6668de75dcac438b72",
+        ".github/workflows/gate-0d-collect.yml": "a1f85bc1bdae9e2c1ef021d6423c0f3c337f773a",
+        ".github/workflows/news.yml": "dcd2ea96b3d4e0743147f2547206998434179e81",
+        ".github/workflows/release-manifest.yml": "10cfcc96119deb6d828804021ea95ac5050e856e",
+        ".github/workflows/rollback-worker.yml": "fa6624ceb33f83e002d888b22778eb01a2a714b3",
+        ".github/workflows/test-and-build.yml": "ab335dac34e536804b7f6b3654cb9ff8627484b0",
+        ".github/workflows/ux01-eritrace.yml": "72a65a0a8a0c5825335d668903ae15f434ad5a94",
+        ".github/workflows/ux02-eritrace.yml": "393929cc80ffccb5b90b418c7ef61daa49ec2c53",
+        "cf-worker/package-lock.json": "486ea6fef052edeb0f9c7555af30ebd77a1680c9",
+        "cf-worker/package.json": "a362fdc4ecc9861c6565f153cdb113d39c8a5be1",
+        "cf-worker/test/proxy-cache.test.js": "e4a5d732b3df09a8f41f0e5732a002b7da968c90",
+        "package-lock.json": "f37d78b38470bb81be5e674ecb45e06322000bea",
+        "package.json": "846b803145140e2758bc7b913b892361bc2dcd06",
+        "docs/status-ledger.yml": "d7bf24a2a5cdfd84d0c9c3b84e5fd25282774e1e"
+      },
+      "note": "Repository-configured Gitleaks 8.24.3 executed successfully on this exact dependency-maintenance head with 0 findings. The receipt file itself is excluded from the scan scope."
     }
   ]
 }
