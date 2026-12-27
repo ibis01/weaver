@@ -18,13 +18,18 @@ function installUX02(page, options = {}) {
       coins: opts.coins,
       details: opts.details,
     };
+
     window.__setUX02Fixture = (next) => Object.assign(window.__UX02_FIXTURE__, next || {});
-    window.addEventListener("DOMContentLoaded", () => {
+
+    let installed = false;
+    const install = () => {
       const f = window.__UX02_FIXTURE__;
+      if (!window.W?.api || installed) return !!installed;
       const realApi = window.W.api;
       const delay = (value) => f.searchDelayMs
         ? new Promise((resolve) => setTimeout(() => resolve(value), f.searchDelayMs))
         : Promise.resolve(value);
+
       window.W.api = {
         ...realApi,
         source: f.source,
@@ -33,12 +38,30 @@ function installUX02(page, options = {}) {
         top: async () => f.coins,
         search: async (q) => {
           const query = String(q || "").toLowerCase();
-          const matches = f.coins.filter((c) => c.name.toLowerCase().includes(query) || c.symbol.toLowerCase().includes(query) || c.id.toLowerCase().includes(query));
+          const matches = f.coins.filter((coin) =>
+            String(coin.name || "").toLowerCase().includes(query) ||
+            String(coin.symbol || "").toLowerCase().includes(query) ||
+            String(coin.id || "").toLowerCase().includes(query),
+          );
           return delay({ coins: matches });
         },
         markets: async () => f.coins,
         coin: async (id) => f.coinUnavailable ? null : (f.details[id] || null),
       };
+
+      if (window.W.dataHealth?.mark) {
+        window.W.dataHealth.mark("coin", {
+          source: f.source || "unknown",
+          observedAt: f.source === "unavailable" ? null : Date.now(),
+          staleAfter: 300000,
+        });
+        window.W.dataHealth.mark("markets", {
+          source: f.source || "unknown",
+          observedAt: f.source === "unavailable" ? null : Date.now(),
+          staleAfter: 300000,
+        });
+      }
+
       if (window.W.shield) {
         window.W.shield.check = async () => f.securityUnavailable ? null : {
           riskScore: f.riskScore === undefined ? 18 : f.riskScore,
@@ -47,9 +70,10 @@ function installUX02(page, options = {}) {
           scoreVersion: "fixture-security-v1",
           riskLevel: f.riskLevel || ["🟢 No identified risk indicators", "no-identified-risk"],
           observedAt: null,
-          observedAtKnown: false
+          observedAtKnown: false,
         };
       }
+
       if (window.W.evidenceCard) {
         window.W.evidenceCard.fetchProvenance = async () => {
           if (f.evidenceFailure) return null;
@@ -57,12 +81,21 @@ function installUX02(page, options = {}) {
           return [
             { symbol: "UNI", status: "SIGNAL", result: { signal: { assetId: { chainId: "ethereum", contractAddress: "0x0000000000000000000000000000000000000099", symbol: "UNI" }, evidence: { supporting: ["Wrong-contract evidence that must be quarantined."] } } } },
             { symbol: "UNI", status: "SIGNAL", result: { signal: { assetId: { chainId: "ethereum", contractAddress: "0x0000000000000000000000000000000000000001", symbol: "UNI" }, evidence: { supporting: ["Observed positive 24h price change from the fixture market source."], contradicting: ["Observed elevated short-term volatility."], unknowns: ["Contract-holder distribution was not supplied by this fixture."] } } } },
-            { symbol: "UNI", status: "SIGNAL", result: { signal: { evidence: { supporting: ["Symbol-only evidence must remain unverified."] } } } }
+            { symbol: "UNI", status: "SIGNAL", result: { signal: { evidence: { supporting: ["Symbol-only evidence must remain unverified."] } } } },
           ];
         };
       }
-    });
-  }, {...options, coins: COINS, details: DETAIL});
+
+      installed = true;
+      return true;
+    };
+
+    const timer = setInterval(() => {
+      if (install()) clearInterval(timer);
+    }, 25);
+    if (document.readyState !== "loading") install();
+    window.addEventListener("DOMContentLoaded", install, { once: true });
+  }, { ...options, coins: COINS, details: DETAIL });
 }
 
 async function openDiscovery(page) {
@@ -154,8 +187,12 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
       const identity = localStorage.getItem("watchlist.identity.v1");
       return { raw, identity };
     })).toMatchObject({ raw: expect.any(String), identity: expect.any(String) });
-    const identity = await page.evaluate(() => JSON.parse(localStorage.getItem("watchlist.identity.v1")).uniswap);
-    expect(identity.assetId).toBe("eip155:1/erc20:0x0000000000000000000000000000000000000001");
+    const stored = await page.evaluate(() => ({
+      list: window.W.store.get("watchlist", []),
+      identity: window.W.store.get("watchlist.identity.v1", {}).uniswap,
+    }));
+    expect(stored.list).toContain("uniswap");
+    expect(stored.identity.assetId).toBe("eip155:1/erc20:0x0000000000000000000000000000000000000001");
     await page.goto("/#/watchlist");
     await expect(page.getByText("Uniswap", { exact: true })).toBeVisible();
   });
@@ -177,7 +214,7 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
   test("no evidence is presented as unknown, never as a conclusion", async ({ page }) => {
     await installUX02(page, { noEvidence: true });
     await page.goto("/#/coin/uniswap");
-    await expect(page.getByText("No provenance record for this token was available in the current evidence source.")).toBeVisible();
+    await expect(page.getByText("No canonical evidence record exists for this token.", { exact: true })).toBeVisible();
   });
 
   test("invalid or missing token detail fails honestly", async ({ page }) => {
