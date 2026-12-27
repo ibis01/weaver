@@ -67,17 +67,78 @@ function eventId(row) {
 function coverageKey(c) {
   return [c.scopeType, c.scopeId, c.topic, c.from, c.to].join('|');
 }
+function rpcError(code, details = {}) {
+  return Object.assign(new Error(code), {code, ...details});
+}
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+function hexQuantity(value) {
+  return typeof value === 'string' && /^0x(?:0|[1-9a-f][0-9a-f]*)$/i.test(value);
+}
+function safeLogQuantity(value) {
+  return hexQuantity(value) && BigInt(value) <= BigInt(Number.MAX_SAFE_INTEGER);
+}
 function normalizeLog(log) {
+  if (!isObject(log) || !safeLogQuantity(log.blockNumber) ||
+      !safeLogQuantity(log.transactionIndex) || !safeLogQuantity(log.logIndex) ||
+      typeof log.blockHash !== 'string' || !/^0x[0-9a-f]{64}$/i.test(log.blockHash) ||
+      typeof log.transactionHash !== 'string' || !/^0x[0-9a-f]{64}$/i.test(log.transactionHash) ||
+      typeof log.address !== 'string' || !/^0x[0-9a-f]{40}$/i.test(log.address) ||
+      !Array.isArray(log.topics) || !log.topics.length ||
+      log.topics.some(x => typeof x !== 'string' || !/^0x[0-9a-f]{64}$/i.test(x)) ||
+      typeof log.data !== 'string' || !/^0x(?:[0-9a-f]{2})*$/i.test(log.data) ||
+      log.removed === true) throw rpcError('MALFORMED_RESPONSE', {retryable:true});
   return {
     blockNumber: Number(BigInt(log.blockNumber)),
-    blockHash: String(log.blockHash).toLowerCase(),
-    transactionHash: String(log.transactionHash).toLowerCase(),
+    blockHash: log.blockHash.toLowerCase(),
+    transactionHash: log.transactionHash.toLowerCase(),
     transactionIndex: Number(BigInt(log.transactionIndex)),
     logIndex: Number(BigInt(log.logIndex)),
-    address: String(log.address).toLowerCase(),
-    topics: (log.topics || []).map(x => String(x).toLowerCase()),
-    data: String(log.data).toLowerCase()
+    address: log.address.toLowerCase(),
+    topics: log.topics.map(x => x.toLowerCase()),
+    data: log.data.toLowerCase()
   };
+}
+
+function classifyRpcError(method, error) {
+  const message=error.message;
+  const details={rpcErrorCode:error.code};
+  if (error.code===429 || /rate[ -]?limit|too many requests|request quota|requests per (?:second|minute)|throttl/i.test(message)) {
+    return rpcError('RATE_LIMITED', {...details,retryable:true});
+  }
+  // Only a JSON-RPC error that specifically describes the requested block
+  // interval or a log-result size cap can justify bisecting eth_getLogs.
+  // -32005 alone, generic "limit", HTTP errors and malformed bodies cannot.
+  const rangeCode=(error.code>=-32099 && error.code<=-32000) || error.code===-32602;
+  const blockRange=/block range|block interval|fromblock.{0,80}toblock|toblock.{0,80}fromblock/i.test(message);
+  const exceeded=/exceed|too (?:wide|large|long)|maximum|max(?:imum)? allowed|limit|at most|less than|more than|limited to/i.test(message);
+  const resultCap=/query returned more than [0-9,. ]+ (?:results|logs)|(?:too many|more than [0-9,. ]+) (?:log results|logs|results)|(?:result|response|log) (?:size|count|limit).{0,60}(?:exceed|too large|maximum)|(?:maximum|max) (?:number of )?(?:logs|results)/i.test(message);
+  if (method==='eth_getLogs' && rangeCode && ((blockRange && exceeded) || resultCap)) {
+    return rpcError('RANGE_OVER_LIMIT',details);
+  }
+  return rpcError('PROVIDER_FAILURE', {...details,retryable:error.code===-32603});
+}
+function validatedRpcResult(method, params, result) {
+  if (method==='eth_getLogs') {
+    if (!Array.isArray(result)) throw rpcError('MALFORMED_RESPONSE',{retryable:true});
+    const query=params[0];
+    const from=BigInt(query.fromBlock),to=BigInt(query.toBlock);
+    for (const log of result) {
+      const normalized=normalizeLog(log);
+      if (BigInt(normalized.blockNumber)<from || BigInt(normalized.blockNumber)>to ||
+          normalized.address!==String(query.address).toLowerCase() ||
+          normalized.topics[0]!==String(query.topics[0]).toLowerCase()) {
+        throw rpcError('MALFORMED_RESPONSE',{retryable:true});
+      }
+    }
+  } else if (method==='eth_chainId' && !hexQuantity(result)) {
+    throw rpcError('MALFORMED_RESPONSE',{retryable:true});
+  } else if ((method==='eth_getBlockByNumber' || method==='eth_getTransactionReceipt') &&
+      result!==null && !isObject(result)) {
+    throw rpcError('MALFORMED_RESPONSE',{retryable:true});
+  }
+  return result;
 }
 
 function newRunPaths(mode) {
@@ -96,6 +157,7 @@ function newRunPaths(mode) {
 class Rpc {
   constructor(paths) {
     this.paths = paths;
+    this.openCircuits = new Set();
     this.state = read(paths.budget, {requests: 0, failures: 0});
     this.totalBudgetPath=path.join(ROOT,'budget-state-total.json');
     this.total=read(this.totalBudgetPath,{requests:0,failures:0});
@@ -116,48 +178,96 @@ class Rpc {
     atomicWrite(this.paths.budget, this.state);
     return this.state.requests;
   }
-  async call(method, params, endpoint = CONFIG.rpc.url) {
+  async attempt(method, params, endpoint, attemptNumber) {
     const requestNumber = this.consumeBudget(method);
     const started = Date.now();
+    let httpStatus=null;
     try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: {'content-type':'application/json'},
-        body: JSON.stringify({jsonrpc:'2.0', id:requestNumber, method, params})
-      });
-      const text = await res.text();
+      let res;
+      try {
+        res=await fetch(endpoint, {
+          method:'POST',
+          signal:AbortSignal.timeout(15000),
+          redirect:'error',
+          headers:{'content-type':'application/json'},
+          body:JSON.stringify({jsonrpc:'2.0',id:requestNumber,method,params})
+        });
+      } catch {
+        throw rpcError('PROVIDER_FAILURE',{retryable:true,transport:'NETWORK_FAILURE'});
+      }
+      httpStatus=Number.isInteger(res.status)?res.status:null;
+      // Classify non-success HTTP before reading/parsing the body. HTML 429
+      // and transient gateway responses are not JSON-RPC range limits.
+      if (!res.ok || httpStatus!==200) {
+        const retryAfter=res.headers?.get?.('retry-after');
+        let retryAfterMs=0;
+        if (retryAfter) {
+          retryAfterMs=/^\d+(?:\.\d+)?$/.test(retryAfter)
+            ? Number(retryAfter)*1000
+            : Math.max(0,Date.parse(retryAfter)-Date.now());
+          if (!Number.isFinite(retryAfterMs)) retryAfterMs=3000;
+        }
+        throw rpcError(httpStatus===429?'RATE_LIMITED':'PROVIDER_FAILURE',{
+          retryable:httpStatus===429 || httpStatus===408 || (httpStatus>=500 && httpStatus<=599),
+          retryAfterMs
+        });
+      }
       let body;
       try {
-        body = JSON.parse(text);
+        body=JSON.parse(await res.text());
       } catch {
-        throw Object.assign(new Error('MALFORMED_RESPONSE'), {code:'MALFORMED_RESPONSE'});
+        throw rpcError('MALFORMED_RESPONSE',{retryable:true,transport:'NON_JSON_BODY'});
       }
-      if (!res.ok) {
-        throw Object.assign(
-          new Error('HTTP_' + res.status),
-          {code: res.status === 429 ? 'RATE_LIMITED' : 'PROVIDER_FAILURE'}
-        );
+      if (!isObject(body) || body.jsonrpc!=='2.0' || body.id!==requestNumber ||
+          Object.hasOwn(body,'result')===Object.hasOwn(body,'error')) {
+        throw rpcError('MALFORMED_RESPONSE',{retryable:true,transport:'INVALID_JSON_RPC_ENVELOPE'});
       }
-      if (body.error) {
-        const msg = String(body.error.message || 'RPC_ERROR');
-        const code = /limit|range|too many/i.test(msg) ? 'RANGE_OVER_LIMIT' : 'PROVIDER_FAILURE';
-        throw Object.assign(new Error(msg), {code});
+      if (Object.hasOwn(body,'error')) {
+        if (!isObject(body.error) || !Number.isInteger(body.error.code) || typeof body.error.message!=='string') {
+          throw rpcError('MALFORMED_RESPONSE',{retryable:true,transport:'INVALID_JSON_RPC_ERROR'});
+        }
+        throw classifyRpcError(method,body.error);
       }
-      return body.result;
+      return validatedRpcResult(method,params,body.result);
     } catch (error) {
       this.state.failures += 1;
       this.total.failures += 1;
       atomicWrite(this.totalBudgetPath,this.total);
-      atomicWrite(this.paths.budget, this.state);
-      logTelemetry(this.paths.telemetry, {
-        type:'rpc',
-        method,
-        requestNumber,
-        code:error.code || 'PROVIDER_FAILURE',
-        elapsedMs:Date.now() - started
+      atomicWrite(this.paths.budget,this.state);
+      logTelemetry(this.paths.telemetry,{
+        type:'rpc',method,requestNumber,attempt:attemptNumber,
+        cumulativeRequestNumber:this.total.requests,
+        endpoint:endpoint===CONFIG.rpc.url?'primary':'independent',
+        code:error.code||'PROVIDER_FAILURE',httpStatus,
+        rpcErrorCode:error.rpcErrorCode??null,transport:error.transport??null,
+        elapsedMs:Date.now()-started
       });
-      if (error.code === 'BUDGET_EXHAUSTED') throw error;
       throw error;
+    }
+  }
+  async call(method, params, endpoint = CONFIG.rpc.url) {
+    if (this.openCircuits.has(endpoint)) throw rpcError('PROVIDER_CIRCUIT_OPEN');
+    // At most one retry per request. Long Retry-After instructions fail
+    // closed instead of waiting indefinitely or retrying too early.
+    const maxAttempts=2;
+    for(let attempt=1;attempt<=maxAttempts;attempt++) {
+      try {
+        return await this.attempt(method,params,endpoint,attempt);
+      } catch(error) {
+        if(error.code==='BUDGET_EXHAUSTED' || error.code==='RANGE_OVER_LIMIT') throw error;
+        if(error.retryable && attempt<maxAttempts && (error.retryAfterMs||0)<=2000 &&
+           this.total.requests<CONFIG.requestBudget) {
+          await new Promise(resolve=>setTimeout(resolve,Math.max(250,error.retryAfterMs||0)));
+          continue;
+        }
+        this.openCircuits.add(endpoint);
+        logTelemetry(this.paths.telemetry,{
+          type:'circuit',method,code:'PROVIDER_CIRCUIT_OPEN',
+          endpoint:endpoint===CONFIG.rpc.url?'primary':'independent',
+          cause:error.code||'PROVIDER_FAILURE',cumulativeRequestNumber:this.total.requests
+        });
+        throw error;
+      }
     }
   }
   summary() {
@@ -180,24 +290,34 @@ function makeCoverage(scopeType, scopeId, topic, from, to, status, reason = null
 async function adaptiveLogs(rpc, request, coverage, depth = 0) {
   const {scopeType, scopeId, topic, from, to} = request;
   try {
-    const logs = await rpc.call('eth_getLogs', [{
-      address: scopeType === 'factory' || scopeType === 'pool' ? scopeId : undefined,
-      fromBlock:'0x' + from.toString(16),
-      toBlock:'0x' + to.toString(16),
-      topics:[topic]
+    const logs=await rpc.call('eth_getLogs',[{
+      address:scopeId,fromBlock:'0x'+from.toString(16),toBlock:'0x'+to.toString(16),topics:[topic]
     }]);
-    if (!Array.isArray(logs)) throw Object.assign(new Error('MALFORMED_RESPONSE'), {code:'MALFORMED_RESPONSE'});
-    coverage.push(makeCoverage(scopeType, scopeId, topic, from, to, 'COMPLETE'));
-    return logs.map(normalizeLog);
-  } catch (error) {
-    if (error.code === 'BUDGET_EXHAUSTED') throw error;
-    if (from === to || depth >= 24) {
-      coverage.push(makeCoverage(scopeType, scopeId, topic, from, to, 'UNKNOWN', error.code || 'PROVIDER_FAILURE'));
+    const normalized=logs.map(normalizeLog);
+    coverage.push(makeCoverage(scopeType,scopeId,topic,from,to,'COMPLETE'));
+    return normalized;
+  } catch(error) {
+    if(error.code==='BUDGET_EXHAUSTED') {
+      coverage.push(makeCoverage(scopeType,scopeId,topic,from,to,'UNKNOWN',error.code));
+      error.coverage=coverage;
+      throw error;
+    }
+    if(error.code!=='RANGE_OVER_LIMIT' || from===to || depth>=24) {
+      coverage.push(makeCoverage(scopeType,scopeId,topic,from,to,'UNKNOWN',error.code||'PROVIDER_FAILURE'));
       return [];
     }
-    const mid = Math.floor((from + to) / 2);
-    const left = await adaptiveLogs(rpc, {...request, to:mid}, coverage, depth + 1);
-    const right = await adaptiveLogs(rpc, {...request, from:mid + 1}, coverage, depth + 1);
+    const mid=Math.floor((from+to)/2);
+    let left;
+    try {
+      left=await adaptiveLogs(rpc,{...request,to:mid},coverage,depth+1);
+    } catch(error) {
+      if(error.code==='BUDGET_EXHAUSTED') {
+        coverage.push(makeCoverage(scopeType,scopeId,topic,mid+1,to,'UNKNOWN','BUDGET_EXHAUSTED'));
+        error.coverage=coverage;
+      }
+      throw error;
+    }
+    const right=await adaptiveLogs(rpc,{...request,from:mid+1},coverage,depth+1);
     return left.concat(right);
   }
 }
@@ -513,6 +633,14 @@ async function discoverPools(rpc) {
   return {pools:[...byPool.values()].sort((a,b)=>a.creationBlock-b.creationBlock||a.logIndex-b.logIndex),coverage};
 }
 
+function assertDiscoveryCoverage(discovery) {
+  assertNoCoverageUnknown(discovery.coverage);
+  assertCompleteCoverage(discovery.coverage,[
+    {scopeType:'factory',scopeId:CONFIG.factories.v2,topic:TOPIC.v2Created,from:CONFIG.fromBlock,to:CONFIG.toBlock},
+    {scopeType:'factory',scopeId:CONFIG.factories.v3,topic:TOPIC.v3Created,from:CONFIG.fromBlock,to:CONFIG.toBlock}
+  ]);
+}
+
 async function scanPools(rpc, pools, checkpointState, checkpointPath, stopAfterPools = null) {
   const receiptCache=new Map();
   let state={
@@ -528,6 +656,7 @@ async function scanPools(rpc, pools, checkpointState, checkpointPath, stopAfterP
     const topic=pool.protocolVersion==='v2'?TOPIC.v2Swap:TOPIC.v3Swap;
     const from=Math.max(CONFIG.fromBlock,pool.creationBlock);
     const logs=await adaptiveLogs(rpc,{scopeType:'pool',scopeId:pool.poolAddress,topic,from,to:CONFIG.toBlock},state.coverage);
+    assertNoCoverageUnknown(state.coverage);
     assertCompleteCoverage(state.coverage,[{scopeType:'pool',scopeId:pool.poolAddress,topic,from,to:CONFIG.toBlock}]);
     const newRows=[];
     for(const log of logs) {
@@ -541,7 +670,9 @@ async function scanPools(rpc, pools, checkpointState, checkpointPath, stopAfterP
     state.rows=upsertRows(state.rows,newRows);
     state.counts=counts(state.rows);
     if (state.coverage.some(c=>c.status!=='COMPLETE' && c.scopeId===pool.poolAddress.toLowerCase())) {
-      throw new Error('POOL_COVERAGE_UNRESOLVED');
+      const error=new Error('POOL_COVERAGE_UNRESOLVED');
+      error.coverage=state.coverage.filter(c=>c.status!=='COMPLETE');
+      throw error;
     }
     state.cursor={poolIndex:i+1};
     atomicCheckpoint(checkpointPath,state);
@@ -567,11 +698,7 @@ async function runMode(mode) {
   if(mode==='clean-1' || mode==='clean-2') {
     const finalizedHead=await validateCanonicalHead(rpc);
     const discovery=await discoverPools(rpc);
-    assertNoCoverageUnknown(discovery.coverage);
-    assertCompleteCoverage(discovery.coverage,[
-      {scopeType:'factory',scopeId:CONFIG.factories.v2,topic:TOPIC.v2Created,from:CONFIG.fromBlock,to:CONFIG.toBlock},
-      {scopeType:'factory',scopeId:CONFIG.factories.v3,topic:TOPIC.v3Created,from:CONFIG.fromBlock,to:CONFIG.toBlock}
-    ]);
+    assertDiscoveryCoverage(discovery);
     const checkpoint={cursor:{poolIndex:0},rows:[],coverage:discovery.coverage,counts:counts([]),pools:discovery.pools};
     atomicCheckpoint(paths.checkpoint,checkpoint);
     const result=await scanPools(rpc,discovery.pools,checkpoint,paths.checkpoint);
@@ -601,7 +728,7 @@ async function runMode(mode) {
     fs.rmSync(paths.checkpoint,{force:true});
     fs.rmSync(paths.budget,{force:true});
     const discovery=await discoverPools(rpc);
-    assertNoCoverageUnknown(discovery.coverage);
+    assertDiscoveryCoverage(discovery);
     const checkpoint={cursor:{poolIndex:0},rows:[],coverage:discovery.coverage,counts:counts([]),pools:discovery.pools};
     atomicCheckpoint(paths.checkpoint,checkpoint);
     const cutoff=Math.max(1,Math.floor(discovery.pools.length/2));
@@ -626,6 +753,7 @@ async function runMode(mode) {
     const checkpoint=readCheckpoint(paths.checkpoint);
     const finalizedHead=await validateCanonicalHead(rpc);
     const discovery=await discoverPools(rpc);
+    assertDiscoveryCoverage(discovery);
     if (digest(discovery.pools)!==checkpoint.poolRegistryDigest) throw new Error('POOL_REGISTRY_MISMATCH');
     const result=await scanPools(rpc,discovery.pools,checkpoint,paths.checkpoint);
     assertNoCoverageUnknown(result.state.coverage);
@@ -718,6 +846,17 @@ async function main() {
     if (error.code === 'DETERMINISTIC_INTERRUPT') {
       process.exitCode=10;
       return;
+    }
+    // Failure evidence is distinct from a successful result or resumable
+    // checkpoint. Never synthesize positive coverage or advance a cursor.
+    if(MODES.has(mode)) {
+      const paths=newRunPaths(mode);
+      atomicWrite(path.join(ROOT,'failure-'+mode+'.json'),{
+        mode,completed:false,code:error.code||error.message,
+        unknownCoverage:(error.coverage||[]).filter(c=>c.status!=='COMPLETE'),
+        requestCounts:read(paths.budget,{requests:0,failures:0}),
+        cumulativeRequestCounts:read(path.join(ROOT,'budget-state-total.json'),{requests:0,failures:0})
+      });
     }
     throw error;
   }

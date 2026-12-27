@@ -37,6 +37,7 @@ function mockRpcScript() {
   return [
     "const EVENTS="+JSON.stringify(EVENTS)+";",
     "const F2="+JSON.stringify(F2)+", V3="+JSON.stringify(V3)+",V2="+JSON.stringify(V2)+";",
+    "let logCalls=0;",
     "global.fetch=async(url,options)=>{",
     " const body=JSON.parse(options.body), method=body.method, params=body.params;",
     " let result;",
@@ -48,6 +49,28 @@ function mockRpcScript() {
     " } else if(method==='eth_getLogs'){",
     "   const q=params[0], address=String(q.address).toLowerCase();",
     "   const from=Number(BigInt(q.fromBlock)),to=Number(BigInt(q.toBlock));",
+    "   logCalls++;",
+    "   const fault=process.env.BD07_FIXTURE_RPC_FAULT;",
+    "   const respond=(payload)=>({ok:true,status:200,text:async()=>JSON.stringify(payload)});",
+    "   const error=(code,message)=>respond({jsonrpc:'2.0',id:body.id,error:{code,message}});",
+    "   if(fault==='range-then-html' && [1,2,3,4,7,10].includes(logCalls)) return error(-32005,'maximum block range exceeded');",
+    "   if(fault==='range-then-html' && logCalls>=11) return {ok:true,status:200,text:async()=>'<html>gateway outage</html>'};",
+    "   if(fault==='range-only' && to-from>4999) return error(-32005,'query returned more than 10000 results');",
+    "   if(fault==='html-429') return {ok:false,status:429,headers:{get:()=>null},text:async()=>{throw Error('non-200 body must not be read');}};",
+    "   if(fault==='http-206') return {ok:true,status:206,text:async()=>JSON.stringify({jsonrpc:'2.0',id:body.id,result:[]})};",
+    "   if(fault==='html-503' || (fault==='transient-recovery' && logCalls===1)) return {ok:false,status:503,text:async()=>'<html>temporarily unavailable</html>'};",
+    "   if(fault==='long-retry-after') return {ok:false,status:429,headers:{get:()=> '120'},text:async()=>'<html>rate limit</html>'};",
+    "   if(fault==='rpc-rate-limit') return error(-32005,'Too many requests; request rate limit');",
+    "   if(fault==='generic-limit') return error(-32005,'Limit exceeded');",
+    "   if(fault==='wrong-id') return respond({jsonrpc:'2.0',id:body.id+1,result:[]});",
+    "   if(fault==='wrong-version') return respond({jsonrpc:'1.0',id:body.id,result:[]});",
+    "   if(fault==='missing-result') return respond({jsonrpc:'2.0',id:body.id});",
+    "   if(fault==='both-result-error') return respond({jsonrpc:'2.0',id:body.id,result:[],error:{code:-32005,message:'maximum block range exceeded'}});",
+    "   if(fault==='malformed-error') return respond({jsonrpc:'2.0',id:body.id,error:{message:'maximum block range exceeded'}});",
+    "   if(fault==='non-array-result') return respond({jsonrpc:'2.0',id:body.id,result:{logs:[]}});",
+    "   if(fault==='wrong-scope') return respond({jsonrpc:'2.0',id:body.id,result:[{...EVENTS[0],address:V3}]});",
+    "   if(fault==='pool-html' && address===V3) return {ok:true,status:200,text:async()=>'<html>outage</html>'};",
+    "   if(fault==='network-failure') throw new Error('network unavailable');",
     "   if(process.env.BD07_FIXTURE_FAIL_COVERAGE==='1' && address===F2 && from<=20000001 && to>=20000001) return {ok:false,status:503,text:async()=>JSON.stringify({error:{message:'simulated provider failure'}})};",
     "   result=EVENTS.filter(e=>e.address.toLowerCase()===address && e.topics[0]===q.topics[0] && Number(BigInt(e.blockNumber))>=from && Number(BigInt(e.blockNumber))<=to);",
     "   if(process.env.BD07_FIXTURE_MALFORMED==='1' && address===V3) result=[{...EVENTS[3],data:'0x123'}];",
@@ -124,7 +147,9 @@ test('negative: coverage with an internal gap is rejected',()=>{
 
 test('negative: malformed swap fails coverage gate',t=>{
  const {root,mock}=setup(t),r=invoke('clean-1',root,mock,{BD07_FIXTURE_MALFORMED:'1'});
- assert.equal(r.status,1);assert.match(r.stderr,/POOL_COVERAGE_UNRESOLVED/);
+ assert.equal(r.status,1);assert.match(r.stderr,/UNKNOWN_COVERAGE_PRESENT|POOL_COVERAGE_UNRESOLVED/);
+ assert.equal(fs.existsSync(path.join(root,'clean-1.json')),false);
+ assert.ok(load(root,'failure-clean-1.json').unknownCoverage.length>0);
 });
 test('negative: independent RPC contradiction fails closed',t=>{
  const {root,mock}=setup(t),r=invoke('clean-1',root,mock,{BD07_FIXTURE_CROSS_MISMATCH:'1'});
@@ -147,4 +172,86 @@ test('negative: incomplete persisted coverage refuses recovery',t=>{
  fs.writeFileSync(p,JSON.stringify(data));
  const r=invoke('resume',root,mock);
  assert.equal(r.status,1);assert.match(r.stderr,/CHECKPOINT_UNRESOLVED_COVERAGE/);
+});
+function telemetry(root,mode='clean-1'){
+ return fs.readFileSync(path.join(root,'telemetry-'+mode+'.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
+}
+function assertFailedCoverage(root,expectedCode,expectedRequests){
+ const failure=load(root,'failure-clean-1.json');
+ assert.equal(failure.completed,false);
+ assert.equal(failure.code,'UNKNOWN_COVERAGE_PRESENT');
+ assert.ok(failure.unknownCoverage.some(c=>c.status==='UNKNOWN'&&c.reason===expectedCode));
+ assert.equal(failure.cumulativeRequestCounts.requests,expectedRequests);
+ assert.equal(fs.existsSync(path.join(root,'clean-1.json')),false);
+ return failure;
+}
+test('live-shaped failure: genuine range splits then non-JSON outage trips the circuit, never exhausts 2000',t=>{
+ const {root,mock}=setup(t);
+ const result=invoke('clean-1',root,mock,{BD07_FIXTURE_RPC_FAULT:'range-then-html'});
+ assert.equal(result.status,1);assert.match(result.stderr,/UNKNOWN_COVERAGE_PRESENT/);
+ const f=assertFailedCoverage(root,'MALFORMED_RESPONSE',14);
+ assert.equal(f.cumulativeRequestCounts.failures,8);
+ const events=telemetry(root);
+ assert.deepEqual(events.filter(e=>e.type==='rpc').map(e=>e.code),[
+  ...Array(6).fill('RANGE_OVER_LIMIT'),'MALFORMED_RESPONSE','MALFORMED_RESPONSE']);
+ assert.deepEqual(events.filter(e=>e.type==='rpc').map(e=>e.requestNumber),[3,4,5,6,9,12,13,14]);
+ assert.equal(events.filter(e=>e.type==='circuit').length,1);
+ assert.ok(f.unknownCoverage.some(c=>c.reason==='PROVIDER_CIRCUIT_OPEN'));
+ assert.equal(fs.existsSync(path.join(root,'clean-1-checkpoint.json')),false);
+});
+for(const [fault,expectedCode,httpStatus,expectedRequests] of [
+ ['html-429','RATE_LIMITED',429,4],['html-503','PROVIDER_FAILURE',503,4],
+ ['http-206','PROVIDER_FAILURE',206,3],
+ ['long-retry-after','RATE_LIMITED',429,3],['rpc-rate-limit','RATE_LIMITED',200,4],
+ ['generic-limit','PROVIDER_FAILURE',200,3],['wrong-id','MALFORMED_RESPONSE',200,4],
+ ['wrong-version','MALFORMED_RESPONSE',200,4],['missing-result','MALFORMED_RESPONSE',200,4],
+ ['both-result-error','MALFORMED_RESPONSE',200,4],['malformed-error','MALFORMED_RESPONSE',200,4],
+ ['non-array-result','MALFORMED_RESPONSE',200,4],['wrong-scope','MALFORMED_RESPONSE',200,4],
+ ['network-failure','PROVIDER_FAILURE',null,4]
+]){
+ test('non-range fault '+fault+' stops with bounded requests and UNKNOWN coverage',t=>{
+  const {root,mock}=setup(t);
+  const result=invoke('clean-1',root,mock,{BD07_FIXTURE_RPC_FAULT:fault});
+  assert.equal(result.status,1);assert.match(result.stderr,/UNKNOWN_COVERAGE_PRESENT/);
+  assertFailedCoverage(root,expectedCode,expectedRequests);
+  const events=telemetry(root), attempts=events.filter(e=>e.type==='rpc');
+  assert.equal(attempts.length,expectedRequests-2);
+  assert.ok(attempts.every(e=>e.code===expectedCode&&e.httpStatus===httpStatus));
+  assert.equal(events.filter(e=>e.type==='circuit').length,1);
+ });
+}
+test('successful genuine range bisection and one transient retry preserve canonical replay and coverage digests',t=>{
+ const {root,mock}=setup(t);
+ run('clean-1',root,mock,{BD07_FIXTURE_RPC_FAULT:'range-only'});
+ run('clean-2',root,mock,{BD07_FIXTURE_RPC_FAULT:'transient-recovery'});
+ run('interrupted',root,mock,{BD07_FIXTURE_RPC_FAULT:'range-only'},10);
+ run('resume',root,mock,{BD07_FIXTURE_RPC_FAULT:'range-only'});
+ run('finalize',root,mock);
+ const a=load(root,'clean-1.json'), b=load(root,'clean-2.json'), c=load(root,'resumed.json');
+ for(const field of ['canonicalEventDigest','canonicalCoverageDigest','canonicalPoolDiscoveryDigest','observedHeaderDigest']){
+  assert.equal(a[field],b[field]);assert.equal(a[field],c[field]);
+ }
+ assert.ok(telemetry(root).some(e=>e.code==='RANGE_OVER_LIMIT'));
+ assert.equal(telemetry(root,'clean-2').filter(e=>e.type==='rpc').length,1);
+ assert.ok(load(root,'budget-state-total.json').requests<=2000);
+});
+test('outage during pool scan does not advance checkpoint or fabricate completion',t=>{
+ const {root,mock}=setup(t);
+ const result=invoke('clean-1',root,mock,{BD07_FIXTURE_RPC_FAULT:'pool-html'});
+ assert.equal(result.status,1);assert.match(result.stderr,/UNKNOWN_COVERAGE_PRESENT/);
+ const f=load(root,'failure-clean-1.json');
+ assert.ok(f.unknownCoverage.some(c=>c.scopeType==='pool'&&c.scopeId===V3&&c.reason==='MALFORMED_RESPONSE'));
+ assert.equal(load(root,'clean-1-checkpoint.json').cursor.poolIndex,1);
+ assert.equal(fs.existsSync(path.join(root,'clean-1.json')),false);
+});
+test('retry consumes cumulative budget and never issues request 2001',t=>{
+ const {root,mock}=setup(t);
+ fs.writeFileSync(path.join(root,'budget-state-total.json'),JSON.stringify({requests:1996,failures:0}));
+ const result=invoke('clean-1',root,mock,{BD07_FIXTURE_RPC_FAULT:'html-503'});
+ assert.equal(result.status,1);assert.match(result.stderr,/UNKNOWN_COVERAGE_PRESENT/);
+ const f=load(root,'failure-clean-1.json');
+ assert.equal(f.cumulativeRequestCounts.requests,2000);
+ assert.equal(f.cumulativeRequestCounts.failures,2);
+ assert.equal(telemetry(root).filter(e=>e.type==='rpc').at(-1).cumulativeRequestNumber,2000);
+ assert.equal(fs.existsSync(path.join(root,'clean-1.json')),false);
 });

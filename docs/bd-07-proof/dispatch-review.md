@@ -1,9 +1,8 @@
 # BD-07 reviewed dispatch and evidence handling
 
-Status: live proof **not executed**.
+Status: the approved pinned live proof failed with no completed replay. See [run 52122131357 diagnostic](run-52122131357-diagnostic.md). The subsequent repair is offline only.
 
-Reconciliation with current main retains the fixed proof configuration and proof
-program byte-for-byte. Branch pushes execute offline fixtures only. The live
+Reconciliation with current main retains the fixed proof configuration byte-for-byte. The RPC fault handling is repaired offline after the failed run. Branch pushes execute offline fixtures only. The live
 proof job requires a manual workflow_dispatch on
 `docs/bd-00-reference-architecture`, with `approved_sha` equal to the actual
 checked-out commit SHA. A wrong ref or input fails the fixture authorization
@@ -15,11 +14,9 @@ commit; a failed run must not be described as proof acceptance.
 
 GitHub requires a workflow_dispatch workflow file on the default branch before
 manual dispatch is available. PR #83 must not be merged merely to register the
-workflow. A separate minimal reviewed PR can register the same guarded
-read-only workflow on main, with the usual ledger and exact-byte scan receipt.
+workflow. Separate registration PR #98 registered the guarded read-only workflow on main, with the usual ledger and exact-byte scan receipt.
 It cannot run the live proof from main because of the explicit branch guard.
-After registration and required CI, confirm the exact source SHA and receive
-owner approval for it. Dispatch the branch, using that identical SHA as the
+For any subsequent attempt, check the repaired exact source SHA and required CI and receive new explicit owner approval. The earlier approval applied only to the failed pinned run. Dispatch the branch, using that identical SHA as the
 input, once and only once. Inspect artifact provenance against the run ID,
 checkout SHA and committed proof configuration before review.
 
