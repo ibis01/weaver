@@ -23,9 +23,10 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T17:45:21Z'
+verifiedAt: '2026-12-27T18:12:04Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
+# SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
 # News snapshot maintenance: one review branch, no forced or direct main pushes.
 # Branch-reconciliation maintenance: see docs/audits/branch-reconciliation-2026-12-27.md.
 # --- WA-01 research lineage recovery ----------------------------------
