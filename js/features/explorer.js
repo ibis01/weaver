@@ -312,6 +312,9 @@ W.explorer = (() => {
 
   async function render(view) {
     if (!view) return;
+    const generation = (Number(view.dataset.explorerGeneration || 0) || 0) + 1;
+    view.dataset.explorerGeneration = String(generation);
+    const isCurrent = () => view.isConnected && view.dataset.explorerGeneration === String(generation) && location.hash.slice(2).split("/")[0] === "explorer";
 
     view.innerHTML = `
       <section class="eritrace-discovery">
@@ -461,14 +464,14 @@ W.explorer = (() => {
       view.querySelector("#x-status").textContent = "Searching provider…";
       try {
         const data = await W.api.search(q);
-        if (mySeq !== requestSeq) return;
+        if (mySeq !== requestSeq || !isCurrent()) return;
         const base = Array.isArray(data?.coins) ? data.coins.slice(0, 10) : [];
         const ids = base.map((x) => x?.id).filter(Boolean);
         let markets = [];
         if (ids.length && typeof W.api.markets === "function") {
           try { markets = await W.api.markets(ids.join(",")); } catch (_) { markets = []; }
         }
-        if (mySeq !== requestSeq) return;
+        if (mySeq !== requestSeq || !isCurrent()) return;
         const byId = new Map((Array.isArray(markets) ? markets : []).map((m) => [m.id, m]));
         const rows = base.map((x) => normalizeMarket(byId.get(x.id) || x, q)).filter(Boolean);
         const filtered = rows.filter((x) => chain?.value === "all" || x.identityStatus === "verified-ethereum" || x.identityStatus === "verified-native");
@@ -489,9 +492,10 @@ W.explorer = (() => {
           ));
           filtered.push(...rows.filter((x) => x.identityStatus === "verified-non-ethereum"));
         }
+        if (!isCurrent()) return;
         renderResults(filtered, q);
       } catch (e) {
-        if (mySeq !== requestSeq) return;
+        if (mySeq !== requestSeq || !isCurrent()) return;
         results.innerHTML = W.ui.empty("⚠️", "Discovery unavailable", "The token search provider did not respond. No fallback ticker attribution was attempted.");
         view.querySelector("#x-status").textContent = "Provider failure";
       }
