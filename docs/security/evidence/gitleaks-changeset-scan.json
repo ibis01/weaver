@@ -2035,7 +2035,7 @@
         ".github/workflows/ux02-eritrace.yml": "393929cc80ffccb5b90b418c7ef61daa49ec2c53",
         "cf-worker/package-lock.json": "6e33361a248c74941a060b33e22189c7987e3212618bf221bc616b26fb9bbca8",
         "cf-worker/package.json": "d77ce7470986a7ef2dcbf20091f9d78a46d8497c34871cce122fa9e2b5c64514",
-        "cf-worker/test/proxy-cache.test.js": "cc4c851028b7c1b49a2fc8918c53a14c2c2c9f3d4f5a2d9d6dbef5f1f08a5f1",
+        "cf-worker/test/proxy-cache.test.js": "cc4c851028b7e1c33678a890d23865a75450e9c1fdd63ec4d63e333b7e2c53cd",
         "package-lock.json": "e6dd74482ac9405c6c9f4045a16f6d2c274fee40c647fff84384a259aaf11f",
         "package.json": "82ed561b4d47bf570c27e1064f4f7b1eda9c954c9f0873dbc7de9f1d1c490894",
         "docs/status-ledger.yml": "b1f124cd6e773ed10e38db2f24861f317fec5976f79ea34c43674dd426ab8c1e"
