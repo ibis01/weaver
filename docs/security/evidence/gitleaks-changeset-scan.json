@@ -7,13 +7,13 @@
     "mode": "detect --no-git",
     "config": ".gitleaks.toml (repository config, unchanged)"
   },
-  "scopeNote": "Each entry in scans[] is one scan of ONE changeset. kind:'executed' = the tool was actually run against the pinned content baseline with the per-file byte manifest receipted; kind:'historical' = a receipt PRESERVED from an earlier revision (executed at its own time, NOT re-executed at the final revision). The five evidence receipt JSONs themselves are excluded from every scan scope to avoid a self-referential byte count — they carry structured scan metadata only and are covered by the full-history scan.",
+  "scopeNote": "Each entry in scans[] is one scan of ONE changeset. kind:'executed' = the tool was actually run against the pinned content baseline with the per-file byte manifest receipted; kind:'historical' = a receipt PRESERVED from an earlier revision (executed at its own time, NOT re-executed at the final revision). The five evidence receipt JSONs themselves are excluded from every scan scope to avoid a self-referential byte count \u2014 they carry structured scan metadata only and are covered by the full-history scan.",
   "scans": [
     {
       "id": "wp01s-f2-changeset",
       "kind": "historical",
       "preservedFrom": "2026-12-17T00:00:00.000Z",
-      "note": "the WP-01S-F2 changeset scan vs acceptance baseline 64a41f16a2af3b81c90ae301c7a8f7c5b884930a (10 implementation/test files incl. new scripts/oneoff/lib/freeze-record.js, plus the ledger, the security register and 5 evidence receipts; the prepared docs-status-check.yml runner change was NOT part of that published diff — F03 blocked on channel). PRESERVED as a historical receipt: executed at its own revision, not re-executed at the final revision.",
+      "note": "the WP-01S-F2 changeset scan vs acceptance baseline 64a41f16a2af3b81c90ae301c7a8f7c5b884930a (10 implementation/test files incl. new scripts/oneoff/lib/freeze-record.js, plus the ledger, the security register and 5 evidence receipts; the prepared docs-status-check.yml runner change was NOT part of that published diff \u2014 F03 blocked on channel). PRESERVED as a historical receipt: executed at its own revision, not re-executed at the final revision.",
       "baseline": "64a41f16a2af3b81c90ae301c7a8f7c5b884930a",
       "filesScanned": 17,
       "bytesScanned": 281463,
@@ -58,7 +58,7 @@
         "mode": "detect --no-git",
         "config": ".gitleaks.toml (repository config, unchanged)"
       },
-      "scope": "all 7 files of the WP-01S final semantic integrity closure changeset vs the authoritative audited baseline 0a09f70989a4e1a3c747a18430ef1d55faaff2bd (2 implementation files, 3 test files, the security register, the status ledger); the five evidence receipt JSONs updated by the same changeset are excluded from the scan scope to avoid a self-referential byte count — they carry structured scan metadata only and are covered by the full-history scan",
+      "scope": "all 7 files of the WP-01S final semantic integrity closure changeset vs the authoritative audited baseline 0a09f70989a4e1a3c747a18430ef1d55faaff2bd (2 implementation files, 3 test files, the security register, the status ledger); the five evidence receipt JSONs updated by the same changeset are excluded from the scan scope to avoid a self-referential byte count \u2014 they carry structured scan metadata only and are covered by the full-history scan",
       "baseline": "0a09f70989a4e1a3c747a18430ef1d55faaff2bd",
       "filesScanned": 7,
       "bytesScanned": 318469,
@@ -87,7 +87,7 @@
         "mode": "detect --no-git",
         "config": ".gitleaks.toml (repository config, unchanged)"
       },
-      "scope": "all 6 files of the WP-01S final acceptance gate closure changeset vs the audited baseline 5ac144295f78d70a28f103899552173a59771c10 at the final PUBLICATION revision (1 implementation file, 2 test files, the security register, the status ledger, and the published .github/workflows/docs-status-check.yml — the A3/F03 mandatory CI gate); the evidence receipt JSONs updated by the same changeset are excluded from the scan scope to avoid a self-referential byte count — they carry structured scan metadata only and are covered by the full-history scan",
+      "scope": "all 6 files of the WP-01S final acceptance gate closure changeset vs the audited baseline 5ac144295f78d70a28f103899552173a59771c10 at the final PUBLICATION revision (1 implementation file, 2 test files, the security register, the status ledger, and the published .github/workflows/docs-status-check.yml \u2014 the A3/F03 mandatory CI gate); the evidence receipt JSONs updated by the same changeset are excluded from the scan scope to avoid a self-referential byte count \u2014 they carry structured scan metadata only and are covered by the full-history scan",
       "baseline": "5ac144295f78d70a28f103899552173a59771c10",
       "filesScanned": 6,
       "bytesScanned": 248382,
@@ -102,7 +102,7 @@
         ".github/workflows/docs-status-check.yml 1597"
       ],
       "fullHistoryContext": "the 200 historical findings are unchanged and independently re-verified in gitleaks-reconciliation.json (EV-02); the whole-tree context (190 pre-classified committed-data matches) is unchanged by this changeset, none of it in the changeset files",
-      "note": "first executed 2026-12-17T15:47:00Z at the pre-publication acceptance-gate revision (5 files, 242,615 B, 0 findings — the workflow was not yet published); RE-EXECUTED 2026-12-17T18:38:00Z at the publication revision after the A3/F03 gate publication (receipted patch applied, live runner byte-identical to docs/security/f03-correction/docs-status-check.yml, sha256 67289f11...) added the published workflow and the register/ledger publication records to the changeset (this manifest) — 0 findings in both executions"
+      "note": "first executed 2026-12-17T15:47:00Z at the pre-publication acceptance-gate revision (5 files, 242,615 B, 0 findings \u2014 the workflow was not yet published); RE-EXECUTED 2026-12-17T18:38:00Z at the publication revision after the A3/F03 gate publication (receipted patch applied, live runner byte-identical to docs/security/f03-correction/docs-status-check.yml, sha256 67289f11...) added the published workflow and the register/ledger publication records to the changeset (this manifest) \u2014 0 findings in both executions"
     },
     {
       "id": "wp02-discovery-reliability",
@@ -114,7 +114,7 @@
         "mode": "detect --no-git",
         "config": ".gitleaks.toml (repository config, unchanged)"
       },
-      "scope": "all 8 files of the WP-02 discovery-reliability changeset on branch feat/wp02-discovery-reliability (the 7 published WP-02 files plus the one modified WP-01S test, test/security/wp01s-final-integrity.test.js — its S5 byte-size assertion upgraded to the receipt-lineage contract per docs/wp02/wp02-discovery-reliability.md §7); the receipt JSON itself is excluded from its own scan scope to avoid a self-referential byte count, per the convention above",
+      "scope": "all 8 files of the WP-02 discovery-reliability changeset on branch feat/wp02-discovery-reliability (the 7 published WP-02 files plus the one modified WP-01S test, test/security/wp01s-final-integrity.test.js \u2014 its S5 byte-size assertion upgraded to the receipt-lineage contract per docs/wp02/wp02-discovery-reliability.md \u00a77); the receipt JSON itself is excluded from its own scan scope to avoid a self-referential byte count, per the convention above",
       "baseline": "aadd647faaf5d8a8d384a54e5d269618e1fcec5a",
       "filesScanned": 8,
       "bytesScanned": 201670,
@@ -130,7 +130,7 @@
         "docs/status-ledger.yml 72824",
         "test/security/wp01s-final-integrity.test.js 43393"
       ],
-      "note": "superseding executed receipt per the receipt-lineage contract (WP-02 register §7): a later legitimate change to a file pinned by an earlier executed manifest (docs/status-ledger.yml 66329 -> 72824, the mandatory WP-02 ledger bump) requires a superseding executed scan pinning the new size — this entry re-pins the ledger and pins every WP-02 changeset file at its published size. Actually executed 2026-12-18 (gitleaks 8.30.1 binary, repository config .gitleaks.toml, detect --no-git over the 8-file scan directory): 13:05Z 201554 B; 13:12Z 201568 B after the outcome line; FINAL 13:21Z 201670 B after the outcome sentence was completed to record the execution history — exit 0 and 0 findings in ALL THREE executions; the manifest pins the final content. The scanned files are byte-identical to the carrying commit's blobs for every manifest entry (verified post-push via blob fetch + diff); the carrying commit itself adds only this receipt, the S5 lineage upgrade in test/security/wp01s-final-integrity.test.js, and the register §7 record."
+      "note": "superseding executed receipt per the receipt-lineage contract (WP-02 register \u00a77): a later legitimate change to a file pinned by an earlier executed manifest (docs/status-ledger.yml 66329 -> 72824, the mandatory WP-02 ledger bump) requires a superseding executed scan pinning the new size \u2014 this entry re-pins the ledger and pins every WP-02 changeset file at its published size. Actually executed 2026-12-18 (gitleaks 8.30.1 binary, repository config .gitleaks.toml, detect --no-git over the 8-file scan directory): 13:05Z 201554 B; 13:12Z 201568 B after the outcome line; FINAL 13:21Z 201670 B after the outcome sentence was completed to record the execution history \u2014 exit 0 and 0 findings in ALL THREE executions; the manifest pins the final content. The scanned files are byte-identical to the carrying commit's blobs for every manifest entry (verified post-push via blob fetch + diff); the carrying commit itself adds only this receipt, the S5 lineage upgrade in test/security/wp01s-final-integrity.test.js, and the register \u00a77 record."
     },
     {
       "id": "wp02a-register-publication",
@@ -179,7 +179,7 @@
         "docs/wp02/wp02-discovery-reliability.md 33133",
         "docs/status-ledger.yml 72824"
       ],
-      "note": "superseding executed receipt per the receipt-lineage contract: the WP-02B publication series legitimately re-published files pinned by earlier executed manifests (the register restored to EXACTLY its pinned 33,133 B identity — blob 1582f80c, byte-identical to the 28cb6d2 base — and the ledger freshness-bumped at its pinned 72,824 B size) and added the WP-02B evidence artifacts. This scan pins the full WP-02B changeset at its content baseline; actually executed 2026-12-20 (gitleaks 8.30.1 binary, repository config .gitleaks.toml, detect --no-git over the 8-file scan directory preserving relative paths): exit 0, 0 findings."
+      "note": "superseding executed receipt per the receipt-lineage contract: the WP-02B publication series legitimately re-published files pinned by earlier executed manifests (the register restored to EXACTLY its pinned 33,133 B identity \u2014 blob 1582f80c, byte-identical to the 28cb6d2 base \u2014 and the ledger freshness-bumped at its pinned 72,824 B size) and added the WP-02B evidence artifacts. This scan pins the full WP-02B changeset at its content baseline; actually executed 2026-12-20 (gitleaks 8.30.1 binary, repository config .gitleaks.toml, detect --no-git over the 8-file scan directory preserving relative paths): exit 0, 0 findings."
     },
     {
       "id": "wp02c-final-integration",
@@ -231,7 +231,7 @@
         "mode": "detect --no-git",
         "config": ".gitleaks.toml (repository config, unchanged from wp02c-final-integration; no allowlist changes in this remediation)"
       },
-      "scope": "all 20 files of the WP-02C final numeric integrity changeset re-scanned at the CI remediation revision vs the WP-02C publication head c4b7055 (identical file set and identical bytes to the wp02c-final-integration manifest EXCEPT dist/bundle.min.js, regenerated at 788498 bytes by the CI-canonical pipeline 'npm run build && npm run minify' — esbuild CLI — replacing the 788525-byte variant produced by concat.js's internal esbuild transformSync, which is not byte-equivalent to the CLI oracle used by the CI bundle-freshness gate). The receipt JSON itself is excluded from its own scan scope per the established convention.",
+      "scope": "all 20 files of the WP-02C final numeric integrity changeset re-scanned at the CI remediation revision vs the WP-02C publication head c4b7055 (identical file set and identical bytes to the wp02c-final-integration manifest EXCEPT dist/bundle.min.js, regenerated at 788498 bytes by the CI-canonical pipeline 'npm run build && npm run minify' \u2014 esbuild CLI \u2014 replacing the 788525-byte variant produced by concat.js's internal esbuild transformSync, which is not byte-equivalent to the CLI oracle used by the CI bundle-freshness gate). The receipt JSON itself is excluded from its own scan scope per the established convention.",
       "baseline": "c4b7055991a4ac33ba685ef9a6ead6c7f4751a20",
       "filesScanned": 20,
       "bytesScanned": 3005072,
@@ -259,7 +259,7 @@
         "test/unit/wp02c-f4-numeric-integrity.test.js 17098",
         "test/unit/wp02c-shield-metrics.test.js 10596"
       ],
-      "note": "superseding executed receipt per the receipt-lineage contract (S5 no-silent-drift invariant, test/security/wp01s-final-integrity.test.js): re-pins dist/bundle.min.js at its CURRENT byte size 788498 after the authorized WP-02C CI remediation. All other 19 files are byte-identical to the wp02c-final-integration manifest. Negative-control verification EXECUTED against the same staged scope: removing the two exact-literal dispositions from a copy of the config yields exactly 2 generic-api-key findings, both the receipted localStorage namespace constants inside dist/bundle.js (lines 36858 and 41689 of the concatenated bundle) — no other file or value is flagged, so the two dispositions remain minimal and load-bearing. No allowlist changes, no receipt assertion weakened, no scan result fabricated (tool run: gitleaks 8.30.1, official release binary)."
+      "note": "superseding executed receipt per the receipt-lineage contract (S5 no-silent-drift invariant, test/security/wp01s-final-integrity.test.js): re-pins dist/bundle.min.js at its CURRENT byte size 788498 after the authorized WP-02C CI remediation. All other 19 files are byte-identical to the wp02c-final-integration manifest. Negative-control verification EXECUTED against the same staged scope: removing the two exact-literal dispositions from a copy of the config yields exactly 2 generic-api-key findings, both the receipted localStorage namespace constants inside dist/bundle.js (lines 36858 and 41689 of the concatenated bundle) \u2014 no other file or value is flagged, so the two dispositions remain minimal and load-bearing. No allowlist changes, no receipt assertion weakened, no scan result fabricated (tool run: gitleaks 8.30.1, official release binary)."
     },
     {
       "id": "wp02c-ci-remediation-ledger-bump",
@@ -299,7 +299,7 @@
         "test/unit/wp02c-f4-numeric-integrity.test.js 17098",
         "test/unit/wp02c-shield-metrics.test.js 10596"
       ],
-      "note": "superseding executed receipt per the receipt-lineage contract (S5 no-silent-drift invariant, test/security/wp01s-final-integrity.test.js): re-pins docs/status-ledger.yml at its CURRENT byte size after the freshness-discipline ledger bump (verifiedAt refresh + wp02cCiRemediationBuildPipeline entry) that accompanies the authorized dist/ bundle regeneration, and re-confirms dist/bundle.min.js at 788498 bytes. Negative-control verification EXECUTED against the same staged scope at the wp02c-ci-remediation-minify-pipeline revision: removing the two exact-literal dispositions from a copy of the config yields exactly 2 generic-api-key findings, both the receipted localStorage namespace constants inside dist/bundle.js (lines 36858 and 41689 of the concatenated bundle) — no other file or value is flagged, so the two dispositions remain minimal and load-bearing. No allowlist changes, no receipt assertion weakened, no scan result fabricated (tool run: gitleaks 8.30.1, official release binary)."
+      "note": "superseding executed receipt per the receipt-lineage contract (S5 no-silent-drift invariant, test/security/wp01s-final-integrity.test.js): re-pins docs/status-ledger.yml at its CURRENT byte size after the freshness-discipline ledger bump (verifiedAt refresh + wp02cCiRemediationBuildPipeline entry) that accompanies the authorized dist/ bundle regeneration, and re-confirms dist/bundle.min.js at 788498 bytes. Negative-control verification EXECUTED against the same staged scope at the wp02c-ci-remediation-minify-pipeline revision: removing the two exact-literal dispositions from a copy of the config yields exactly 2 generic-api-key findings, both the receipted localStorage namespace constants inside dist/bundle.js (lines 36858 and 41689 of the concatenated bundle) \u2014 no other file or value is flagged, so the two dispositions remain minimal and load-bearing. No allowlist changes, no receipt assertion weakened, no scan result fabricated (tool run: gitleaks 8.30.1, official release binary)."
     },
     {
       "id": "wp02c-dist-remediation",
@@ -2219,6 +2219,89 @@
         "docs/status-ledger.yml": "57fa0271e5d85305fb4f31a6678d0bbd078d2267",
         "package-lock.json": "f37d78b38470bb81be5e674ecb45e06322000bea",
         "package.json": "846b803145140e2758bc7b913b892361bc2dcd06",
+        "scripts/oneoff/prepare-frozen-research.sh": "8fc78df9e626d8badbd078097f866001a73fdb59"
+      }
+    },
+    {
+      "id": "dependency-maintenance-final-byte-receipt-dec27-pr-consolidation",
+      "kind": "executed",
+      "executedAt": "2026-12-27T10:21:50.832079+00:00",
+      "baseline": "733cce82c029d0e713081be1e8a57bbd5c09c0be",
+      "tool": {
+        "name": "gitleaks",
+        "version": "8.30.1",
+        "mode": "dir staged scope",
+        "config": ".gitleaks.toml"
+      },
+      "scope": "Dependency consolidation changed files plus latest maintenance receipt paths; receipt itself excluded; repository-configured exclusions apply.",
+      "filesScanned": 20,
+      "bytesScanned": 397346,
+      "findings": 0,
+      "result": "no leaks found",
+      "manifest": [
+        ".github/dependabot.yml 1012",
+        ".github/workflows/codeql.yml 1107",
+        ".github/workflows/deploy-worker.yml 8572",
+        ".github/workflows/docs-status-check.yml 1597",
+        ".github/workflows/gate-0d-collect.yml 2604",
+        ".github/workflows/news.yml 2349",
+        ".github/workflows/release-manifest.yml 6449",
+        ".github/workflows/rollback-worker.yml 4233",
+        ".github/workflows/test-and-build.yml 5177",
+        ".github/workflows/ux01-eritrace.yml 4790",
+        ".github/workflows/ux02-eritrace.yml 9000",
+        "cf-worker/package-lock.json 145127",
+        "cf-worker/package.json 729",
+        "cf-worker/test/proxy-cache.test.js 8846",
+        "docs/audits/branch-reconciliation-2026-12-27.md 2027",
+        "docs/audits/wa01-frozen-lineage-recovery-2026-12-27.md 3974",
+        "docs/status-ledger.yml 102486",
+        "package-lock.json 82603",
+        "package.json 1789",
+        "scripts/oneoff/prepare-frozen-research.sh 2875"
+      ],
+      "sha256Manifest": {
+        ".github/dependabot.yml": "8f2e9f487f7a4715951fbdf722dc1807c978256eaac3fc2ce4da725b0fe66880",
+        ".github/workflows/codeql.yml": "62ce4d3d61e0f5b1e007287c0cb745b5fd127f57a753931ca76a6104517b14d8",
+        ".github/workflows/deploy-worker.yml": "f1aa689bebf29e88341e89a9a7584cb18022a247fb7434f4b513a5c54ce25a75",
+        ".github/workflows/docs-status-check.yml": "474fef737cfc64086126cb5b2ce67152db75e326a9ffd62a8d724b3d92aa61c3",
+        ".github/workflows/gate-0d-collect.yml": "7ecbb67a597cd56ea1d01c28e3b381f7a227e0a2b1f58b057f18620aba86f84c",
+        ".github/workflows/news.yml": "e0864772a12ffba9bd741c4a60d1db92eca1acdd09b9e4d8be1dd1917b12a1bb",
+        ".github/workflows/release-manifest.yml": "f870c9a4a924bb01b45b4c63d945ac74c2e717485a435b1cba25b47592b71731",
+        ".github/workflows/rollback-worker.yml": "718e4b69e0a0c3ac935f2b51038f036afb9ce84a2198e6250f13196489642a01",
+        ".github/workflows/test-and-build.yml": "78ee5ccb9daa29e7d9f1cf642cf857f8acf94cefe091450d1ab02214777dd335",
+        ".github/workflows/ux01-eritrace.yml": "edb2e7f932164f7f6533a5e285e633ebc8e535f0284b0f869f5b84bc33bd9d1f",
+        ".github/workflows/ux02-eritrace.yml": "40c039d35c5ac3417c6d54a821d08b7edec742912aa750939417a677674b5b9e",
+        "cf-worker/package-lock.json": "137f50e4a8bddea0aa0776df2e0b805e98ec351a0082ef72236394ad5dc76967",
+        "cf-worker/package.json": "c1f4f21bd52999df5a9bc09eec20ecf20c4964e382319f5430c415666a23bd04",
+        "cf-worker/test/proxy-cache.test.js": "028ba3582cafb00a8c4b08eb1c011e8e7c7b98d01defcba89cb4820f262c2155",
+        "docs/audits/branch-reconciliation-2026-12-27.md": "2c067f3755fd7da57844cbcf6cfb7878e28e61f9358d1cbb46fefa80417001a0",
+        "docs/audits/wa01-frozen-lineage-recovery-2026-12-27.md": "1cec97c91c36c90bbaba14d11ceab39b18dc4105a36d2bd6b4d80c7d3d957ade",
+        "docs/status-ledger.yml": "f1c99669ca420126023d43f5fc5a94b8d589370febc2354bc1e0e16cd397f4a9",
+        "package-lock.json": "566cca4e15f87b71cdd3a702d0cd4eca56479d599655c20c2fcc52c37654bd5f",
+        "package.json": "02baf326f265f09e26134348db4b48d12779f0dc17356b7a3d6336126d7668e0",
+        "scripts/oneoff/prepare-frozen-research.sh": "f2a00b17470a66eb24b606a39187b75d476e4cb237e7e8a497f9f3e7bf86f61e"
+      },
+      "gitBlobShaManifest": {
+        ".github/dependabot.yml": "17307e53e1f6d08c2b260fad9534532138e108ca",
+        ".github/workflows/codeql.yml": "e84392909bd3ba2df99d7fee9931a9b7d833326d",
+        ".github/workflows/deploy-worker.yml": "8b45d5e324f2d261a506f05d532cbbfa8726cdb8",
+        ".github/workflows/docs-status-check.yml": "7786b904c2e9fb9bd6066f6668de75dcac438b72",
+        ".github/workflows/gate-0d-collect.yml": "b35c063bc557e327b5e8a51768499c4e59eab979",
+        ".github/workflows/news.yml": "dcd2ea96b3d4e0743147f2547206998434179e81",
+        ".github/workflows/release-manifest.yml": "10cfcc96119deb6d828804021ea95ac5050e856e",
+        ".github/workflows/rollback-worker.yml": "fa6624ceb33f83e002d888b22778eb01a2a714b3",
+        ".github/workflows/test-and-build.yml": "ab335dac34e536804b7f6b3654cb9ff8627484b0",
+        ".github/workflows/ux01-eritrace.yml": "7e772a7d0dfd2c13f890a9e11e85eb4f691d9d0c",
+        ".github/workflows/ux02-eritrace.yml": "fecab344d9abecca44097305786ee7dbc16675fa",
+        "cf-worker/package-lock.json": "d37949fe8d5665fe6de9a13b5d963b07fb90364b",
+        "cf-worker/package.json": "953aa1d65140eee431d37cd834aac5d295d357ac",
+        "cf-worker/test/proxy-cache.test.js": "9f2bb8787d6e40129d917014b017a543447f709f",
+        "docs/audits/branch-reconciliation-2026-12-27.md": "392a372563395d11aab66c8771f042f9d5c6e989",
+        "docs/audits/wa01-frozen-lineage-recovery-2026-12-27.md": "c859d1ec86ba942ae078b356828a7767403b69c7",
+        "docs/status-ledger.yml": "58d71040d8c7a2b2dbb541316b0da3c5e3a718b1",
+        "package-lock.json": "1df75bf8a5a5f3d47eea9298dcb58a3ab81ffc89",
+        "package.json": "9c8987630599f26363ebdc051b861a4c77b6d9ed",
         "scripts/oneoff/prepare-frozen-research.sh": "8fc78df9e626d8badbd078097f866001a73fdb59"
       }
     }
