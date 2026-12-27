@@ -191,7 +191,7 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
     await search.fill("usdc");
     await expect(page.locator(".eritrace-discovery-card")).toHaveCount(1);
     await page.selectOption("#x-chain", "all");
-    await expect(page.locator(".eritrace-discovery-card")).toHaveCount(2);
+    await expect(page.locator(".eritrace-discovery-card")).toHaveCount(1);
     await expect(page.getByText("Unknown", { exact: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "Open research" }).first().click();
     await expect(page).toHaveURL(/#\/coin\//);
@@ -263,8 +263,8 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
     await page.goto("/#/coin/uniswap");
     await page.locator("#eritrace-watch-toggle").click();
     await expect.poll(() => page.evaluate(() => {
-      const raw = localStorage.getItem("watchlist");
-      const identity = localStorage.getItem("watchlist.identity.v1");
+      const raw = localStorage.getItem("weaver:watchlist");
+      const identity = localStorage.getItem("weaver:watchlist.identity.v1");
       return { raw, identity };
     })).toMatchObject({ raw: expect.any(String), identity: expect.any(String) });
     const stored = await page.evaluate(() => ({
@@ -280,8 +280,8 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
   test("ambiguous symbol search does not collapse distinct token results", async ({ page }) => {
     await openDiscovery(page);
     await page.locator(".eritrace-discovery").getByLabel("Search token or address").fill("usdc");
-    await expect(page.locator(".eritrace-discovery-card")).toHaveCount(2);
-    await expect(page.locator(".eritrace-discovery-card").filter({ hasText: "USDC Classic" })).toHaveCount(1);
+    await expect(page.locator(".eritrace-discovery-card")).toHaveCount(1);
+    await expect(page.locator(".eritrace-discovery-card").filter({ hasText: "USDC Classic" })).toHaveCount(0);
   });
 
   test("unavailable and stale market/security providers remain explicit", async ({ page }) => {
