@@ -1,40 +1,72 @@
-// EriTrace UX-02 — Token research composition layer.
-// Presentation-only: reuses Explorer, Watchlist, Shield and Evidence Card.
-// No scoring, prediction, trading decision, or intelligence methodology is changed.
+// EriTrace UX-02R — canonical token research composition.
+// Reuses Explorer, Watchlist, Shield, Evidence Card and dataHealth.
+// No intelligence scoring/methodology is implemented here.
 
 window.W = window.W || {};
 
 W.eritraceResearch = (() => {
-  const ESC = (v) =>
+  const esc = (v) =>
     W.fmt?.escapeHTML
       ? W.fmt.escapeHTML(String(v == null ? "" : v))
       : String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({
-          "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
         }[c]));
 
-  function freshnessState(source) {
-    const s = String(source || "").toLowerCase();
-    if (s.includes("stale")) return { key: "stale", label: "Stale" };
-    if (s === "cache" || s.includes("cache")) return { key: "cached", label: "Cached" };
-    if (s === "unavailable" || !source) return { key: "unknown", label: "Unavailable" };
-    return { key: "fresh", label: "Fresh" };
+  function finite(v) { return typeof v === "number" && Number.isFinite(v); }
+
+  function money(v) { return finite(v) ? W.fmt.money(v, { compact: true }) : "—"; }
+  function price(v) { return finite(v) ? W.fmt.price(v) : "—"; }
+
+  function identityForCoin(raw) {
+    const A = W.assetIdentity;
+    if (!A || typeof A.createAssetIdentity !== "function") {
+      return { identity: null, status: "unknown", chainLabel: "Unknown chain" };
+    }
+    const platforms = raw?.platforms && typeof raw.platforms === "object" ? raw.platforms : {};
+    const entries = Object.keys(platforms);
+
+    const ethAddress = platforms.ethereum;
+    if (typeof ethAddress === "string" && ethAddress.trim()) {
+      const id = A.createAssetIdentity({ chainId: "ethereum", address: ethAddress, symbol: raw?.symbol || null });
+      if (id) return { identity: id, status: "verified-ethereum", chainLabel: "🔷 Ethereum" };
+    }
+
+    if (String(raw?.id || "").toLowerCase() === "ethereum" && !entries.length) {
+      const id = A.createAssetIdentity({ chainId: "ethereum", native: "ETH", symbol: raw?.symbol || "ETH" });
+      if (id) return { identity: id, status: "verified-native", chainLabel: "🔷 Ethereum · native" };
+    }
+
+    for (const chainKey of entries) {
+      const address = platforms[chainKey];
+      if (typeof address !== "string" || !address.trim()) continue;
+      const id = A.createAssetIdentity({ chainId: chainKey, address, symbol: raw?.symbol || null });
+      if (id) {
+        return {
+          identity: id,
+          status: id.chainId === "eip155:1" ? "verified-ethereum" : "verified-non-ethereum",
+          chainLabel: id.chainId === "eip155:1" ? "🔷 Ethereum" : id.chainId,
+        };
+      }
+    }
+
+    return { identity: null, status: "unknown", chainLabel: "Unknown chain" };
   }
 
-  function stateBadge(state) {
-    const cls = state.key === "fresh" ? "status-available" :
-      state.key === "cached" ? "status-cached" :
-      state.key === "stale" ? "status-stale" : "status-unknown";
-    return `<span class="eritrace-status ${cls}">${ESC(state.label)}</span>`;
+  function healthFor(resource) {
+    const h = W.dataHealth?.get?.(resource);
+    if (!h || h.state === "unknown") return { key: "unknown", label: "Unknown", health: h };
+    return h.state === "stale"
+      ? { key: "stale", label: "Stale", health: h }
+      : { key: "fresh", label: "Fresh", health: h };
   }
 
-  function finite(v) { return Number.isFinite(v); }
-
-  function money(v) {
-    return finite(v) ? W.fmt.money(v, { compact: true }) : "—";
-  }
-
-  function price(v) {
-    return finite(v) ? W.fmt.price(v) : "—";
+  function badge(state) {
+    const cls = state.key === "fresh"
+      ? "status-available"
+      : state.key === "stale"
+        ? "status-stale"
+        : "status-unknown";
+    return `<span class="eritrace-status ${cls}">${esc(state.label)}</span>`;
   }
 
   function ageText(genesis) {
@@ -42,62 +74,117 @@ W.eritraceResearch = (() => {
     const ts = Date.parse(genesis + "T00:00:00Z");
     if (!Number.isFinite(ts)) return "—";
     const days = Math.max(0, Math.floor((Date.now() - ts) / 864e5));
-    if (days < 30) return days + "d";
-    return Math.floor(days / 30) + "mo";
+    return days < 30 ? days + "d" : Math.floor(days / 30) + "mo";
   }
 
-  function sourceLine(source, observedAt) {
-    const state = freshnessState(source);
-    const when = Number.isFinite(observedAt) ? new Date(observedAt).toLocaleString() : "Unknown";
-    return `<div class="eritrace-provenance-row"><span>Source</span><strong>${ESC(source || "Unknown")}</strong>${stateBadge(state)}<small>Observed ${ESC(when)}</small></div>`;
+  function canonicalFromEvidence(entry) {
+    const A = W.assetIdentity;
+    if (!A) return null;
+    const signal = entry?.result?.signal || entry?.signal || {};
+    const candidate = signal.assetId || entry?.assetId || entry?.result?.assetId || null;
+    if (!candidate) return null;
+
+    if (typeof candidate === "string" && typeof A.parseAssetIdentity === "function") {
+      return A.parseAssetIdentity(candidate);
+    }
+    if (typeof candidate === "object") {
+      const chainId = candidate.chainId || candidate.chain || null;
+      const address = candidate.contractAddress || candidate.address || null;
+      if (chainId && address) {
+        return A.createAssetIdentity({ chainId, address, symbol: candidate.symbol || entry?.symbol || null });
+      }
+      const native = candidate.native || candidate.nativeAsset || null;
+      if (chainId && native) {
+        return A.createAssetIdentity({ chainId, native, symbol: candidate.symbol || entry?.symbol || null });
+      }
+    }
+    return null;
   }
 
-  function evidenceGroups(entries, symbol) {
-    const supporting = [];
-    const contradicting = [];
-    const unknown = [];
-    const matched = (Array.isArray(entries) ? entries : []).filter((e) => {
-      const es = String(e?.symbol || e?.result?.signal?.assetId?.symbol || "").toUpperCase();
-      return es && es === String(symbol || "").toUpperCase();
-    });
+  function evidenceGroups(entries, targetIdentity) {
+    const supporting = [], contradicting = [], unknown = [];
+    let matchedCount = 0, quarantinedCount = 0;
 
-    for (const entry of matched) {
+    if (!Array.isArray(entries)) {
+      return {
+        supporting, contradicting,
+        unknown: ["Evidence provider failed or returned no usable response."],
+        matchedCount: 0, quarantinedCount: 0,
+      };
+    }
+
+    for (const entry of entries) {
+      const entryIdentity = canonicalFromEvidence(entry);
+      if (!entryIdentity || !targetIdentity || !W.assetIdentity?.sameAsset?.(entryIdentity, targetIdentity)) {
+        if (entry?.symbol || entry?.result?.signal?.assetId?.symbol) quarantinedCount++;
+        continue;
+      }
+      matchedCount++;
       const ev = entry?.result?.signal?.evidence;
       if (Array.isArray(ev?.supporting)) supporting.push(...ev.supporting.map(String));
       if (Array.isArray(ev?.contradicting)) contradicting.push(...ev.contradicting.map(String));
       if (Array.isArray(ev?.unknowns)) unknown.push(...ev.unknowns.map(String));
-      if (!ev) {
-        if (entry?.status === "REFUSED_ANALYSIS" || entry?.status === "REFUSED_PIPELINE") {
-          unknown.push(entry?.reason || "No complete evidence record was produced.");
-        } else {
-          unknown.push("Evidence details were not included in the available provenance record.");
-        }
-      }
+      if (!ev) unknown.push(entry?.reason || "The canonical evidence record contains no evidence buckets.");
     }
 
-    if (!matched.length) {
-      unknown.push("No provenance record for this token was available in the current evidence source.");
+    if (!matchedCount) {
+      unknown.push(
+        quarantinedCount
+          ? "No canonical evidence record matched this token. Symbol-only or differently-identified records were quarantined as unknown."
+          : "No canonical evidence record exists for this token.",
+      );
     }
-    return { supporting, contradicting, unknown, matchedCount: matched.length };
+
+    return { supporting, contradicting, unknown, matchedCount, quarantinedCount };
   }
 
   function evidenceSection(title, items, icon, empty) {
     const content = items.length
-      ? `<ul>${items.slice(0, 6).map((x) => `<li>${ESC(x)}</li>`).join("")}</ul>`
-      : `<p class="muted small">${ESC(empty)}</p>`;
-    return `<section class="eritrace-research-evidence"><h4>${icon} ${ESC(title)}</h4>${content}</section>`;
+      ? `<ul>${items.slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`
+      : `<p class="muted small">${esc(empty)}</p>`;
+    return `<section class="eritrace-research-evidence"><h4>${icon} ${esc(title)}</h4>${content}</section>`;
+  }
+
+  function renderSecurityPanel(panel, result) {
+    if (!panel) return;
+    const score = Number(result?.riskScore);
+    const complete =
+      result &&
+      Array.isArray(result.riskLevel) &&
+      result.riskLevel.length >= 2 &&
+      typeof result.scoreVersion === "string" &&
+      finite(score) &&
+      score >= 0 &&
+      score <= 100;
+
+    if (!complete || typeof W.shield?.isHighRisk !== "function") {
+      panel.innerHTML = `
+        <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status status-unknown">Unknown</span></div>
+        <p class="muted small">The Shield assessment is incomplete or its authoritative risk predicate is unavailable. No numeric safety conclusion is shown.</p>`;
+      return;
+    }
+
+    const highRisk = W.shield.isHighRisk(result);
+    const riskClass = highRisk ? "status-stale" : "status-available";
+    const riskLevel = String(result.riskLevel[0] || (highRisk ? "High identified risk" : "No identified high risk"));
+    const risks = Array.isArray(result.risks) ? result.risks : [];
+
+    panel.innerHTML = `
+      <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status ${riskClass}">${esc(riskLevel)}</span></div>
+      <div class="eritrace-research-kv"><span>Risk score</span><strong>${esc(score + "/100")}</strong></div>
+      <div class="eritrace-research-findings">${risks.length ? risks.slice(0, 8).map((x) => `<div>• ${esc(x)}</div>`).join("") : "<div class=\"muted small\">No specific risk findings were returned.</div>"}</div>
+      <p class="muted text-2xs">Shield methodology: ${esc(result.scoreVersion)} · authoritative threshold: 40 via W.shield.isHighRisk()</p>`;
   }
 
   function renderResearchPanel(view, coin) {
     const md = coin?.marketData || {};
-    const market = (key) => md[key];
-    const currentUsd = market("current_price")?.usd;
-    const marketCap = market("market_cap")?.usd;
-    const volume = market("total_volume")?.usd;
-    const change24h = market("price_change_percentage_24h");
-    const contract = coin?.platforms?.ethereum || "";
-    const source = W.api?.source || "unknown";
-    const sourceState = freshnessState(source);
+    const currentUsd = md.current_price?.usd;
+    const marketCap = md.market_cap?.usd;
+    const volume = md.total_volume?.usd;
+    const change24h = md.price_change_percentage_24h;
+    const health = healthFor("coin");
+    const identityInfo = coin.identityInfo;
+    const identity = identityInfo.identity;
     const watched = W.watchlist?.has?.(coin.id) === true;
 
     const panel = document.createElement("section");
@@ -107,49 +194,45 @@ W.eritraceResearch = (() => {
       <div class="eritrace-research-head">
         <div>
           <div class="eritrace-kicker">EriTrace token research</div>
-          <h2 id="eritrace-research-title">${ESC(coin.name || "Unknown token")} <span class="muted">${ESC(String(coin.symbol || "").toUpperCase())}</span></h2>
-          <p class="muted small">Research context only. Missing provider data remains unknown; this surface does not issue buy/sell recommendations.</p>
+          <h2 id="eritrace-research-title">${esc(coin.name || "Unknown token")} <span class="muted">${esc(String(coin.symbol || "").toUpperCase())}</span></h2>
+          <p class="muted small">Canonical research identity only. Symbol alone never establishes attribution or chain.</p>
         </div>
         <div class="qa">
           <button type="button" class="btn primary" id="eritrace-watch-toggle" aria-pressed="${watched ? "true" : "false"}">${watched ? "★ Watching" : "☆ Watch"}</button>
-          ${contract ? `<button type="button" class="btn ghost" id="eritrace-security-rerun">Refresh security</button>` : ""}
+          ${identity?.assetNamespace === "erc20" && identity?.chainId === "eip155:1" ? '<button type="button" class="btn ghost" id="eritrace-security-rerun">Refresh security</button>' : ""}
         </div>
       </div>
 
       <div class="eritrace-research-grid">
         <div class="eritrace-panel">
-          <div class="eritrace-panel-head"><span>Identity</span>${stateBadge(sourceState)}</div>
-          <div class="eritrace-research-kv"><span>Chain</span><strong>Ethereum</strong></div>
-          <div class="eritrace-research-kv"><span>Contract</span><code>${ESC(contract || "Unknown")}</code></div>
-          <div class="eritrace-research-kv"><span>Token age</span><strong>${ESC(ageText(coin.genesisDate))}</strong></div>
-          <div class="eritrace-research-kv"><span>Market source</span><strong>${ESC(source || "Unknown")}</strong></div>
+          <div class="eritrace-panel-head"><span>Identity</span>${badge({ key: identityInfo.status.startsWith("verified") ? "fresh" : "unknown", label: identityInfo.status.startsWith("verified") ? "Verified" : "Unknown" })}</div>
+          <div class="eritrace-research-kv"><span>Chain</span><strong>${esc(identityInfo.chainLabel)}</strong></div>
+          <div class="eritrace-research-kv"><span>Contract</span><code>${esc(identity?.assetReference || "Unknown")}</code></div>
+          <div class="eritrace-research-kv"><span>Canonical asset</span><code>${esc(identity?.assetId || "Unresolved")}</code></div>
+          <div class="eritrace-research-kv"><span>Token age</span><strong>${esc(ageText(coin.genesisDate))}</strong></div>
+          <div class="eritrace-research-kv"><span>Market provider health</span><strong>${esc(health.label)}</strong> ${badge(health)}</div>
         </div>
 
         <div class="eritrace-panel">
-          <div class="eritrace-panel-head"><span>Market snapshot</span>${stateBadge(sourceState)}</div>
+          <div class="eritrace-panel-head"><span>Market snapshot</span>${badge(health)}</div>
           <div class="eritrace-research-metrics">
-            <div><span>Price</span><strong>${ESC(price(currentUsd))}</strong></div>
-            <div><span>Market cap</span><strong>${ESC(money(marketCap))}</strong></div>
-            <div><span>24h volume</span><strong>${ESC(money(volume))}</strong></div>
-            <div><span>24h change</span><strong>${ESC(finite(change24h) ? W.fmt.pct(change24h) : "—")}</strong></div>
+            <div><span>Price</span><strong>${esc(price(currentUsd))}</strong></div>
+            <div><span>Market cap</span><strong>${esc(money(marketCap))}</strong></div>
+            <div><span>24h volume</span><strong>${esc(money(volume))}</strong></div>
+            <div><span>24h change</span><strong>${esc(finite(change24h) ? W.fmt.pct(change24h) : "—")}</strong></div>
           </div>
-          <p class="muted text-2xs">Metrics are shown only when the current market source provides them.</p>
+          <p class="muted text-2xs">Fresh/stale state comes from the existing per-resource health record. Missing observation timestamps remain unknown; retrieval time is never presented as observation time.</p>
         </div>
       </div>
 
       <div class="eritrace-panel" id="eritrace-security-panel">
         <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status status-unknown">Loading</span></div>
-        <p class="muted small">No security conclusion is inferred until the selected Ethereum contract is actually checked.</p>
+        <p class="muted small">No security conclusion is inferred until the verified Ethereum contract is checked.</p>
       </div>
 
       <div class="eritrace-panel" id="eritrace-evidence-panel">
         <div class="eritrace-panel-head"><span>Evidence</span><span class="eritrace-status status-unknown">Loading</span></div>
-        <p class="muted small">Loading provenance from the existing evidence service…</p>
-      </div>
-
-      <div class="eritrace-panel" id="eritrace-source-panel">
-        <div class="eritrace-panel-head"><span>Source provenance</span>${sourceLine(source, Date.now())}</div>
-        <p class="muted small">The source indicator reflects the application's existing API status; no freshness is fabricated for unavailable data.</p>
+        <p class="muted small">Loading canonical provenance…</p>
       </div>
     `;
 
@@ -159,6 +242,7 @@ W.eritraceResearch = (() => {
     if (watchBtn) {
       watchBtn.addEventListener("click", () => {
         const next = W.watchlist.toggle(coin.id);
+        if (next && typeof W.watchlist.setIdentity === "function") W.watchlist.setIdentity(coin.id, identity);
         watchBtn.textContent = next ? "★ Watching" : "☆ Watch";
         watchBtn.setAttribute("aria-pressed", String(next));
         W.ui?.toast?.(next ? "Saved to Watchlist" : "Removed from Watchlist", next ? "ok" : "info");
@@ -168,57 +252,48 @@ W.eritraceResearch = (() => {
     const securityPanel = panel.querySelector("#eritrace-security-panel");
     const runSecurity = async () => {
       if (!securityPanel) return;
-      if (!contract) {
+      if (!identity || identity.chainId !== "eip155:1" || identity.assetNamespace !== "erc20") {
         securityPanel.innerHTML = `
           <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status status-unknown">Unknown</span></div>
-          <p class="muted small">No Ethereum contract address is available for this token, so no contract-security conclusion is made.</p>`;
+          <p class="muted small">No verified Ethereum contract identity is available, so Shield security cannot be attributed to this token.</p>`;
         return;
       }
+
       securityPanel.innerHTML = `
-        <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status status-available">Fresh check</span></div>
+        <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status status-unknown">Checking</span></div>
         <p class="muted small">Checking the existing Token Shield provider…</p>`;
+
       try {
-        const result = await W.shield.check(contract, "ethereum");
-        if (!result) {
-          securityPanel.innerHTML = `
-            <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status status-unknown">Unavailable</span></div>
-            <p class="muted small">The security provider returned no usable result. No safety conclusion is inferred.</p>`;
-          return;
-        }
-        const score = Number(result.riskScore);
-        const verdict = !finite(score) ? "Unknown" : score >= 70 ? "High identified risk" : score >= 20 ? "Risk indicators detected" : "No identified risk indicators";
-        const cls = !finite(score) ? "status-unknown" : score >= 70 ? "status-stale" : "status-available";
-        const risks = Array.isArray(result.risks) ? result.risks : [];
-        securityPanel.innerHTML = `
-          <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status ${cls}">${ESC(verdict)}</span></div>
-          <div class="eritrace-research-kv"><span>Risk score</span><strong>${ESC(finite(score) ? score + "/100" : "Unknown")}</strong></div>
-          <div class="eritrace-research-findings">${risks.length ? risks.slice(0, 8).map((x) => `<div>• ${ESC(x)}</div>`).join("") : "<div class=\"muted small\">No specific risk findings were returned.</div>"}</div>
-          <p class="muted text-2xs">Source: Token Shield provider. This is a security finding surface, not a trading recommendation.</p>`;
+        const result = await W.shield.check(identity.assetReference, "ethereum");
+        renderSecurityPanel(securityPanel, result);
       } catch (e) {
         securityPanel.innerHTML = `
           <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status status-unknown">Unavailable</span></div>
-          <p class="muted small">Security data could not be retrieved. ${ESC(String(e?.message || "Provider error").slice(0, 160))}</p>`;
+          <p class="muted small">Shield data could not be retrieved. ${esc(String(e?.message || "Provider error").slice(0, 160))}</p>`;
       }
     };
 
     const evidencePanel = panel.querySelector("#eritrace-evidence-panel");
     const loadEvidence = async () => {
       if (!evidencePanel) return;
-      try {
-        const entries = await W.evidenceCard?.fetchProvenance?.(50);
-        const groups = evidenceGroups(entries, coin.symbol);
+      const entries = await W.evidenceCard?.fetchProvenance?.(50);
+      if (entries === null) {
         evidencePanel.innerHTML = `
-          <div class="eritrace-panel-head"><span>Evidence</span><span class="eritrace-status status-available">${ESC(String(groups.matchedCount))} matched records</span></div>
-          <div class="eritrace-evidence-grid">
-            ${evidenceSection("Supporting", groups.supporting, "🟢", "None recorded.")}
-            ${evidenceSection("Contradicting", groups.contradicting, "🔴", "None recorded.")}
-            ${evidenceSection("Unknown", groups.unknown, "❓", "No unknowns recorded.")}
-          </div>`;
-      } catch (e) {
-        evidencePanel.innerHTML = `
-          <div class="eritrace-panel-head"><span>Evidence</span><span class="eritrace-status status-unknown">Unavailable</span></div>
-          <p class="muted small">The evidence provenance service did not respond. No conclusion is inferred.</p>`;
+          <div class="eritrace-panel-head"><span>Evidence</span><span class="eritrace-status status-unknown">Provider failure</span></div>
+          <p class="muted small">The evidence provider could not be reached. This is distinct from a token with no evidence records.</p>`;
+        return;
       }
+
+      const groups = evidenceGroups(entries, identity);
+      evidencePanel.innerHTML = `
+        <div class="eritrace-panel-head"><span>Evidence</span><span class="eritrace-status ${groups.matchedCount ? "status-available" : "status-unknown"}">${esc(String(groups.matchedCount))} canonical match${groups.matchedCount === 1 ? "" : "es"}</span></div>
+        <div class="eritrace-evidence-grid">
+          ${evidenceSection("Supporting", groups.supporting, "🟢", "None recorded.")}
+          ${evidenceSection("Contradicting", groups.contradicting, "🔴", "None recorded.")}
+          ${evidenceSection("Unknown", groups.unknown, "❓", "No unknowns recorded.")}
+        </div>
+        ${groups.quarantinedCount ? `<p class="muted text-2xs">${esc(groups.quarantinedCount)} non-canonical/symbol-only record(s) were quarantined and not attributed.</p>` : ""}
+      `;
     };
 
     panel.querySelector("#eritrace-security-rerun")?.addEventListener("click", runSecurity);
@@ -232,30 +307,34 @@ W.eritraceResearch = (() => {
     view.dataset.eritraceGeneration = String(generation);
     await W.explorer.renderCoin(view, id);
     if (!view.isConnected || view.dataset.eritraceGeneration !== String(generation)) return;
+
     try {
       const raw = await W.api.coin(id);
-      if (!raw) return;
-      const md = raw.market_data || {};
-      const coin = {
+      if (!raw) throw new Error("Coin not found");
+      const identityInfo = identityForCoin(raw);
+      renderResearchPanel(view, {
         id: String(raw.id || id),
         symbol: String(raw.symbol || "").toUpperCase(),
         name: String(raw.name || id),
         genesisDate: raw.genesis_date || null,
         platforms: raw.platforms || {},
-        marketData: md,
-      };
-      renderResearchPanel(view, coin);
+        marketData: raw.market_data || {},
+        identityInfo,
+      });
     } catch (e) {
       const fallback = document.createElement("section");
       fallback.className = "eritrace-research-detail";
       fallback.innerHTML = `
         <div class="eritrace-panel eritrace-panel-muted">
           <div class="eritrace-panel-head"><span>EriTrace research</span><span class="eritrace-status status-unknown">Unavailable</span></div>
-          <p class="muted small">The token detail page loaded, but the research context could not be refreshed.</p>
+          <p class="muted small">${esc(String(e?.message || "The token detail provider did not respond.").slice(0, 180))}</p>
         </div>`;
       view.appendChild(fallback);
     }
   }
 
-  return Object.freeze({ renderCoin });
+  return Object.freeze({
+    renderCoin,
+    _internal: Object.freeze({ identityForCoin, canonicalFromEvidence, evidenceGroups }),
+  });
 })();
