@@ -1,0 +1,60 @@
+name: BD-07 method capability probe v1 (grouped logs and block receipts)
+
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: 'Exact approved method-probe branch SHA (not approval of collection or full proof)'
+        required: true
+        type: string
+      confirm_free_tier:
+        description: 'Confirm both endpoints are on free plans with sufficient unused quota and no paid overages'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bd07-provider-capability-v1 # serialize with v1; shared Infura quota
+  cancel-in-progress: false
+
+jobs:
+  capability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Validate capability-only authorization
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+        run: |
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_REF" = 'refs/heads/research/bd07-method-capability-v1'
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
+          test "$FREE_TIER_CONFIRMED" = 'true'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+      - name: Offline capability fixtures
+        run: node --test test/unit/bd-07-method-capability-v1.test.js
+      - name: Execute capability probe only
+        env:
+          BD07_METHOD_APPROVED_SHA: ${{ inputs.approved_sha }}
+          BD07_METHOD_FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+          BD07_PRIMARY_RPC_URL: ${{ secrets.BD07_PRIMARY_RPC_URL }}
+          BD07_ALCHEMY_RPC_URL: ${{ secrets.BD07_ALCHEMY_RPC_URL }}
+        run: node scripts/bd-07-method-probe/probe-v1.js
+      - name: Upload sanitized capability evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bd-07-method-capability-v1
+          path: docs/bd-07-method-probe-results/method-capability-v1.json
+          if-no-files-found: ignore
+          retention-days: 30
