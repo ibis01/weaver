@@ -1,0 +1,97 @@
+{
+  "schema": "weaver-bd07-e5b-anchor-reverification/v1",
+  "planSha256": "901cdb6499a66e4b321d586375adcec81bc5a0f84a8ef0936c106a99503ed059",
+  "sourceCaptureManifestDigest": "c132b1f7b83752751d97ce345495be357d8a9528c4e72d906afece7b43b417d0",
+  "allImmutableFramesVerified": 1756,
+  "swapEventsConsideredForDeterministicSelection": 7636,
+  "anchors": [
+    {
+      "protocolVersion": "v2",
+      "transactionHash": "0x96481f903ee41a73cef84b2cf9850962a5d1fbfd2697080f2de1555c5cc97de4",
+      "blockNumber": 20000040,
+      "blockHash": "0x8432a131bfbc6347d71b677dc44c5befe66dffaee9983032e69d775c88641427",
+      "transactionIndex": 0,
+      "swapLogIndex": 7,
+      "poolAddress": "0xb866688fa86108d1149a2a19d17512fcc9f50ad2",
+      "selectedRootFrame": {
+        "seq": 7,
+        "rawSha256": "b1279bb4a2cee643e1169221dfba8ce786751b36128d6053c67da0f8364d98ef",
+        "compressedSha256": "b142cd2fb445e50c188ce4d151a4e594c87574707237be07f6df20f3463dec04"
+      },
+      "selectedSwapLogDigest": "eecbf23e83b60f1a78ed6c722c28205d1281fb176db927ea7f4d3ca875bc73d0",
+      "selectedSwapEventDigest": "04e486c53109e113e0c9df7f5d72024cd1f9f5765a5fab7193bcd79d10e391ac",
+      "primaryHeaderFrame": {
+        "seq": 16,
+        "rawSha256": "88ec9510c61daff570e7167496b0aae6baa9dfdd34078091e30429bc54b643d2",
+        "compressedSha256": "855f40b5a43971e1fa92758bdc1d9e2e1b4b32f7660870fcbb3d530b9417ac93"
+      },
+      "independentHeaderFrame": {
+        "seq": 1754,
+        "rawSha256": "bacac9c1af2a884dbe07a51cad30af299ffaabc1cd4232eff48c41da749796db",
+        "compressedSha256": "b23fe4bae91029b2319ff7ccad66685bbc1a9f12e56f6bbf6b45a1f76cfe8e18"
+      },
+      "normalizedHeaderDigest": "10a3d3b705c7de55e60daf204e3a8dbc6e193e713837c2507d049ab136a20f4e",
+      "sanitizedHeaderDigest": "066521cc2310ba3e5f209554f89bdb8635485bdabe4b00c30f94eda36485ae11",
+      "independentBulkReceiptFrame": {
+        "seq": 885,
+        "rawSha256": "f848e19d363177b20403294ec038d3732f1335438fbd6ae7ffbf6e0320b70a9d",
+        "compressedSha256": "74f4b7ecf7c25969c9ed9754ce387f10e110c907262143b0eaa8794c0d774256"
+      },
+      "primarySelectedReceiptFrame": {
+        "seq": 1753,
+        "rawSha256": "aad2424cb76cc71976000254581f766cd4afdea26e4a68b130e6601da958f483",
+        "compressedSha256": "1eb46dafb318f32bb333cc278ffbda1e94b887105b6980c6f10519d4f7284a10"
+      },
+      "normalizedReceiptDigest": "e95cdf5e8c9a888cced3be2bd0d70122afbc7bbaad6c79cd55aad79ca11c62b7",
+      "transactionCountInHeader": 106,
+      "receiptLogCount": 22,
+      "receiptStatus": "0x1"
+    },
+    {
+      "protocolVersion": "v3",
+      "transactionHash": "0x78375d1a7ccd732864754d11cc9c6c08556da0d934254a8c3285010b376c6b13",
+      "blockNumber": 20000137,
+      "blockHash": "0xeb56b4abb8cca128eddfddee5730f2fdf4a95b7b1f1feaccbc46ba6290b5a5bf",
+      "transactionIndex": 1,
+      "swapLogIndex": 12,
+      "poolAddress": "0xf1d442933968ac7429ab4ab5966182dfdf2ce3e3",
+      "selectedRootFrame": {
+        "seq": 11,
+        "rawSha256": "1ff843a558ae3da36f692eaab86beba31d0d2dee27599c1209fb46276eb4d9a8",
+        "compressedSha256": "d33144cc5781c9079d8682fbeb9f9f58f16e885101f5ccd900cb3faf06ad9472"
+      },
+      "selectedSwapLogDigest": "e983af639b2135900934b1d6d26825e7f816ef023c0ee067b594fd90a024917a",
+      "selectedSwapEventDigest": "3240b9f19364d053ad86dece7ed3f89442e888871f38f2a60f4b0b6c7a0e6cca",
+      "primaryHeaderFrame": {
+        "seq": 75,
+        "rawSha256": "825bbf0c39aa64258a5c836d34a3bafef0acb069921a1a31ac4c34c3fd618b6b",
+        "compressedSha256": "8801a54b6b1ecdf4d28346a8370afd748d2740c20edb48577ccd780cc6ec1e16"
+      },
+      "independentHeaderFrame": {
+        "seq": 1756,
+        "rawSha256": "50974680301f6ebab96225a0427c47c4db4406b833bc92c515bb52d569c95605",
+        "compressedSha256": "70695dc9287cfa037fb51da4f52b6e31ab35987f49a5a01f220b8266c5b0a145"
+      },
+      "normalizedHeaderDigest": "1b9b4ee7fb3b8d92a3c221454d4000272ca5abf7a3689c244f6135ef66e3fe87",
+      "sanitizedHeaderDigest": "ad4811ea8376f9bdb471672e3a12c5100242db2b4640b38c1c2156683056cd40",
+      "independentBulkReceiptFrame": {
+        "seq": 944,
+        "rawSha256": "6375a21bd4b26ccbf9378629463115f29c62c1401ce996db3c94e517e5a4e848",
+        "compressedSha256": "5cd7a472009584be099b30458594a32d1b47894c6ec9dde6a8f2984a61bda794"
+      },
+      "primarySelectedReceiptFrame": {
+        "seq": 1755,
+        "rawSha256": "d9e5283d70ff08f40ff30858f8e3eddc2e6914cdea7f20fdd6e9125c2b622618",
+        "compressedSha256": "8ac3abb6ea5514d8aa276978366252656f43d57a1d541901298caa63dc1d42bc"
+      },
+      "normalizedReceiptDigest": "7dadb3d55340d42be6a5694127e38e02f016d6fdb34f4338c1ae7da441566801",
+      "transactionCountInHeader": 273,
+      "receiptLogCount": 6,
+      "receiptStatus": "0x1"
+    }
+  ],
+  "anchorDigest": "a4bd4d66600f8158d38ecf272ec29c294e740ae0d3a5d6f1351eb85c0f7a7a82",
+  "newLiveCalls": 0,
+  "liveCapabilityAccepted": false,
+  "economicBuyerAccepted": false
+}

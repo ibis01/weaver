@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T23:37:15Z'
+verifiedAt: '2026-12-27T23:53:48Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,17 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E5bOfflineEnvelopeCapability:
+    at: '2026-12-27T23:53:48Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-envelope-capability-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5b-envelope-capability/exact-archive-anchor-reverification.json
+      - docs/bd-07-proof/e5b-envelope-capability/README.md
+    note: >-
+      Offline-only exact two-transaction envelope capability plan/fixtures. Re-derived E4 V2/V3 selected anchors from all 1,756 immutable frames and 7,636 swap rows; 57 mock assertions, 424 combined BD07 fixtures passed. Four fixed proposed RPC requests, 160/40/40 estimated credits/CU, zero paid; no registered workflow, live method test, transaction originator inference, buyer or predictive acceptance.
+
 
   bd07E5aOfflineTransferObservations:
     at: '2026-12-27T23:37:15Z'
