@@ -147,11 +147,10 @@ evidence:
       - package-lock.json
     note: >-
       No EriTrace UX-02, BD-07 or frozen PEPE evidence changes are part of
-      this maintenance scope.
-    note: >-
-      Vitest 5 validation isolated on the merged dependency baseline. Worker tests
-      are serialized with --maxWorkers=1 --no-isolate to preserve a single Worker
-      module/runtime context for concurrency-sensitive integration contracts.
+      this maintenance scope. Vitest 5 validation is isolated on the merged
+      dependency baseline. Worker tests are serialized with --maxWorkers=1
+      --no-isolate to preserve a single Worker module/runtime context for
+      concurrency-sensitive integration contracts.
 
   workerDependencyRemediation:
     at: '2026-12-15T14:09:51+01:00'
