@@ -863,6 +863,7 @@ W.vault = (() => {
     "portfolio_holdings",     // portfolio.js:9  PORTFOLIO_KEY
     "portfolio_transactions", // portfolio.js:314 TX_KEY
     "watchlist",              // watchlist.js:8  KEY
+    "watchlist.identity.v1",   // watchlist.js canonical identity sidecar
     "investment_theses",      // theses.js:15   THESES_KEY
     "alerts_v2",              // alerts.js:11   KEY
     "token-unlocks",          // unlocks.js:12  KEY
@@ -22627,6 +22628,7 @@ W.watchlist = (() => {
     const l = getList();
     if (l.includes(id)) {
       saveList(l.filter((x) => x !== id));
+      clearIdentity(id);
       return false;
     }
     saveList([...l, id]);
@@ -22642,8 +22644,7 @@ W.watchlist = (() => {
     return false;
   }
 
-  function remove(id) {
-    saveList(getList().filter((x) => x !== id));
+  function clearIdentity(id) {
     try {
       const map = W.store.get(IDENTITY_KEY, {}) || {};
       delete map[id];
@@ -22651,25 +22652,28 @@ W.watchlist = (() => {
     } catch (_) {}
   }
 
+  function remove(id) {
+    saveList(getList().filter((x) => x !== id));
+    clearIdentity(id);
+  }
+
   // Optional canonical identity metadata for research continuity. The
   // existing watchlist id remains the persistence key; this sidecar never
   // changes list semantics and is only populated with an already-verified
   // identity supplied by EriTrace.
   function setIdentity(id, identity) {
-    if (!id) return false;
+    if (!id || !identity || typeof identity !== "object") return false;
     try {
+      const canonical = W.assetIdentity?.parseAssetIdentity?.(String(identity.assetId));
+      if (!canonical || canonical.assetId !== identity.assetId) return false;
       const map = W.store.get(IDENTITY_KEY, {}) || {};
-      if (!identity || typeof identity !== "object" || !identity.assetId) {
-        delete map[id];
-      } else {
-        map[id] = {
-          assetId: String(identity.assetId),
-          chainId: identity.chainId || null,
-          assetNamespace: identity.assetNamespace || null,
-          assetReference: identity.assetReference || null,
-          kind: identity.kind || null,
-        };
-      }
+      map[id] = {
+        assetId: canonical.assetId,
+        chainId: canonical.chainId,
+        assetNamespace: canonical.assetNamespace,
+        assetReference: canonical.assetReference,
+        kind: canonical.kind,
+      };
       W.store.set(IDENTITY_KEY, map);
       return true;
     } catch (_) {
@@ -22828,6 +22832,8 @@ W.watchlist = (() => {
     toggle,
     add,
     remove,
+    setIdentity,
+    getIdentity,
   };
 })();
 
@@ -23309,24 +23315,26 @@ W.explorer = (() => {
         if (mySeq !== requestSeq || !isCurrent()) return;
         const byId = new Map((Array.isArray(markets) ? markets : []).map((m) => [m.id, m]));
         const rows = base.map((x) => normalizeMarket(byId.get(x.id) || x, q)).filter(Boolean);
-        const filtered = rows.filter((x) => chain?.value === "all" || x.identityStatus === "verified-ethereum" || x.identityStatus === "verified-native");
+        const ordered = [...rows].sort((a, b) => {
+          const rank = (item) => {
+            if (item.identityStatus === "verified-ethereum" || item.identityStatus === "verified-native") return 0;
+            if (item.identityStatus === "verified-non-ethereum") return 1;
+            return 2;
+          };
+          const groupDelta = rank(a) - rank(b);
+          if (groupDelta) return groupDelta;
+          return (a.marketCapRank ?? 999999) - (b.marketCapRank ?? 999999);
+        });
+        const filtered = chain?.value === "all"
+          ? ordered
+          : ordered.filter((x) => x.identityStatus === "verified-ethereum" || x.identityStatus === "verified-native");
         const mode = sort?.value || "rank";
         filtered.sort((a,b) => mode === "volume"
           ? (b.volume ?? -Infinity) - (a.volume ?? -Infinity)
           : mode === "change"
             ? ((b.priceChange24h ?? -Infinity) - (a.priceChange24h ?? -Infinity))
             : (a.marketCapRank ?? 999999) - (b.marketCapRank ?? 999999));
-        if (chain?.value === "all") {
-          // Preserve verified non-Ethereum and unresolved candidates separately:
-          // verified rows first, then unresolved. Symbol-only rows remain visible
-          // only under All indexed and are explicitly marked Unknown chain.
-          filtered.push(...rows.filter((x) =>
-            x.identityStatus !== "verified-ethereum" &&
-            x.identityStatus !== "verified-native" &&
-            x.identityStatus !== "verified-non-ethereum"
-          ));
-          filtered.push(...rows.filter((x) => x.identityStatus === "verified-non-ethereum"));
-        }
+
         if (!isCurrent()) return;
         renderResults(filtered, q);
       } catch (e) {
@@ -38678,7 +38686,8 @@ W.eritraceResearch = (() => {
 
   function renderSecurityPanel(panel, result) {
     if (!panel) return;
-    const score = Number(result?.riskScore);
+    const rawScore = result?.riskScore;
+    const score = typeof rawScore === "number" ? rawScore : NaN;
     const complete =
       result &&
       Array.isArray(result.riskLevel) &&

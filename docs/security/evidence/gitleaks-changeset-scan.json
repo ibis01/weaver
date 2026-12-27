@@ -1042,6 +1042,75 @@
         "dist/bundle.min.js": "1754546f164c39f345c223e41dd6525943410677"
       },
       "note": "Executed by the UX-02 workflow with Gitleaks 8.30.1 and the unchanged repository .gitleaks.toml over the final source-built UX-02 changeset. This superseding receipt re-pins the generated bundles and docs/status-ledger.yml at their final byte sizes, preserving the S5 no-silent-drift lineage."
+    },
+    {
+      "id": "eritrace-ux02-final-byte-receipt-6d9a0eae",
+      "kind": "executed",
+      "executedAt": "2026-12-27T00:00:00Z",
+      "tool": {
+        "name": "gitleaks",
+        "version": "8.30.1",
+        "mode": "dir (no-git)",
+        "config": ".gitleaks.toml"
+      },
+      "scope": "Exact source-built UX-02 EriTrace changeset after the generated bundle and status-ledger publication. The standalone UX-02 receipt and central lineage receipt JSON are excluded from their own scan scope.",
+      "baseline": "6d9a0eaed31ddca8fd1b6c00e23c10c7b7c9e6d1",
+      "contentBaseline": {
+        "commit": "6d9a0eaed31ddca8fd1b6c00e23c10c7b7c9e6d1"
+      },
+      "filesScanned": 14,
+      "bytesScanned": 2934498,
+      "findings": 0,
+      "result": "no leaks found",
+      "manifest": [
+        "index.html 13323",
+        "style.css 126685",
+        "concat.js 8381",
+        "js/app.js 26217",
+        "js/features/explorer.js 37199",
+        "js/features/watchlist.js 7285",
+        "js/ui/research-workspace.js 12479",
+        "js/ui/eritrace-research.js 18411",
+        "test/e2e/ux01-eritrace-workspace.spec.js 21630",
+        "test/e2e/ux02-eritrace-research.spec.js 20036",
+        ".github/workflows/ux02-eritrace.yml 8765",
+        "docs/status-ledger.yml 99117",
+        "dist/bundle.js 1713425",
+        "dist/bundle.min.js 821545"
+      ],
+      "sha256Manifest": {
+        "index.html": "6b92310d94839202bd515e412a841f4727995b356c70b0ac0b44c36bea0c44a2",
+        "style.css": "d8afe80b7c59620ecdf1820934f336272875befee0b4e11204db8927ccda2b2d",
+        "concat.js": "91796948b8d1963ff06be6c719bca243053a1209216f0c91899e0ff2ff2af998",
+        "js/app.js": "248abd6d65d1284aef46d966cbefcb8a1ed323995c2e5ebdd8813c7cf85336b2",
+        "js/features/explorer.js": "5e2be6086e4419791ef29ed25388993c347734035283d223272a1fa074637e69",
+        "js/features/watchlist.js": "e67a8147d9fc7f41bf406c806f06bbd9ffa8dac1a06d996a9b9d64b7906b52ff",
+        "js/ui/research-workspace.js": "77748e9b498499f33a81e96eebb3fbcb3212fb1bc7620cca9469e7ab0a7f289f",
+        "js/ui/eritrace-research.js": "42d80716c6a48457177f8ecb99eade060c4fe6dc584ac5846d96d1a0dfee7f62",
+        "test/e2e/ux01-eritrace-workspace.spec.js": "2e42ab529e550b0a862ec48dd6ef32e87d7df0b00056e0c289b1c760ad5285b8",
+        "test/e2e/ux02-eritrace-research.spec.js": "4186faeae8cf4e70e11c01f1bdaade6dcc6dc10cccd4e02c8aecafe096aefda5",
+        ".github/workflows/ux02-eritrace.yml": "0417ef4d056d77e6fe4381e975087d803e0fae74fbbbe8775808f1d0b0c0f153",
+        "docs/status-ledger.yml": "9f7e5605a05b15285937a9c4956a0bbffbf83629010220f35909092f46e3ce6f",
+        "dist/bundle.js": "138fb19796181ea3ce3c35e4ebb55a67bc53c48549738b55e3e9ca960c1cc7f0",
+        "dist/bundle.min.js": "30e5d884af55db0c3b3887b11401055e6fe51751c52cab02cc4c907ec3eb1b3c"
+      },
+      "gitBlobShaManifest": {
+        "index.html": "98abf36847811255c352c0595509fa9da17cb2ca",
+        "style.css": "260e6012af50496893bd18c8927ebdff587ac3c5",
+        "concat.js": "a61e128bc710e6e1d3eb67988a0d3199a4b5abdf",
+        "js/app.js": "b637db50672ea22bcc028e8b896a4ca0a29bf5e8",
+        "js/features/explorer.js": "0d1226328c538baccd146b79dada28d708f16d79",
+        "js/features/watchlist.js": "32fe7188ffcfd1cdf9a55d462daceb9e720eb389",
+        "js/ui/research-workspace.js": "c9ff19a42f326dbf27ada6525e4ebe998170ff98",
+        "js/ui/eritrace-research.js": "5954935246858951c80d96420a7e2d6ac18f6b86",
+        "test/e2e/ux01-eritrace-workspace.spec.js": "320ff28218d255e5e6d19b9c7c04e51c980fff21",
+        "test/e2e/ux02-eritrace-research.spec.js": "a0d5685c0f64c6eddbecf258435c1b8084a90e4f",
+        ".github/workflows/ux02-eritrace.yml": "014ec0f9c5b6005513a108bbbe96fd1b9538898a",
+        "docs/status-ledger.yml": "4e7f8f5ed72fdd32f7f78412cbc714e0f4462441",
+        "dist/bundle.js": "b273c44dd9730639d41ffe1bceb55fc1b9a8e7e5",
+        "dist/bundle.min.js": "6738a645416f60026db9542f270b9776cb02b312"
+      },
+      "note": "Executed by the UX-02 workflow with Gitleaks 8.30.1 and the unchanged repository .gitleaks.toml over the final source-built UX-02 changeset. This superseding receipt re-pins the generated bundles and docs/status-ledger.yml at their final byte sizes, preserving the S5 no-silent-drift lineage."
     }
   ]
 }

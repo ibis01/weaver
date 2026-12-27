@@ -1560,7 +1560,7 @@ evidence:
       - js/features/evidence-card.js
       - test/e2e/ux02-eritrace-research.spec.js
       - .github/workflows/ux02-eritrace.yml
-    finalBytesStatus: source-built-pending-final-receipt
+    finalBytesStatus: source-built-finalizing
     ciVerification: pending-owner-authored-head
     gitleaksVerification: pending-final-byte-scan
     screenshots: pending
