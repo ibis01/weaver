@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T14:35:23Z'
+verifiedAt: '2026-12-27T15:10:23Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # News snapshot maintenance: one review branch, no forced or direct main pushes.
@@ -58,6 +58,21 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07CapabilityDispatchRegistration:
+    at: '2026-12-27T15:10:23Z'
+    claimClass: built
+    source: 'Default-branch registration only of PR #83 provider capability v1 workflow.'
+    evidenceRef:
+      - 'https://github.com/ibis01/weaver/pull/83'
+    reviewedSource: '32c7af787483a172ef238367e745c339f7b36467'
+    capabilityProbe: not-executed
+    note: >-
+      Registration only. Manual capability workflow refuses main, push,
+      wrong SHA and absent explicit free-tier confirmation before checkout.
+      Read-only artifact output, no production or full-proof provider change;
+      live probe requires separate owner approval of exact branch SHA.
+      No credentials or paid calls accessed.
 
   bd07DispatchRegistration:
     at: '2026-12-27T14:02:10Z'
