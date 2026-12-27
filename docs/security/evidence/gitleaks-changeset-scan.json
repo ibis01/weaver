@@ -1138,6 +1138,35 @@
         ".github/workflows/ux01-eritrace.yml": "72a65a0a8a0c5825335d668903ae15f434ad5a94"
       },
       "note": "Executed repository-wide PR Gitleaks check: https://github.com/ibis01/weaver/actions/runs/52070970221. This superseding receipt pins the only changed file in the receipt-covered UX-01 workflow path at its current 4,696-byte size."
+    },
+    {
+      "id": "dependency-maintenance-vitest5-94a72b71",
+      "kind": "executed",
+      "executedAt": "2026-12-27T06:56:00Z",
+      "tool": {
+        "name": "gitleaks",
+        "version": "8.30.1",
+        "mode": "repository pull_request scan",
+        "config": ".gitleaks.toml (repository config, unchanged)"
+      },
+      "baseline": "94a72b718b152a8e9055ca130a8494d1ddc76536",
+      "contentBaseline": {
+        "commit": "94a72b718b152a8e9055ca130a8494d1ddc76536"
+      },
+      "scope": "Vitest 5 dependency-maintenance head. GitHub Gitleaks pull-request check 52071735787 completed successfully on this exact head. The superseding receipt re-pins the system-path files changed by the maintenance sequence that are covered by the S5 lineage contract.",
+      "filesScanned": 2,
+      "bytesScanned": 104315,
+      "findings": 0,
+      "result": "no leaks found",
+      "manifest": [
+        "docs/status-ledger.yml 99619",
+        ".github/workflows/ux01-eritrace.yml 4696"
+      ],
+      "gitBlobShaManifest": {
+        "docs/status-ledger.yml": "9c0e3a681a5f7fb22a98527b9edd89b8ee310047",
+        ".github/workflows/ux01-eritrace.yml": "72a65a0a8a0c5825335d668903ae15f434ad5a94"
+      },
+      "note": "Executed repository-wide PR Gitleaks check: https://github.com/ibis01/weaver/actions/runs/52071735787. This superseding receipt repins docs/status-ledger.yml at 99,619 bytes and retains the 4,696-byte UX-01 workflow pin."
     }
   ]
 }
