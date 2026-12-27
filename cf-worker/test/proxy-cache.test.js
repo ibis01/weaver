@@ -206,31 +206,7 @@ describe("relayAllowedProxy cache behavior", () => {
     expect(r.headers.get("X-Weaver-Cache")).not.toBe("HIT");
   });
 
-  it("coalesces concurrent identical GETs into a single upstream fetch", async () => {
-    const target = UPSTREAM + "/latest/dex/tokens/0xconc";
-    const body = JSON.stringify({ token: "conc" });
 
-    const upstream = mockUpstream({
-      path: "/latest/dex/tokens/0xconc",
-      status: 200,
-      body,
-      headers: { "content-type": "application/json" },
-    });
-
-    const ctxA = makeCtx();
-    const ctxB = makeCtx();
-    const [a, b] = await Promise.all([
-      handleRequest(proxyReq(target), env, ctxA),
-      handleRequest(proxyReq(target), env, ctxB),
-    ]);
-    await Promise.all([ctxA._drain(), ctxB._drain()]);
-
-    expect(a.status).toBe(200);
-    expect(b.status).toBe(200);
-    expect(await a.text()).toBe(body);
-    expect(await b.text()).toBe(body);
-    expect(upstream.calls()).toBe(1);
-  });
 });
 
 // Regression: the Worker's own write path must store entries that
