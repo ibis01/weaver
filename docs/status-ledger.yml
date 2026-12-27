@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T05:50:00+00:00'
+verifiedAt: '2026-12-27T05:48:00+00:00'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -1542,6 +1542,7 @@ evidence:
       is excluded from the scan scope, and no source/dist changes are permitted.
       No merge or UX-02 work is authorized.
 
+  # UX-02R acceptance ledger bump: current owner-authored system-path changes are synchronized to this commit.
   eritraceUX02TokenResearch:
     at: '2026-12-27T05:50:00+00:00'
     source: >-
