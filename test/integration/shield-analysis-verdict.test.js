@@ -4,10 +4,8 @@ require("../../js/intelligence/unified-verdict.js");
 require("../../js/features/token-analysis.js");
 
 describe("Gem → Shield → Token Analysis → Unified Verdict", function () {
-  // This suite makes real network calls (Shield, TokenAnalysis). Under
-  // full-suite load those calls exceed the 5s default; in isolation they
-  // complete in ~1s. 15s gives headroom without masking real failures.
-  this.timeout(15000);
+  // The production orchestration runs against explicit provider fixtures.
+  // An unavailable external enrichment must not depend on internet latency.
 
   it("carries a verified Shield assessment into the Token Analysis verdict", async () => {
     const originalCheck = W.shield.check;
@@ -16,6 +14,23 @@ describe("Gem → Shield → Token Analysis → Unified Verdict", function () {
     const originalTechnical = W.technicalAnalysis;
     const originalEvents = W.events;
     const originalEvidence = W.evidence.build;
+    const originalAssess = W.securityAdapters.assess;
+    const originalFetchJson = W.providerFetch.fetchJson;
+    const fallbackCalls = [];
+    let unexpectedTransportCalls = 0;
+
+    // EVM Shield returns nested flags, so the real Gem thin-result
+    // fallback is reached. Preserve the actual adapter unavailable
+    // contract when both providers fail, rather than inventing fields
+    // that bypass fallback or manufacturing external evidence.
+    W.securityAdapters.assess = async (chain, address, options) => {
+      fallbackCalls.push({ chain, address, options });
+      return { ok: false, reason: "all-providers-failed", attempts: 2 };
+    };
+    W.providerFetch.fetchJson = async () => {
+      unexpectedTransportCalls++;
+      throw new Error("Unexpected provider transport in integration fixture");
+    };
 
     W.shield.check = async () => ({
       riskScore: 12,
@@ -71,6 +86,12 @@ describe("Gem → Shield → Token Analysis → Unified Verdict", function () {
         { symbol: "TEST" },
       );
       expect(shield.ok).to.equal(true);
+      expect(shield.mergedExternal).to.not.equal(true);
+      expect(fallbackCalls).to.deep.equal([{
+        chain: "ethereum",
+        address: "0x0000000000000000000000000000000000000001",
+        options: { merge: true, run: null },
+      }]);
 
       const report = await W.tokenAnalysis.analyze("TEST");
       expect(report.unifiedVerdict).to.exist;
@@ -89,6 +110,8 @@ describe("Gem → Shield → Token Analysis → Unified Verdict", function () {
         record.weaverSnapshot.unifiedVerdict.domains.security.status,
       ).to.equal("verified");
       expect(record.userDecision.action).to.equal("UNSET");
+      expect(fallbackCalls).to.have.length(1);
+      expect(unexpectedTransportCalls).to.equal(0);
     } finally {
       W.shield.check = originalCheck;
       W.asset.resolve = originalResolve;
@@ -96,6 +119,8 @@ describe("Gem → Shield → Token Analysis → Unified Verdict", function () {
       W.technicalAnalysis = originalTechnical;
       W.events = originalEvents;
       W.evidence.build = originalEvidence;
+      W.securityAdapters.assess = originalAssess;
+      W.providerFetch.fetchJson = originalFetchJson;
     }
   });
 });

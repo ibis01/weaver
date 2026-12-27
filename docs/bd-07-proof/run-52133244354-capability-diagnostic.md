@@ -34,3 +34,20 @@ frozen proof parameter changed.
 **Verdict: BLOCKED.** This is not a capability pass or a full historical proof.
 Any new diagnostic-only capability run requires fresh owner approval of the exact
 reviewed SHA. The prior failed artifact remains evidence and must not be replaced.
+
+## Repository CI isolation correction
+
+The first diagnostic-only head `7f2c986266732b0e1e2533190d43ed71b33e2091`
+passed unit tests and four required checks. [Test and Build 52133971947](https://github.com/ibis01/weaver/actions/runs/52133971947)
+failed twice at the pre-existing Shield integration test with 29/30 tests and
+a 15-second timeout. The test's real Gem orchestration treats the EVM
+Shield result (which contains nested flags) as thin and attempts external
+enrichment. In this test that invoked real providers; local full integration
+was 30/30, so network conditions determined acceptance.
+
+The integration fixture now supplies the adapter's actual unavailable
+result (`ok: false`, `reason: all-providers-failed`, `attempts: 2`), asserts
+the real merge-enabled fallback call with canonical Ethereum identity,
+asserts zero unintended provider transport, and restores both mocks.
+All existing verdict and history assertions remain; no runtime was modified
+or test threshold relaxed. No live BD-07 call was made.
