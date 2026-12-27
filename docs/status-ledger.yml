@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T07:35:00+00:00'
+verifiedAt: '2026-12-27T08:25:00+01:00'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -126,6 +126,29 @@ evidence:
     at: '2026-11-24T21:27:11Z'
     source: test-and-build npm audit --audit-level=high gate green at ad3d223 (root + cf-worker)
     runtimeResult: 0 known high/critical runtime advisories
+  dependencyMaintenance202612:
+    at: '2026-12-27T08:25:00+01:00'
+    source: >-
+      Consolidated dependency maintenance superseding PRs #81, #82, #79,
+      #69, #68 and #67. CodeQL is aligned to 4.39.7, setup-node to 7.2.0,
+      root minor/patch dependencies to the reviewed versions, and the
+      Cloudflare worker plugin/Wrangler update is validated with the
+      proxy-cache concurrent-GET contract (200 responses and one upstream
+      fetch). Vitest 5 remains separately staged for compatibility
+      validation and is not yet claimed accepted.
+    claimClass: built
+    supersedes: [81, 82, 79, 69, 68, 67]
+    evidenceRef:
+      - .github/dependabot.yml
+      - .github/workflows/codeql.yml
+      - cf-worker/package.json
+      - cf-worker/package-lock.json
+      - cf-worker/test/proxy-cache.test.js
+      - package.json
+      - package-lock.json
+    note: >-
+      No EriTrace UX-02, BD-07 or frozen PEPE evidence changes are part of
+      this maintenance scope.
   workerDependencyRemediation:
     at: '2026-12-15T14:09:51+01:00'
     source: >-
