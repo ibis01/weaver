@@ -1,0 +1,15 @@
+{
+  "schema": "weaver-bd07-semantic-index-plan/v1",
+  "status": "offline-adapter-only",
+  "frameStorePlanSha256": "596f1b1850727cea31a411d39811898ec0cf5760dc229fba65aa6c1d554d9d40",
+  "scope": {"chainId": 1, "fromBlock": 20000000, "toBlock": 20000999},
+  "logicalRequestCeiling": 2000,
+  "estimatedInfuraCreditCeiling": 510000,
+  "estimatedAlchemyBillingCuCeiling": 40000,
+  "estimatedAlchemyThroughputCuCeiling": 1000000,
+  "paidBudgetUsd": 0,
+  "index": {"pageSize": 4096, "maxPages": 32768, "cacheKiB": 8192, "maxScratchBytes": 272629760, "maxPools": 4096, "maxEvents": 131072},
+  "originalFullProofAccepted": false,
+  "originalStageAccepted": false,
+  "liveCaptureAccepted": false
+}
