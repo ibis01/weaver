@@ -1544,7 +1544,7 @@ evidence:
 
   # UX-02R acceptance ledger bump: current owner-authored system-path changes are synchronized to this commit.
   eritraceUX02TokenResearch:
-    at: '2026-12-27T05:50:00+00:00'
+    at: '2026-12-27T06:10:00+00:00'
     source: >-
       PR UX-02 token discovery and research composition on branch
       ux02-eritrace-token-research. Scope is presentation and routing:
@@ -1560,9 +1560,9 @@ evidence:
       - js/features/evidence-card.js
       - test/e2e/ux02-eritrace-research.spec.js
       - .github/workflows/ux02-eritrace.yml
-    finalBytesStatus: source-built-final-receipt-published
-    ciVerification: pending
-    gitleaksVerification: passed
+    finalBytesStatus: source-built-pending-final-receipt
+    ciVerification: pending-owner-authored-head
+    gitleaksVerification: pending-final-byte-scan
     screenshots: pending
     note: >-
       Generated dist is rebuilt from source by the UX-02 workflow. Final
