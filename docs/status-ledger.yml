@@ -23,7 +23,21 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T05:48:00+00:00'
+verifiedAt: '2026-12-27T06:55:00+00:00'
+
+# --- Dependency maintenance --------------------------------------------
+dependencyMaintenance:
+  at: '2026-12-27T06:55:00+00:00'
+  claimClass: built
+  pullRequest: 86
+  source: >-
+    Consolidated dependency maintenance from Dependabot PRs #81, #82, #79,
+    #69, #68 and #67. Setup-node 7.2.0 validation is complete; Vitest 5 and
+    Cloudflare Worker dependency validation remain incremental gates.
+  paidApis: false
+  preservesEriTraceUX02: true
+  preservesBD07: true
+  preservesFrozenPEPE: true
 
 # --- Deployment -------------------------------------------------------
 deployment:
