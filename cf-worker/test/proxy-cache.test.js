@@ -217,10 +217,13 @@ describe("relayAllowedProxy cache behavior", () => {
       headers: { "content-type": "application/json" },
     });
 
+    const ctxA = makeCtx();
+    const ctxB = makeCtx();
     const [a, b] = await Promise.all([
-      exports.default.fetch(proxyReq(target)),
-      exports.default.fetch(proxyReq(target)),
+      handleRequest(proxyReq(target), env, ctxA),
+      handleRequest(proxyReq(target), env, ctxB),
     ]);
+    await Promise.all([ctxA._drain(), ctxB._drain()]);
 
     expect(a.status).toBe(200);
     expect(b.status).toBe(200);
