@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T05:48:00+00:00'
+verifiedAt: '2026-12-27T07:25:00+00:00'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -1568,6 +1568,44 @@ evidence:
       Generated dist is rebuilt from source by the UX-02 workflow. Final
       acceptance remains pending until the owner-authored generated-bundle
       and receipt commit has green exact-head CI and screenshot evidence.
+
+  dependencyMaintenance20261227:
+    at: '2026-12-27T07:25:00+00:00'
+    source: >-
+      PR #87 consolidates dependency maintenance from PRs #81, #82, #79,
+      #69, #68 and #67 on current main after UX-02 merge. Scope covers
+      CodeQL 4.39.7, Dependabot CodeQL grouping, setup-node 7.2.0,
+      root minor/patch refresh, Cloudflare Vitest plugin/Wrangler refresh,
+      and separate Vitest 5 major validation. The existing proxy-cache
+      concurrent GET contract remains unchanged: successful requests must
+      return HTTP 200 and concurrent identical GETs must consume one
+      upstream fetch. No EriTrace UX-02, BD-07 or frozen PEPE evidence
+      was changed.
+    claimClass: built
+    evidenceRef:
+      - .github/dependabot.yml
+      - .github/workflows/codeql.yml
+      - .github/workflows/deploy-worker.yml
+      - .github/workflows/docs-status-check.yml
+      - .github/workflows/gate-0d-collect.yml
+      - .github/workflows/news.yml
+      - .github/workflows/release-manifest.yml
+      - .github/workflows/rollback-worker.yml
+      - .github/workflows/test-and-build.yml
+      - .github/workflows/ux01-eritrace.yml
+      - .github/workflows/ux02-eritrace.yml
+      - package.json
+      - package-lock.json
+      - cf-worker/package.json
+      - cf-worker/package-lock.json
+      - cf-worker/test/proxy-cache.test.js
+    finalBytesStatus: pending-final-byte-receipt
+    ciVerification: pending
+    gitleaksVerification: pending
+    note: >-
+      Acceptance is pending exact-head unit, integration, security, worker
+      and Playwright validation. Merge and closure of superseded dependency
+      PRs remain blocked until PR #87 is reviewed and accepted.
 
 # --- Gates and phases (claim class per entry) ----------------------------
 gates:
