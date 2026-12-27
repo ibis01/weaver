@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T23:27:48Z'
+verifiedAt: '2026-12-27T23:37:15Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,17 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E5aOfflineTransferObservations:
+    at: '2026-12-27T23:37:15Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-transfer-observation-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5a-buyer-observations/actual-archive-observation-audit.json
+      - docs/bd-07-proof/e5a-buyer-observations/README.md
+    note: >-
+      Exact owner-accepted E4 archive offline transfer-observation audit, 7,636 rows, 7,035 transactions, 6,278 unique exact pool-side log pairs, not economic buyers. All 7,636 economic-buyer rows and outcomes remain UNRESOLVED; no wallet attribution or predictive claim. No live requests or new scope. Separate E5b evidence proposal only.
+
 
   bd07E4ScopedCaptureReplayAcceptance:
     at: '2026-12-27T23:27:48Z'

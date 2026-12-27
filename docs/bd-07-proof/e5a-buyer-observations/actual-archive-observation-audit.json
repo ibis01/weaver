@@ -1,0 +1,45 @@
+{
+  "schema": "weaver-bd07-buyer-transfer-observation-audit/v1",
+  "scope": {
+    "chainId": 1,
+    "fromBlock": 20000000,
+    "toBlock": 20000999
+  },
+  "acceptedE4ReceiptSha256": "512682fd0a33c844a1701b71fdc85078516ff54bedbaa80559d9291aaa0af9c9",
+  "captureManifestDigest": "c132b1f7b83752751d97ce345495be357d8a9528c4e72d906afece7b43b417d0",
+  "frameStoreManifestDigest": "fc98096c528901af2a934163f3d5cc23cbb6c0e30e45aa1608377c6ede3918a2",
+  "evidenceMode": "accepted-bounded-archive-offline-observation-only",
+  "counts": {
+    "EXACT_UNIQUE_POOL_TRANSFER_PAIR": 6278,
+    "AMBIGUOUS_POOL_TRANSFER_OBSERVATION": 1167,
+    "RAW_AMOUNT_MISMATCH": 188,
+    "SHARED_TRANSFER_ACROSS_TARGET_LEGS": 2,
+    "NO_SIMPLE_DIRECTIONAL_POOL_FLOW": 1
+  },
+  "protocol": {
+    "v2": 7212,
+    "v3": 424
+  },
+  "denominator": {
+    "allSwapEvents": 7636,
+    "distinctSwapTransactions": 7035,
+    "allUnresolved": 7636
+  },
+  "economicBuyerLabels": {
+    "DIRECT_ORIGINATOR": 0,
+    "TRACED_ECONOMIC_RECIPIENT": 0,
+    "INTERMEDIARY": 0,
+    "UNRESOLVED": 7636
+  },
+  "economicBuyerAccepted": false,
+  "originalFullProofAccepted": false,
+  "originalStageAccepted": false,
+  "independentLiveMultiReplayVerified": false,
+  "predictiveValidationAccepted": false,
+  "allTransferObservationsAreLogShapeOnly": true,
+  "allOutcomeLabelsUnresolved": true,
+  "outputBytes": 28801749,
+  "outputSha256": "2d0f25b425446c0d3899b8e5b52758cea334268f8315e98b9222d7ae38a3d31a",
+  "headerTransactionsObserved": 131794,
+  "newLiveCalls": 0
+}
