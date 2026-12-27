@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T17:06:49Z'
+verifiedAt: '2026-12-27T17:45:21Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # News snapshot maintenance: one review branch, no forced or direct main pushes.
@@ -58,6 +58,17 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07LeadingPrefixStageWorkflowRegistration:
+    at: '2026-12-27T17:45:21Z'
+    claimClass: built
+    source: '.github/workflows/bd-07-stage-leading-prefix-v1.yml'
+    note: >-
+      Register only the separately reviewed manual-only workflow for
+      the fixed leading 1000-block stage. Main/push cannot execute it;
+      exact stage branch, approved SHA and free-plan confirmation
+      required. Original 10000-block proof remains blocked; no stage
+      or full proof executed or accepted by this registration.
 
   bd07FullProofAmendmentWorkflowRegistration:
     at: '2026-12-27T17:06:49Z'
