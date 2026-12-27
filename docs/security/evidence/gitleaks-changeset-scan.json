@@ -2032,7 +2032,7 @@
         ".github/workflows/rollback-worker.yml": "403fa9b8d96d5051c98cd087113514f6b273c8f033c2ac50539a205a10cc537d",
         ".github/workflows/test-and-build.yml": "ffc887f419753bc616906a6a03f6b35ae1de87bb6afde314542ad84cc4388764",
         ".github/workflows/ux01-eritrace.yml": "5fd96207ff829718e0a0b31010089a787c226d86097aee601fb6429d8aabd4d8",
-        ".github/workflows/ux02-eritrace.yml": "aa3e73cebb0a31d6be3b21ff36c1a1c7e21ec9d5fcf55a44b1102f2dd5a0e1c7e21ec9d5fcf55a44b1102f2dd5a0e1c1",
+        ".github/workflows/ux02-eritrace.yml": "393929cc80ffccb5b90b418c7ef61daa49ec2c53",
         "cf-worker/package-lock.json": "6e33361a248c74941a060b33e22189c7987e3212618bf221bc616b26fb9bbca8",
         "cf-worker/package.json": "d77ce7470986a7ef2dcbf20091f9d78a46d8497c34871cce122fa9e2b5c64514",
         "cf-worker/test/proxy-cache.test.js": "386dfc77d57bbdf1f201298e429a396936b3c4c590fca6175eee78a05c030a4c",
