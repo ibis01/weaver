@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T21:57:28Z'
+verifiedAt: '2026-12-27T23:27:48Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -60,13 +60,25 @@ deployment:
 # --- Evidence streams ---------------------------------------------------
 evidence:
 
+  bd07E4ScopedCaptureReplayAcceptance:
+    at: '2026-12-27T23:27:48Z'
+    claimClass: passed
+    source: docs/bd-07-proof/e4-scoped-evidence/run-52180011204/owner-accepted-receipt.json
+    evidenceRef:
+      - docs/bd-07-proof/e4-scoped-evidence/run-52180011204/owner-accepted-receipt.json
+    note: >-
+      Owner accepted E4 bounded single historical capture and offline replay only. Run 52180011204, 1,756 successful logical requests, 48 pools, 7,636 distinct swap events, all 868 observed swap blocks independently reconciled, offline clean/resume and immutable hashes verified.
+      Two factory-only blocks lack independent bulk receipts, provider billing unverified. Original full/staged/repeated-live proofs, economic-buyer attribution and predictive validation remain unaccepted; PR83 not merged.
+
+
   bd07E4GuardedFramedWorkflowRegistration:
-    at: '2026-12-27T21:57:28Z'
+    at: '2026-12-27T21:58:47Z'
     claimClass: built
     source: .github/workflows/bd-07-capture-framed-v1.yml
     note: >-
-      Manual-only read-only registration candidate, immutable source 88c0c77def84c4530acc61ce3674df4be9f65125 and plan a075acd8fa558a8ef92b83f5ba242847ba114172eb3b1772d8f0ba3fd86bd9cc;
-      exact head, prior version dispatch, free-attestation and branch guards. Offline shell, mock authorization/duplicate and framed artifact checks passed. No live execution, proof acceptance, registration merge or paid usage.
+      Registration-only proposal; exact workflow blob 152eee19fd46d008b5599dc256076a2499e334d6 from evidence branch candidate 9da0ff915ccfc8b57fb00abe57f783294f93e592.
+      Reviewed source 88c0c77def84c4530acc61ce3674df4be9f65125 and plan a075acd8fa558a8ef92b83f5ba242847ba114172eb3b1772d8f0ba3fd86bd9cc; manual branch/SHA/free and one-dispatch guards; main and pushes cannot activate.
+      Offline mock guard/archive checks passed; no live execution or proof acceptance.
 
   bd07E4GuardedFramedTransport:
     at: '2026-12-27T21:44:00Z'

@@ -1,0 +1,10 @@
+{
+  "schema": "weaver-bd07-e4c-process/v1",
+  "sourceSha": "9da0ff915ccfc8b57fb00abe57f783294f93e592",
+  "reviewedSourceSha": "88c0c77def84c4530acc61ce3674df4be9f65125",
+  "planSha256": "a075acd8fa558a8ef92b83f5ba242847ba114172eb3b1772d8f0ba3fd86bd9cc",
+  "workflowRunId": "52180011204",
+  "runAttempt": 1,
+  "captureExit": 0,
+  "captureManifestPresent": true
+}
