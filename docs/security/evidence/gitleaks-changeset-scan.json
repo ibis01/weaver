@@ -1665,7 +1665,7 @@
     {
       "id": "dependency-maintenance-final-byte-receipt-6092830a-current",
       "kind": "executed",
-      "executedAt": "2026-12-27T08:12:00Z",
+      "executedAt": "2026-12-27T08:02:12Z",
       "tool": {
         "name": "gitleaks",
         "version": "8.24.3",
@@ -1739,7 +1739,7 @@
         "package.json": "846b803145140e2758bc7b913b892361bc2dcd06",
         "docs/status-ledger.yml": "9bf31825492a4e7a6c06ed76790f12a1a59bd588"
       },
-      "note": "Repository-configured Gitleaks 8.24.3 passed with zero findings on the exact current maintenance tree; the receipt file itself is excluded.",
+      "note": "Repository-configured Gitleaks 8.24.3 run 52078606765 completed with zero findings on the exact maintenance tree; receipt file excluded from the scan scope.",
       "workflowRun": 52078606765
     }
   ]
