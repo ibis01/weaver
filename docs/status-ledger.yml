@@ -23,7 +23,19 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T11:05:00+01:00'
+verifiedAt: '2026-12-27T09:59:27Z'
+
+# --- WA-01 research lineage recovery ----------------------------------
+wa01ResearchLineage:
+  claimClass: built
+  source: docs/audits/wa01-frozen-lineage-recovery-2026-12-27.md
+  note: >-
+    Recovered exact freeze-era profiler and original verifier in an
+    isolated research checkout. Offline replay passed original chain
+    12/12 and verifier 416/416; all original Gate 0d hashes matched.
+    Proposed collection workflow has not run live; no experimental
+    parameter, frozen record, results, application runtime or phase
+    verdict changed.
 
 # --- Deployment -------------------------------------------------------
 deployment:
