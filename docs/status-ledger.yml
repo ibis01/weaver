@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T09:00:00+01:00'
+verifiedAt: '2026-12-27T09:15:00+01:00'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -127,14 +127,14 @@ evidence:
     source: test-and-build npm audit --audit-level=high gate green at ad3d223 (root + cf-worker)
     runtimeResult: 0 known high/critical runtime advisories
   dependencyMaintenance202612:
-    at: '2026-12-27T09:00:00+01:00'
+    at: '2026-12-27T09:15:00+01:00'
     source: >-
       Consolidated dependency maintenance superseding PRs #81, #82, #79,
       #69, #68 and #67. CodeQL is aligned to 4.39.7, setup-node to 7.2.0,
       root minor/patch dependencies to the reviewed versions, and the
       Cloudflare worker plugin/Wrangler update is validated with the
       proxy-cache concurrent-GET contract (200 responses and one upstream
-      fetch). Vitest 5 remains separately staged for compatibility validation and is not yet claimed accepted. Security receipt S5 now selects current coverage by exact SHA-256 match.
+      fetch). Vitest 5 remains separately staged for compatibility validation and is not yet claimed accepted. S5 uses exact SHA-256 coverage for the current maintenance receipt while preserving historical byte-manifest lineage.
     claimClass: built
     supersedes: [81, 82, 79, 69, 68, 67]
     evidenceRef:
