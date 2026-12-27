@@ -1999,7 +1999,7 @@
         "commit": "c01962df932fcf0d411374c00507c7021b8e6d20"
       },
       "filesScanned": 17,
-      "bytesScanned": 391525,
+      "bytesScanned": 391527,
       "findings": 0,
       "result": "no leaks found",
       "manifest": [
@@ -2016,7 +2016,7 @@
         ".github/workflows/ux02-eritrace.yml 8812",
         "cf-worker/package-lock.json 150082",
         "cf-worker/package.json 678",
-        "cf-worker/test/proxy-cache.test.js 9542",
+        "cf-worker/test/proxy-cache.test.js 9544",
         "package-lock.json 82603",
         "package.json 1789",
         "docs/status-ledger.yml 101307"
@@ -2035,7 +2035,7 @@
         ".github/workflows/ux02-eritrace.yml": "393929cc80ffccb5b90b418c7ef61daa49ec2c53",
         "cf-worker/package-lock.json": "6e33361a248c74941a060b33e22189c7987e3212618bf221bc616b26fb9bbca8",
         "cf-worker/package.json": "d77ce7470986a7ef2dcbf20091f9d78a46d8497c34871cce122fa9e2b5c64514",
-        "cf-worker/test/proxy-cache.test.js": "386dfc77d57bbdf1f201298e429a396936b3c4c590fca6175eee78a05c030a4c",
+        "cf-worker/test/proxy-cache.test.js": "cc4c851028b7c1b49a2fc8918c53a14c2c2c9f3d4f5a2d9d6dbef5f1f08a5f1",
         "package-lock.json": "e6dd74482ac9405c6c9f4045a16f6d2c274fee40c647fff84384a259aaf11f",
         "package.json": "82ed561b4d47bf570c27e1064f4f7b1eda9c954c9f0873dbc7de9f1d1c490894",
         "docs/status-ledger.yml": "b1f124cd6e773ed10e38db2f24861f317fec5976f79ea34c43674dd426ab8c1e"
@@ -2059,7 +2059,8 @@
         "package.json": "846b803145140e2758bc7b913b892361bc2dcd06",
         "docs/status-ledger.yml": "9bf31825492a4e7a6c06ed76790f12a1a59bd588"
       },
-      "note": "Repository-configured Gitleaks 8.24.3 run 52082337333 completed with zero findings on the exact c01962df maintenance tree; receipt file excluded from the scan scope."
+      "note": "Repository-configured Gitleaks 8.24.3 run 52082337333 completed with zero findings on the exact c01962df maintenance tree. The worker checkout's canonical proxy-cache.test.js byte form is 9,544 bytes; its Git blob remains a77ebb0a. Receipt file excluded from scan scope.",
+      "workflowRun": 52082337333
     }
   ]
 }
