@@ -67,8 +67,8 @@
     },
     {
       "path": "docs/status-ledger.yml",
-      "bytes": 98999,
-      "sha256": "ac4fd8ca1b0237844890097f1ce132eb7d4a16c994a8b4666aef1a2110262e0e"
+      "bytes": 98977,
+      "sha256": "6e65e481876c3152e8c6f8a8f9ba255b79be441c9d1070d85983585f26a63993"
     },
     {
       "path": "dist/bundle.js",
