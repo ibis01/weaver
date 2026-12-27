@@ -305,30 +305,64 @@ W.eritraceResearch = (() => {
     if (!view) return;
     const generation = (Number(view.dataset.eritraceGeneration || 0) || 0) + 1;
     view.dataset.eritraceGeneration = String(generation);
-    await W.explorer.renderCoin(view, id);
-    if (!view.isConnected || view.dataset.eritraceGeneration !== String(generation)) return;
+    const isCurrent = () =>
+      view.isConnected &&
+      view.dataset.eritraceGeneration === String(generation) &&
+      location.hash.slice(2).split('/')[0] === 'coin';
+
+    const legacyMarket = document.createElement('div');
+    legacyMarket.className = 'eritrace-legacy-market-detail';
 
     try {
+      await W.explorer.renderCoin(legacyMarket, id);
+      if (!isCurrent()) return;
+
       const raw = await W.api.coin(id);
-      if (!raw) throw new Error("Coin not found");
+      if (!raw) throw new Error('Coin not found');
       const identityInfo = identityForCoin(raw);
-      renderResearchPanel(view, {
+      const coin = {
         id: String(raw.id || id),
-        symbol: String(raw.symbol || "").toUpperCase(),
+        symbol: String(raw.symbol || '').toUpperCase(),
         name: String(raw.name || id),
         genesisDate: raw.genesis_date || null,
         platforms: raw.platforms || {},
         marketData: raw.market_data || {},
         identityInfo,
-      });
+      };
+
+      view.innerHTML = '';
+      renderResearchPanel(view, coin);
+      if (!isCurrent()) return;
+
+      const details = document.createElement('section');
+      details.className = 'eritrace-panel eritrace-detailed-market';
+      details.setAttribute('aria-labelledby', 'eritrace-detailed-market-title');
+      const heading = document.createElement('h3');
+      heading.id = 'eritrace-detailed-market-title';
+      heading.textContent = 'Detailed market data';
+      details.appendChild(heading);
+      const intro = document.createElement('p');
+      intro.className = 'muted small';
+      intro.textContent = 'Existing Explorer market/chart functionality is retained below the research hierarchy.';
+      details.appendChild(intro);
+      details.appendChild(legacyMarket);
+      view.appendChild(details);
     } catch (e) {
-      const fallback = document.createElement("section");
-      fallback.className = "eritrace-research-detail";
-      fallback.innerHTML = `
-        <div class="eritrace-panel eritrace-panel-muted">
-          <div class="eritrace-panel-head"><span>EriTrace research</span><span class="eritrace-status status-unknown">Unavailable</span></div>
-          <p class="muted small">${esc(String(e?.message || "The token detail provider did not respond.").slice(0, 180))}</p>
-        </div>`;
+      if (!isCurrent()) return;
+      view.innerHTML = '';
+      const fallback = document.createElement('section');
+      fallback.className = 'eritrace-research-detail';
+      const card = document.createElement('div');
+      card.className = 'eritrace-panel eritrace-panel-muted';
+      const head = document.createElement('div');
+      head.className = 'eritrace-panel-head';
+      head.innerHTML = '<span>EriTrace research</span><span class="eritrace-status status-unknown">Unavailable</span>';
+      const msg = document.createElement('p');
+      msg.className = 'muted small';
+      msg.textContent = String(e?.message || 'The token detail provider did not respond.').slice(0, 180);
+      card.appendChild(head);
+      card.appendChild(msg);
+      fallback.appendChild(card);
       view.appendChild(fallback);
     }
   }
