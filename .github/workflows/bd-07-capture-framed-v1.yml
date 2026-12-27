@@ -1,0 +1,219 @@
+name: BD-07 E4c bounded framed capture-once v1
+
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: 'Exact owner-approved final evidence-branch SHA (1,000 blocks, one capture only)'
+        required: true
+        type: string
+      confirm_free_tier:
+        description: 'Both accounts free-only, sufficient unused quota, no paid overages'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: bd07-provider-capability-v1
+  cancel-in-progress: false
+
+env:
+  REVIEWED_SOURCE_SHA: 88c0c77def84c4530acc61ce3674df4be9f65125
+  REVIEWED_PLAN_SHA256: a075acd8fa558a8ef92b83f5ba242847ba114172eb3b1772d8f0ba3fd86bd9cc
+  CAPTURE_DIR: docs/bd-07-proof/e4-framed-capture-results
+
+jobs:
+  capture-once:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/docs/bd-00-reference-architecture' && github.run_attempt == '1' && inputs.approved_sha == github.sha && inputs.confirm_free_tier == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 210
+    steps:
+      - name: Validate explicit one-run owner authorization
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+        run: |
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/docs/bd-00-reference-architecture
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$FREE_TIER_CONFIRMED" = true
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
+          [[ "$APPROVED_SHA" =~ ^[a-f0-9]{40}$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+      - name: Bind exact reviewed source tree and plan (before secrets)
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$REVIEWED_SOURCE_SHA" "$GITHUB_SHA"
+          git diff --name-only "$REVIEWED_SOURCE_SHA" "$GITHUB_SHA" | sort > "$RUNNER_TEMP/e4-actual-change"
+          printf '%s\n' .github/workflows/bd-07-capture-framed-v1.yml docs/security/evidence/gitleaks-changeset-scan.json docs/status-ledger.yml | sort > "$RUNNER_TEMP/e4-allowed-change"
+          cmp "$RUNNER_TEMP/e4-actual-change" "$RUNNER_TEMP/e4-allowed-change"
+          printf '%s  %s\n' "$REVIEWED_PLAN_SHA256" docs/bd-07-proof/capture-framed-live-plan-v1.json | sha256sum -c -
+          test ! -e "$CAPTURE_DIR"
+          printf '%s\n' "globalThis.fetch=()=>{throw new Error('network forbidden in offline E4c')};" > "$RUNNER_TEMP/e4-no-fetch.cjs"
+      - name: Offline framed transport and evidence fixtures (no provider secrets)
+        timeout-minutes: 15
+        run: |
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e4-no-fetch.cjs" node --test \
+            test/unit/bd-07-capture-framed-live-v1.test.js \
+            test/unit/bd-07-capture-semantic-index-v1.test.js \
+            test/unit/bd-07-capture-frame-store-v1.test.js \
+            test/unit/bd-07-capture-live-v1.test.js \
+            test/unit/bd-07-capture-acquisition-v1.test.js \
+            test/unit/bd-07-capture-replay-v1.test.js
+      - name: Refuse any earlier dispatch of this version on evidence branch
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+        run: |
+          node - <<'NODE'
+          const a=require('node:assert/strict');
+          (async()=>{
+            a.equal(process.env.GITHUB_API_URL,'https://api.github.com');
+            a.equal(process.env.GITHUB_REPOSITORY,'ibis01/weaver');
+            a.equal(process.env.GITHUB_REF,'refs/heads/docs/bd-00-reference-architecture');
+            a.match(process.env.GITHUB_SHA,/^[a-f0-9]{40}$/);
+            a.match(process.env.GITHUB_RUN_ID,/^[0-9]+$/);
+            a.match(process.env.GITHUB_RUN_NUMBER,/^[0-9]+$/);
+            a(process.env.GH_READ_TOKEN);
+            const branch='docs/bd-00-reference-architecture';
+            const u=new URL('/repos/ibis01/weaver/actions/workflows/bd-07-capture-framed-v1.yml/runs','https://api.github.com');
+            u.search=new URLSearchParams({event:'workflow_dispatch',branch,per_page:'100'});
+            const r=await fetch(u,{headers:{authorization:'Bearer '+process.env.GH_READ_TOKEN,accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(15000)});
+            if(!r.ok) throw Error('RUN_GUARD_UNAVAILABLE');
+            const j=await r.json(),id=Number(process.env.GITHUB_RUN_ID),n=Number(process.env.GITHUB_RUN_NUMBER);
+            a(Number.isSafeInteger(id)&&Number.isSafeInteger(n)&&Number.isSafeInteger(j.total_count)&&j.total_count>=1&&j.total_count<=100&&Array.isArray(j.workflow_runs)&&j.workflow_runs.length===j.total_count);
+            a(j.workflow_runs.every(x=>Number.isSafeInteger(x.id)&&Number.isSafeInteger(x.run_number)&&x.head_branch===branch&&x.event==='workflow_dispatch'));
+            a.equal(new Set(j.workflow_runs.map(x=>x.id)).size,j.total_count);
+            a.equal(j.workflow_runs.filter(x=>x.id===id&&x.run_number===n&&x.head_sha===process.env.GITHUB_SHA&&x.run_attempt===1).length,1);
+            // A cancelled or failed earlier run still consumes this version's
+            // one-time authorization. New metadata SHA cannot bypass it.
+            if(j.workflow_runs.some(x=>x.run_number<n||x.id<id))throw Error('E4C_VERSION_ALREADY_DISPATCHED');
+            console.log('First manual run of E4c evidence branch verified.');
+          })().catch(()=>{console.error('E4C_SINGLE_DISPATCH_GUARD_REFUSED');process.exitCode=1;});
+          NODE
+      - name: Single guarded framed network capture (only provider-secret step)
+        timeout-minutes: 125
+        env:
+          BD07_FRAME_CAPTURE_APPROVED_SHA: ${{ inputs.approved_sha }}
+          BD07_FRAME_CAPTURE_FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+          BD07_FRAME_CAPTURE_VERSION: v1
+          BD07_PRIMARY_RPC_URL: ${{ secrets.BD07_PRIMARY_RPC_URL }}
+          BD07_ALCHEMY_RPC_URL: ${{ secrets.BD07_ALCHEMY_RPC_URL }}
+        run: |
+          set +e
+          node scripts/bd-07-proof/capture-framed-live-v1.js capture
+          result=$?
+          set -e
+          mkdir -p "$CAPTURE_DIR"
+          E4_CAPTURE_EXIT="$result" NODE_OPTIONS="--require=$RUNNER_TEMP/e4-no-fetch.cjs" node - <<'NODE'
+          const fs=require('node:fs'),dir=process.env.CAPTURE_DIR;
+          fs.writeFileSync(dir+'/capture-process.json',JSON.stringify({schema:'weaver-bd07-e4c-process/v1',sourceSha:process.env.GITHUB_SHA,
+            reviewedSourceSha:process.env.REVIEWED_SOURCE_SHA,planSha256:process.env.REVIEWED_PLAN_SHA256,workflowRunId:process.env.GITHUB_RUN_ID,
+            runAttempt:1,captureExit:Number(process.env.E4_CAPTURE_EXIT),captureManifestPresent:fs.existsSync(dir+'/capture-manifest.json')},null,2)+'\n',{mode:0o600});
+          NODE
+          test "$result" -eq 0
+      - name: Require complete guarded network manifest and exact metered bounds
+        run: |
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e4-no-fetch.cjs" node - <<'NODE'
+          const a=require('node:assert/strict'),R=require('./scripts/bd-07-proof/capture-framed-live-v1');
+          const {p,reader}=R.openCapture(process.env.CAPTURE_DIR),l=p.estimatedIssuedLedger,m=reader.manifest;
+          a.equal(p.sourceSha,process.env.GITHUB_SHA);
+          a.equal(p.planSha256,process.env.REVIEWED_PLAN_SHA256);
+          a.deepEqual(p.scope,{chainId:1,fromBlock:20000000,toBlock:20000999});
+          a.equal(p.evidenceMode,'guarded-network');a.equal(p.fixtureOnly,false);a.equal(p.captureComplete,true);
+          a.equal(p.ownerFreeTierConfirmed,true);a.equal(p.billingIndependentlyVerified,false);a.equal(p.paidBudgetUsd,0);
+          a(Number.isSafeInteger(p.liveCalls)&&p.liveCalls>0&&p.liveCalls<=2000);
+          for(const n of [p.logicalAttemptsReserved,p.issuedHttpEnvelopes,p.retainedFrames,l.logicalRequests,l.httpEnvelopes,m.counts.frames])a.equal(n,p.liveCalls);
+          a(l.primaryCredits<=510000&&l.independentBillingCu<=40000&&l.independentThroughputCu<=1000000);
+          a(m.counts.rawTotalBytes<=1073741824&&m.counts.compressedFrameBytes<=268435456);
+          a(p.journal.journalBytes<=4194304&&p.peakIndexScratchBytes<=272629760);
+          for(const k of ['originalFullProofAccepted','originalStageAccepted','liveCaptureAccepted','independentLiveMultiReplayVerified'])a.equal(p[k],false);
+          NODE
+      - name: Offline replay clean 1
+        run: NODE_OPTIONS="--require=$RUNNER_TEMP/e4-no-fetch.cjs" node scripts/bd-07-proof/capture-framed-live-v1.js clean-1 "$CAPTURE_DIR" "$CAPTURE_DIR/offline-replay"
+      - name: Offline replay clean 2
+        run: NODE_OPTIONS="--require=$RUNNER_TEMP/e4-no-fetch.cjs" node scripts/bd-07-proof/capture-framed-live-v1.js clean-2 "$CAPTURE_DIR" "$CAPTURE_DIR/offline-replay"
+      - name: Offline interruption and fsynced checkpoint (exact exit 10)
+        run: |
+          set +e
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e4-no-fetch.cjs" node scripts/bd-07-proof/capture-framed-live-v1.js interrupted "$CAPTURE_DIR" "$CAPTURE_DIR/offline-replay"
+          result=$?
+          set -e
+          test "$result" -eq 10
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e4-no-fetch.cjs" node - <<'NODE'
+          const fs=require('node:fs'),a=require('node:assert/strict'),d=process.env.CAPTURE_DIR;
+          const p=JSON.parse(fs.readFileSync(d+'/capture-manifest.json')),c=JSON.parse(fs.readFileSync(d+'/offline-replay/capture-checkpoint.json'));
+          a.equal(c.schema,'weaver-bd07-framed-checkpoint/v1');a.equal(c.captureManifestDigest,p.manifestDigest);
+          a.equal(c.frameStoreManifestDigest,p.frameStoreManifestDigest);a.equal(c.planSha256,p.planSha256);
+          a(Number.isSafeInteger(c.cursor)&&c.cursor>0&&c.cursor<p.retainedFrames);
+          for(const k of ['checkpointDigest','prefixFrameChainDigest','partialSemanticDigest'])a.match(c[k],/^[a-f0-9]{64}$/);
+          fs.writeFileSync(d+'/interruption-process.json',JSON.stringify({schema:'weaver-bd07-e4c-interruption/v1',captureManifestDigest:p.manifestDigest,checkpointDigest:c.checkpointDigest,exitCode:10},null,2)+'\n');
+          NODE
+      - name: Offline resume (fresh index and verified prefix)
+        run: NODE_OPTIONS="--require=$RUNNER_TEMP/e4-no-fetch.cjs" node scripts/bd-07-proof/capture-framed-live-v1.js resume "$CAPTURE_DIR" "$CAPTURE_DIR/offline-replay"
+      - name: Offline final replay equality and explicit review boundary
+        run: |
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e4-no-fetch.cjs" node scripts/bd-07-proof/capture-framed-live-v1.js finalize "$CAPTURE_DIR" "$CAPTURE_DIR/offline-replay"
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e4-no-fetch.cjs" node - <<'NODE'
+          const fs=require('node:fs'),a=require('node:assert/strict'),d=process.env.CAPTURE_DIR;
+          const read=f=>JSON.parse(fs.readFileSync(d+'/'+f,'utf8'));
+          const p=read('capture-manifest.json'),one=read('offline-replay/clean-1.json'),two=read('offline-replay/clean-2.json'),res=read('offline-replay/resume.json'),f=read('offline-replay/capture-replay-manifest.json');
+          a.deepEqual(one,two);a.deepEqual(one,res);a.deepEqual(f,{...one,offlineReplayVerified:true,reviewRequired:true});
+          for(const k of ['canonicalEventDigest','canonicalPoolDigest','canonicalCoverageDigest','observedHeaderDigest']){a.match(f[k],/^[a-f0-9]{64}$/);a.equal(f[k],p.semantic[k]);}
+          a.equal(f.captureManifestDigest,p.manifestDigest);a.equal(f.frameStoreManifestDigest,p.frameStoreManifestDigest);
+          a.equal(f.fixtureOnly,false);a.equal(f.evidenceMode,'guarded-network');a.equal(f.offlineReplayFromSingleCapture,true);
+          a.equal(f.liveCalls,p.liveCalls);a.equal(f.issuedHttpEnvelopes,p.issuedHttpEnvelopes);a.deepEqual(f.actualCaptureAttemptLedger,p.estimatedIssuedLedger);
+          a(f.counts.v2>0&&f.counts.v3>0&&f.counts.matchedSwaps===f.counts.v2+f.counts.v3&&f.counts.bulkBlocks===f.counts.swapBlocks&&f.counts.selectedVerified===2);
+          a.equal(read('interruption-process.json').exitCode,10);
+          for(const k of ['originalFullProofAccepted','originalStageAccepted','liveCaptureAccepted','independentLiveMultiReplayVerified'])a.equal(f[k],false);
+          NODE
+      - name: Seal available sanitized framed evidence (complete or blocked)
+        if: always()
+        run: |
+          stage="$RUNNER_TEMP/bd07-e4c-evidence"
+          mkdir -p "$stage"
+          # Exact allowed file names, no credentials, temp files or expanded
+          # aggregate response. Preserve sealed or available partial frames.
+          for f in capture-manifest.json capture-process.json interruption-process.json transport-journal.jsonl frame-store/manifest.json frame-store/journal.jsonl offline-replay/clean-1.json offline-replay/clean-2.json offline-replay/capture-checkpoint.json offline-replay/resume.json offline-replay/capture-replay-manifest.json; do
+            if test -f "$CAPTURE_DIR/$f" && test ! -L "$CAPTURE_DIR/$f"; then
+              mkdir -p "$stage/$(dirname "$f")"
+              cp -- "$CAPTURE_DIR/$f" "$stage/$f"
+            fi
+          done
+          if test -d "$CAPTURE_DIR/frame-store/frames" && test ! -L "$CAPTURE_DIR/frame-store/frames"; then
+            mkdir -p "$stage/frame-store/frames"
+            shopt -s nullglob
+            for f in "$CAPTURE_DIR"/frame-store/frames/*.json.gz; do
+              name="$(basename "$f")"
+              [[ "$name" =~ ^[0-9]{6}\.json\.gz$ ]]
+              test -f "$f" && test ! -L "$f"
+              test "$(stat -c %s "$f")" -le 17825792
+              cp -- "$f" "$stage/frame-store/frames/$name"
+            done
+          fi
+          cd "$stage"
+          if ! test -f capture-process.json; then
+            printf '%s\n' '{"schema":"weaver-bd07-e4c-process/v1","status":"capture-process-receipt-unavailable"}' > capture-process.json
+          fi
+          find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/e4-sha256-manifest.txt"
+          mv "$RUNNER_TEMP/e4-sha256-manifest.txt" sha256-manifest.txt
+          sha256sum -c sha256-manifest.txt
+      - name: Upload versioned sanitized archive (including blocked outcome)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bd-07-e4c-framed-capture-v1-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/bd07-e4c-evidence
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
