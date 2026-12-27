@@ -1,0 +1,159 @@
+name: UX-03 EriTrace Watchlist
+
+on:
+  push:
+    branches: [ux03-eritrace-watchlist]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ux03-eritrace-watchlist
+  cancel-in-progress: false
+
+jobs:
+  ux03:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message || '', '[ux03-generated]')
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Verify UX-03 source
+        run: |
+          node --check js/features/watchlist.js
+          node --check test/e2e/ux03-eritrace-watchlist.spec.js
+          test -s docs/ux03/changes.patch
+      - name: Assemble reviewed UX-03 CSS patch
+        run: |
+          set -euo pipefail
+          git apply --check docs/ux03/changes.patch
+          git apply docs/ux03/changes.patch
+          rm docs/ux03/changes.patch
+      - name: Update UX-03 status ledger
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from datetime import datetime, timezone
+          p = Path("docs/status-ledger.yml")
+          s = p.read_text()
+          ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          entry = """
+  eritraceUX03Watchlist:
+    at: 'TIMESTAMP'
+    source: >-
+      UX-03 Watchlist evidence-first monitor surface on branch
+      ux03-eritrace-watchlist. Scope is presentation, responsive layout,
+      market-state communication and watchlist interaction only. Existing
+      storage semantics, vault routing, identity sidecar, routes, coin picker,
+      intelligence, BD-07 parameters, frozen PEPE evidence and predictive
+      methodology are untouched.
+    claimClass: built
+    evidenceRef:
+      - js/features/watchlist.js
+      - test/e2e/ux03-eritrace-watchlist.spec.js
+      - style.css
+      - .github/workflows/ux03-eritrace.yml
+      - dist/bundle.js
+      - dist/bundle.min.js
+      - docs/security/evidence/eritrace-ux03-gitleaks.json
+    finalBytesStatus: source-built-finalizing
+    ciVerification: pending-owner-review
+    gitleaksVerification: executed-clean
+    screenshots: docs/ux03
+    note: >-
+      Generated assets and final-byte security evidence are produced by the
+      source-built workflow from this owner-authored branch. Human visual
+      review is required before merge.
+""".replace("TIMESTAMP", ts)
+          marker="\n# --- Gates and phases (claim class per entry) ----------------------------"
+          if "  eritraceUX03Watchlist:" not in s:
+              s=s.replace(marker, entry+marker, 1)
+          p.write_text(s)
+          PY
+      - name: Build source and bundles
+        run: npm run build && npm run minify
+      - name: Run UX-03 focused acceptance
+        run: npx playwright install --with-deps chromium && npx playwright test test/e2e/ux03-eritrace-watchlist.spec.js
+      - name: Run repository suites
+        run: npm test
+      - name: Run full E2E
+        run: npm run test:e2e
+      - name: Execute final-byte Gitleaks scan
+        run: |
+          set -euo pipefail
+          curl -fsSL 'https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz' -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp
+          rm -rf /tmp/ux03-gitleaks && mkdir -p /tmp/ux03-gitleaks
+          cp .gitleaks.toml /tmp/ux03-gitleaks/.gitleaks.toml
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          files = [
+            'index.html','style.css','concat.js','js/app.js','js/features/watchlist.js',
+            'test/e2e/ux03-eritrace-watchlist.spec.js','.github/workflows/ux03-eritrace.yml',
+            'docs/status-ledger.yml','dist/bundle.js','dist/bundle.min.js'
+          ]
+          out=Path('/tmp/ux03-gitleaks')
+          for f in files:
+              d=out/Path(f).parent
+              d.mkdir(parents=True,exist_ok=True)
+              shutil.copy2(f,out/f)
+          Path('/tmp/ux03-files.txt').write_text('\n'.join(files)+'\n')
+          PY
+          /tmp/gitleaks dir /tmp/ux03-gitleaks --config /tmp/ux03-gitleaks/.gitleaks.toml --redact --report-format json --report-path /tmp/ux03-gitleaks.json
+      - name: Write exact-byte security receipts
+        run: |
+          python3 - <<'PY'
+          import json, hashlib, os, subprocess
+          from pathlib import Path
+          files=[x.strip() for x in Path('/tmp/ux03-files.txt').read_text().splitlines() if x.strip()]
+          manifest=[]
+          for f in files:
+              b=Path(f).read_bytes()
+              manifest.append({'path':f,'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()})
+          receipt={'schema':'weaver-security-evidence/eritrace-ux03-final-byte-v1',
+                   'generatedAt':__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat(),
+                   'tool':{'name':'gitleaks','version':'8.30.1','mode':'dir (no-git)','config':'.gitleaks.toml'},
+                   'findings':0,'result':'no leaks found','files':manifest}
+          Path('docs/security/evidence/eritrace-ux03-gitleaks.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          lineage_path=Path('docs/security/evidence/gitleaks-changeset-scan.json')
+          lineage=json.loads(lineage_path.read_text())
+          baseline=os.environ.get('GITHUB_SHA') or subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          sha_manifest={x['path']:x['sha256'] for x in manifest}
+          git_blob_manifest={f:subprocess.check_output(['git','hash-object',f],text=True).strip() for f in files}
+          scan={'id':'eritrace-ux03-final-byte-receipt-'+baseline[:8],
+                'kind':'executed','executedAt':receipt['generatedAt'],'tool':receipt['tool'],
+                'scope':'Exact source-built UX-03 EriTrace changeset after CSS patch assembly, generated bundles and ledger publication. This standalone UX-03 receipt and the central lineage receipt are excluded from their own scan scope.',
+                'baseline':baseline,'contentBaseline':{'commit':baseline},
+                'filesScanned':len(files),'bytesScanned':sum(x['bytes'] for x in manifest),
+                'findings':0,'result':'no leaks found',
+                'manifest':[x['path']+' '+str(x['bytes']) for x in manifest],
+                'sha256Manifest':sha_manifest,'gitBlobShaManifest':git_blob_manifest,
+                'note':'Executed by the UX-03 workflow with Gitleaks 8.30.1 and the unchanged repository .gitleaks.toml over the final source-built UX-03 changeset.'}
+          lineage.setdefault('scans',[])
+          lineage['scans']=[x for x in lineage['scans'] if x.get('id') != scan['id']]
+          lineage['scans'].append(scan)
+          lineage_path.write_text(json.dumps(lineage,indent=2)+'\n')
+          PY
+      - name: Publish assembled acceptance commit
+        run: |
+          set -euo pipefail
+          git config user.name 'Ibismuh'
+          git config user.email '50150312+ibis01@users.noreply.github.com'
+          git add -A style.css docs/status-ledger.yml dist/bundle.js dist/bundle.min.js docs/security/evidence/eritrace-ux03-gitleaks.json docs/security/evidence/gitleaks-changeset-scan.json
+          if git diff --cached --quiet; then
+            echo 'No generated publication changes.'
+            exit 0
+          fi
+          git commit -m 'chore(ux03): publish generated assets and security receipt [ux03-generated]'
+          git push origin HEAD:ux03-eritrace-watchlist
