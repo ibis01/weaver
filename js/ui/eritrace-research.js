@@ -151,7 +151,8 @@ W.eritraceResearch = (() => {
 
   function renderSecurityPanel(panel, result) {
     if (!panel) return;
-    const score = Number(result?.riskScore);
+    const rawScore = result?.riskScore;
+    const score = typeof rawScore === "number" ? rawScore : NaN;
     const complete =
       result &&
       Array.isArray(result.riskLevel) &&
