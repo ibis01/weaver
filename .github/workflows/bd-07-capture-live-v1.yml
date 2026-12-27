@@ -1,0 +1,241 @@
+name: BD-07 E3 bounded capture-once v1
+
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: 'Exact owner-approved E3 branch SHA; fixed leading 1000-block capture only'
+        required: true
+        type: string
+      confirm_free_tier:
+        description: 'Confirm both endpoints are free-only, have sufficient unused quota, and no paid overages'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read # read-only single-dispatch check; no repo mutation
+
+concurrency:
+  group: bd07-provider-capability-v1 # shared provider quota; serialize with earlier methods/proofs
+  cancel-in-progress: false
+
+jobs:
+  offline-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Validate one manual capture target
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+        run: |
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_REF" = 'refs/heads/docs/bd-00-reference-architecture'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$FREE_TIER_CONFIRMED" = 'true'
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
+          [[ "$APPROVED_SHA" =~ ^[a-f0-9]{40}$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+      - name: Offline transport and replay fixtures (no provider secrets)
+        run: |
+          printf "%s\n" "globalThis.fetch=()=>{throw new Error('network forbidden in offline E3 step')};" > "$RUNNER_TEMP/e3-no-fetch.cjs"
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e3-no-fetch.cjs" node --test \
+            test/unit/bd-07-capture-live-v1.test.js \
+            test/unit/bd-07-capture-acquisition-v1.test.js \
+            test/unit/bd-07-capture-replay-v1.test.js
+
+  capture-once:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/docs/bd-00-reference-architecture' && github.run_attempt == '1' && inputs.approved_sha == github.sha && inputs.confirm_free_tier == true }}
+    needs: offline-fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 210
+    steps:
+      - name: Recheck exact one-run authorization (before secrets)
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+        run: |
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_REF" = 'refs/heads/docs/bd-00-reference-architecture'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$FREE_TIER_CONFIRMED" = 'true'
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
+          [[ "$APPROVED_SHA" =~ ^[a-f0-9]{40}$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+      - name: Refuse duplicate manual dispatch of this exact capture SHA
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+        run: |
+          node - <<'NODE'
+          const assert=require('node:assert/strict');
+          (async()=>{
+            assert.equal(process.env.GITHUB_API_URL,'https://api.github.com');
+            assert.equal(process.env.GITHUB_REPOSITORY,'ibis01/weaver');
+            assert.match(process.env.GITHUB_SHA,/^[a-f0-9]{40}$/);
+            assert.match(process.env.GITHUB_RUN_ID,/^[0-9]+$/);
+            assert(process.env.GH_READ_TOKEN);
+            const url=new URL('/repos/ibis01/weaver/actions/workflows/bd-07-capture-live-v1.yml/runs','https://api.github.com');
+            url.search=new URLSearchParams({event:'workflow_dispatch',head_sha:process.env.GITHUB_SHA,per_page:'100'});
+            const r=await fetch(url,{headers:{authorization:'Bearer '+process.env.GH_READ_TOKEN,accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(15000)});
+            if(!r.ok) throw Error('GITHUB_RUN_GUARD_UNAVAILABLE');
+            const j=await r.json(),id=Number(process.env.GITHUB_RUN_ID);
+            assert(Number.isSafeInteger(id)&&Number.isSafeInteger(j.total_count)&&j.total_count>=1&&j.total_count<=100&&Array.isArray(j.workflow_runs)&&j.workflow_runs.length===j.total_count);
+            assert(j.workflow_runs.every(x=>Number.isSafeInteger(x.id)&&x.head_sha===process.env.GITHUB_SHA&&x.event==='workflow_dispatch'));
+            assert.equal(j.workflow_runs.filter(x=>x.id===id&&x.run_attempt===1).length,1);
+            if(j.workflow_runs.some(x=>x.id<id)) throw Error('EXACT_SHA_ALREADY_DISPATCHED');
+            console.log('First exact-SHA manual run verified; subsequent attempts refuse.');
+          })().catch(()=>{console.error('SINGLE_DISPATCH_GUARD_REFUSED');process.exitCode=1;});
+          NODE
+      - name: Prepare new artifact directory and offline replay guard
+        run: |
+          test ! -e docs/bd-07-proof/e3-capture-results
+          mkdir -p docs/bd-07-proof/e3-capture-results
+          printf "%s\n" "globalThis.fetch=()=>{throw new Error('network forbidden in offline E3 step')};" > "$RUNNER_TEMP/e3-no-fetch.cjs"
+      - name: Single fixed-scope capture (only step with provider secrets)
+        timeout-minutes: 125
+        env:
+          BD07_CAPTURE_APPROVED_SHA: ${{ inputs.approved_sha }}
+          BD07_CAPTURE_FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+          BD07_CAPTURE_VERSION: v1
+          BD07_PRIMARY_RPC_URL: ${{ secrets.BD07_PRIMARY_RPC_URL }}
+          BD07_ALCHEMY_RPC_URL: ${{ secrets.BD07_ALCHEMY_RPC_URL }}
+        run: |
+          # Never enable shell tracing; only the driver writes sanitized evidence.
+          set +e
+          node scripts/bd-07-proof/capture-live-v1.js capture
+          result=$?
+          set -e
+          E3_CAPTURE_EXIT="$result" node - <<'NODE'
+          const fs=require('node:fs'), path='docs/bd-07-proof/e3-capture-results/';
+          const record={schema:'weaver-bd07-e3-process/v1',sourceSha:process.env.GITHUB_SHA,
+            workflowRunId:process.env.GITHUB_RUN_ID,runAttempt:1,captureExit:Number(process.env.E3_CAPTURE_EXIT),
+            captureManifestPresent:fs.existsSync(path+'capture-manifest.json')};
+          fs.writeFileSync(path+'capture-process.json',JSON.stringify(record,null,2)+'\n',{mode:0o600});
+          NODE
+          test "$result" -eq 0
+      - name: Require completed guarded network capture
+        run: |
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e3-no-fetch.cjs" node - <<'NODE'
+          const assert=require('node:assert/strict'),fs=require('node:fs');
+          const p=JSON.parse(fs.readFileSync('docs/bd-07-proof/e3-capture-results/capture-manifest.json','utf8'));
+          assert.equal(p.sourceSha,process.env.GITHUB_SHA);
+          assert.equal(p.planSha256,'bbdf40e87ebdb20cb59f015f1a2dda8c1d5941c2f812c8bc81d11985b40b4154');
+          assert.deepEqual(p.scope,{chainId:1,fromBlock:20000000,toBlock:20000999});
+          assert.equal(p.status,'capture-complete-await-offline-replay-and-review');
+          assert.equal(p.evidenceMode,'guarded-network');
+          assert.equal(p.fixtureOnly,false);
+          assert.equal(p.captureComplete,true);
+          assert.equal(p.ownerFreeTierConfirmed,true);
+          assert.equal(p.billingIndependentlyVerified,false);
+          assert.equal(p.paidBudgetUsd,0);
+          for(const k of ['originalFullProofAccepted','originalStageAccepted','liveCaptureAccepted','independentLiveMultiReplayVerified']) assert.equal(p[k],false);
+          assert(Number.isSafeInteger(p.liveCalls)&&p.liveCalls>0&&p.liveCalls<=2000);
+          assert.equal(p.liveCalls,p.logicalAttemptsReserved);
+          assert.equal(p.liveCalls,p.issuedHttpEnvelopes);
+          const ledger=p.transcript.estimatedTransportLedger;
+          assert.equal(ledger.logicalRequests,p.liveCalls);
+          assert.equal(ledger.httpEnvelopes,p.liveCalls);
+          assert(ledger.primaryCredits<=510000&&ledger.independentBillingCu<=40000&&ledger.independentThroughputCu<=1000000);
+          NODE
+      - name: Offline replay clean 1
+        run: |
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e3-no-fetch.cjs" node scripts/bd-07-proof/capture-live-v1.js clean-1 docs/bd-07-proof/e3-capture-results/capture-manifest.json docs/bd-07-proof/e3-capture-results/offline-replay
+      - name: Offline replay clean 2
+        run: |
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e3-no-fetch.cjs" node scripts/bd-07-proof/capture-live-v1.js clean-2 docs/bd-07-proof/e3-capture-results/capture-manifest.json docs/bd-07-proof/e3-capture-results/offline-replay
+      - name: Offline deterministic interruption must exit 10
+        run: |
+          set +e
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e3-no-fetch.cjs" node scripts/bd-07-proof/capture-live-v1.js interrupted docs/bd-07-proof/e3-capture-results/capture-manifest.json docs/bd-07-proof/e3-capture-results/offline-replay
+          result=$?
+          set -e
+          test "$result" -eq 10
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e3-no-fetch.cjs" node - <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const dir='docs/bd-07-proof/e3-capture-results/';
+          const p=JSON.parse(fs.readFileSync(dir+'capture-manifest.json','utf8'));
+          const c=JSON.parse(fs.readFileSync(dir+'offline-replay/capture-checkpoint.json','utf8'));
+          assert.equal(c.schema,'weaver-bd07-guarded-capture-checkpoint/v1');
+          assert.equal(c.captureManifestDigest,p.manifestDigest);
+          assert(Number.isSafeInteger(c.projectionCheckpoint.cursor)&&c.projectionCheckpoint.cursor>0&&c.projectionCheckpoint.rows.length>0);
+          fs.writeFileSync(dir+'interruption-process.json',JSON.stringify({schema:'weaver-bd07-e3-interruption/v1',captureManifestDigest:p.manifestDigest,exitCode:10},null,2)+'\n');
+          NODE
+      - name: Offline resume durable checkpoint
+        run: |
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e3-no-fetch.cjs" node scripts/bd-07-proof/capture-live-v1.js resume docs/bd-07-proof/e3-capture-results/capture-manifest.json docs/bd-07-proof/e3-capture-results/offline-replay
+      - name: Offline finalize exact replay equality
+        run: |
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e3-no-fetch.cjs" node scripts/bd-07-proof/capture-live-v1.js finalize docs/bd-07-proof/e3-capture-results/capture-manifest.json docs/bd-07-proof/e3-capture-results/offline-replay
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e3-no-fetch.cjs" node - <<'NODE'
+          const assert=require('node:assert/strict'),fs=require('node:fs');
+          const dir='docs/bd-07-proof/e3-capture-results/',read=f=>JSON.parse(fs.readFileSync(dir+f,'utf8'));
+          const cap=read('capture-manifest.json'),one=read('offline-replay/clean-1.json'),two=read('offline-replay/clean-2.json'),res=read('offline-replay/resume.json'),final=read('offline-replay/capture-replay-manifest.json');
+          assert.deepEqual(one,two);assert.deepEqual(one,res);
+          for(const k of ['canonicalEventDigest','canonicalPoolDigest','canonicalCoverageDigest']){
+            assert.match(one[k],/^[a-f0-9]{64}$/);assert.equal(final[k],one[k]);
+          }
+          assert.equal(final.captureManifestDigest,cap.manifestDigest);
+          assert.equal(final.offlineReplayVerified,true);
+          assert.equal(final.offlineReplayFromSingleCapture,true);
+          assert.equal(final.reviewRequired,true);
+          assert.equal(final.fixtureOnly,false);
+          assert.equal(final.projectionFixtureOnly,true);
+          assert.equal(final.evidenceMode,'guarded-network');
+          assert.equal(final.liveCalls,cap.liveCalls);
+          assert.equal(final.issuedHttpEnvelopes,cap.issuedHttpEnvelopes);
+          assert.deepEqual(final.actualCaptureAttemptLedger,cap.transcript.estimatedTransportLedger);
+          assert(final.counts.v2>0&&final.counts.v3>0&&final.counts.events===final.counts.v2+final.counts.v3);
+          assert.equal(read('interruption-process.json').exitCode,10);
+          for(const k of ['originalFullProofAccepted','originalStageAccepted','liveCaptureAccepted','independentLiveMultiReplayVerified']) assert.equal(final[k],false);
+          NODE
+      - name: Seal available sanitized capture/replay files
+        if: always()
+        run: |
+          dir=docs/bd-07-proof/e3-capture-results
+          mkdir -p "$dir"
+          cd "$dir"
+          # Include only explicitly named sanitized JSON outputs; never raw
+          # provider bodies, environment, debug logs, temp files or credentials.
+          files=()
+          for f in capture-manifest.json capture-process.json interruption-process.json offline-replay/clean-1.json offline-replay/clean-2.json offline-replay/capture-checkpoint.json offline-replay/resume.json offline-replay/capture-replay-manifest.json; do
+            if test -f "$f"; then files+=("$f"); fi
+          done
+          if test "${#files[@]}" -gt 0; then
+            sha256sum "${files[@]}" > sha256-manifest.txt
+            sha256sum -c sha256-manifest.txt
+          else
+            printf '%s\n' '{"schema":"weaver-bd07-e3-process/v1","status":"capture-evidence-unavailable"}' > capture-process.json
+            sha256sum capture-process.json > sha256-manifest.txt
+            sha256sum -c sha256-manifest.txt
+          fi
+      - name: Upload sanitized capture and replay evidence (including blocked outcome)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bd-07-e3-capture-once-v1-evidence
+          path: |
+            docs/bd-07-proof/e3-capture-results/capture-manifest.json
+            docs/bd-07-proof/e3-capture-results/capture-process.json
+            docs/bd-07-proof/e3-capture-results/interruption-process.json
+            docs/bd-07-proof/e3-capture-results/offline-replay/clean-1.json
+            docs/bd-07-proof/e3-capture-results/offline-replay/clean-2.json
+            docs/bd-07-proof/e3-capture-results/offline-replay/capture-checkpoint.json
+            docs/bd-07-proof/e3-capture-results/offline-replay/resume.json
+            docs/bd-07-proof/e3-capture-results/offline-replay/capture-replay-manifest.json
+            docs/bd-07-proof/e3-capture-results/sha256-manifest.txt
+          if-no-files-found: error
+          retention-days: 30
