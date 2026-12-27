@@ -162,7 +162,7 @@ function sealFixture(records){
  demand(Array.isArray(records),'INVALID_CAPTURE_RECORDS');
  return {schema:'weaver-bd07-sealed-fixture-capture/v1',fixtureOnly:true,planSha256:PLAN_SHA,recordsDigest:digest(records),records};
 }
-function verifyCapture(pack,{referenceGroupSize}={}){
+function verifyCapture(pack,{referenceGroupSize,validatedLeafProjection=false}={}){
  demand(obj(pack)&&pack.schema==='weaver-bd07-sealed-fixture-capture/v1'&&pack.fixtureOnly===true&&pack.planSha256===PLAN_SHA&&
   Array.isArray(pack.records)&&pack.recordsDigest===digest(pack.records)&&
   Object.keys(pack).sort().join()===['fixtureOnly','planSha256','records','recordsDigest','schema'].sort().join(),'CAPTURE_MANIFEST_MISMATCH');
@@ -193,7 +193,7 @@ function verifyCapture(pack,{referenceGroupSize}={}){
  for(const v of ['v2','v3']){
   const f=PLAN.factories[v];
   const result=get('primary','eth_getLogs',[{address:f,fromBlock:tag(PLAN.fromBlock),toBlock:tag(PLAN.toBlock),topics:[TOPIC[v+'Created']]}]);
-  demand(Array.isArray(result)&&result.length<PLAN.maxLogResultsExclusive,'FACTORY_COVERAGE_UNKNOWN');
+  demand(Array.isArray(result)&&(validatedLeafProjection||result.length<PLAN.maxLogResultsExclusive),'FACTORY_COVERAGE_UNKNOWN');
   for(const raw of result){const l=normalizedLog(raw);demand(l.blockNumber>=PLAN.fromBlock&&l.blockNumber<=PLAN.toBlock,'FACTORY_OUT_OF_SCOPE');factories.push(l);pools.push(poolFrom(l,v));}
  }
  pools.sort(poolOrder);
@@ -203,7 +203,7 @@ function verifyCapture(pack,{referenceGroupSize}={}){
  // in the sealed fixture; any missing shard fails, never implied empty.
  for(const shard of shards){
   const result=get('primary','eth_getLogs',shard.params);
-  demand(Array.isArray(result)&&result.length<PLAN.maxLogResultsExclusive,'POOL_COVERAGE_UNKNOWN');
+  demand(Array.isArray(result)&&(validatedLeafProjection||result.length<PLAN.maxLogResultsExclusive),'POOL_COVERAGE_UNKNOWN');
   for(const raw of result){
    const l=normalizedLog(raw),p=poolBy.get(l.address);
    demand(p&&Object.hasOwn(shard.starts,l.address)&&l.blockNumber>=shard.starts[l.address]&&l.blockNumber<=shard.hi&&l.topics[0]===TOPIC[shard.version+'Swap'],'SWAP_OUT_OF_SCOPE');
@@ -269,8 +269,8 @@ function proofSummary(v,rows=v.rows){
   observedHeaderDigest:digest(v.headers),counts:{events:rows.length,v2:rows.filter(r=>r.protocolVersion==='v2').length,v3:rows.filter(r=>r.protocolVersion==='v3').length},
   crossChecks:v.cross,estimatedFixtureLedger:v.ledger,acquisitionCounts:v.acquisitionCounts};
 }
-function offlineReplay(pack,mode,checkpoint=null){
- const v=verifyCapture(pack),cut=Math.max(1,Math.floor(v.pools.length/2));
+function offlineReplay(pack,mode,checkpoint=null,opts={}){
+ const v=verifyCapture(pack,opts),cut=Math.max(1,Math.floor(v.pools.length/2));
  const prefixPools=new Set(v.pools.slice(0,cut).map(p=>p.poolAddress));
  const prefix=v.rows.filter(r=>prefixPools.has(r.poolAddress));
  if(mode==='clean-1'||mode==='clean-2')return proofSummary(v);
@@ -312,4 +312,4 @@ function cli(){
  atomic(path.join(resultDir,mode+'.json'),result);
 }
 if(require.main===module){try{cli();}catch(e){console.error(e.code||'OFFLINE_FIXTURE_FAILURE');process.exitCode=1;}}
-module.exports={PLAN,PLAN_SHA,TOPIC,budget,debit,reserveKnown,planShards,coverageFor,sealFixture,verifyCapture,offlineReplay,digest};
+module.exports={PLAN,PLAN_SHA,TOPIC,budget,debit,reserveKnown,planShards,coverageFor,sealFixture,verifyCapture,offlineReplay,digest,normalizedLog,poolFrom,swapFrom,header,assertLogHeader,normalizedReceipt,blockReceipts};

@@ -1,0 +1,123 @@
+{
+  "schema": "weaver-bd07-method-capability/v1",
+  "sourceSha": "cbc85b41e7b19216aeb4e10f8ee4e85b31c5eb4e",
+  "status": "method-capability-passed",
+  "completed": true,
+  "originalFullProofAccepted": false,
+  "originalStageAccepted": false,
+  "captureReplayAccepted": false,
+  "scope": {
+    "chainId": 1,
+    "block": 20000000,
+    "addresses": [
+      "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+      "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+    ],
+    "topic": "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+  },
+  "baseline": {
+    "blockHash": "0xd24fd73f794058a3807db926d8898c6481e902b7edb91ce0d479d6760f276183",
+    "parentHash": "0xb390d63aac03bbef75de888d16bd56b91c9291c2a7e38d36ac24731351522bd1",
+    "timestamp": 1717281407,
+    "wethCount": 36,
+    "wethDigest": "67db9827116f95b7fc90d2967be1f0254a2da4714bef73ca49ed1511d95a15ca"
+  },
+  "limits": {
+    "requests": 8,
+    "infuraCredits": 850,
+    "alchemyBillingCu": 40,
+    "alchemyThroughputCu": 525,
+    "minSpacingMs": 2500,
+    "timeoutMs": 30000,
+    "maxBodyBytes": 16777216,
+    "paidBudgetUsd": 0
+  },
+  "requests": 8,
+  "httpEnvelopes": 8,
+  "estimatedInfuraCredits": 850,
+  "estimatedAlchemyBillingCu": 40,
+  "estimatedAlchemyThroughputCu": 525,
+  "freeTierOwnerConfirmed": true,
+  "billingIndependentlyVerified": false,
+  "calls": [
+    {
+      "id": 1,
+      "role": "primary",
+      "method": "eth_chainId",
+      "status": "verified",
+      "httpStatus": 200,
+      "spacingMs": null
+    },
+    {
+      "id": 2,
+      "role": "independent",
+      "method": "eth_chainId",
+      "status": "verified",
+      "httpStatus": 200,
+      "spacingMs": 2503
+    },
+    {
+      "id": 3,
+      "role": "primary",
+      "method": "eth_getBlockByNumber",
+      "status": "verified",
+      "httpStatus": 200,
+      "spacingMs": 2502
+    },
+    {
+      "id": 4,
+      "role": "independent",
+      "method": "eth_getBlockByNumber",
+      "status": "verified",
+      "httpStatus": 200,
+      "spacingMs": 2502
+    },
+    {
+      "id": 5,
+      "role": "primary",
+      "method": "eth_getLogs",
+      "status": "verified",
+      "httpStatus": 200,
+      "spacingMs": 2503
+    },
+    {
+      "id": 6,
+      "role": "primary",
+      "method": "eth_getLogs",
+      "status": "verified",
+      "httpStatus": 200,
+      "spacingMs": 2502
+    },
+    {
+      "id": 7,
+      "role": "primary",
+      "method": "eth_getLogs",
+      "status": "verified",
+      "httpStatus": 200,
+      "spacingMs": 2501
+    },
+    {
+      "id": 8,
+      "role": "independent",
+      "method": "eth_getBlockReceipts",
+      "status": "verified",
+      "httpStatus": 200,
+      "spacingMs": 2502
+    }
+  ],
+  "observations": {
+    "headerDigest": "4f108df7d1cda8dd1ff00c064c61518f9af427f6c88fd24f8622971da9994908",
+    "transactionCount": 134,
+    "singleCounts": [
+      36,
+      3
+    ],
+    "singleUnionDigest": "00c655b8b2d0c59aa83fe94e5ba0c5689097cdf650581bba7bbeb78fbd09968c",
+    "groupedCount": 39,
+    "groupedDigest": "00c655b8b2d0c59aa83fe94e5ba0c5689097cdf650581bba7bbeb78fbd09968c",
+    "receiptCount": 134,
+    "receiptTotalLogs": 272,
+    "receiptMatchedCount": 39,
+    "receiptMatchedDigest": "00c655b8b2d0c59aa83fe94e5ba0c5689097cdf650581bba7bbeb78fbd09968c"
+  }
+}
