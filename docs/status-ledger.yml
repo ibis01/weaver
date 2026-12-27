@@ -23,8 +23,9 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T10:21:35Z'
+verifiedAt: '2026-12-27T11:04:38Z'
 
+# News snapshot maintenance: one review branch, no forced or direct main pushes.
 # Branch-reconciliation maintenance: see docs/audits/branch-reconciliation-2026-12-27.md.
 # --- WA-01 research lineage recovery ----------------------------------
 wa01ResearchLineage:
