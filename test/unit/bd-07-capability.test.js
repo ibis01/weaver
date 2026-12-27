@@ -16,7 +16,7 @@ function test(name,fn){
 const fs=require('node:fs');
 const path=require('node:path');
 const {performance}=require('node:perf_hooks');
-const {runProbe}=require('../../scripts/bd-07-proof/provider-capability-probe.js');
+const {runProbe,runProbeV2}=require('../../scripts/bd-07-proof/provider-capability-probe.js');
 
 const SHA='a'.repeat(40), TOKEN=['fixture','only','not','credential'].join('-');
 const env={
@@ -253,4 +253,103 @@ test('receipt identity diagnostic: unchanged valid receipt still passes exactly 
   const h=harness(v=>({...v,untrustedExtra:TOKEN})),r=await runProbe({env,...h});
   assert.equal(r.completed,true);assert.equal(r.requests,10);
   assert.equal(r.failure,undefined);privateReceipt(r);
+});
+
+const ALCHEMY_TOKEN=['alchemy','fixture','not','credential'].join('-');
+const v2env={...env,BD07_PROBE_VERSION:'v2',
+  BD07_ALCHEMY_RPC_URL:'https://eth-mainnet.g.alchemy.com/v2/'+ALCHEMY_TOKEN};
+function v2Harness(fault){
+  const h=harness(fault),fetcher=h.fetcher;
+  h.fetcher=async(url,opts)=>{
+    assert.ok(['mainnet.infura.io','eth-mainnet.g.alchemy.com'].includes(new URL(url).hostname),
+      'v2 must never call PublicNode or an alternate endpoint');
+    return fetcher(url,opts);
+  };
+  return h;
+}
+test('v2 alternate capability: fixed same 10 requests with independent Alchemy and separate billing telemetry',async()=>{
+  const h=v2Harness(),r=await runProbeV2({env:v2env,...h});
+  assert.equal(r.completed,true);assert.equal(r.schema,'weaver-bd07-capability-receipt/v2');
+  assert.equal(r.requests,10);assert.deepEqual(r.providerCounts,{primary:5,crosscheck:5});
+  assert.equal(r.observations.crosscheck.provider,'Alchemy');
+  assert.equal(r.estimatedInfuraCredits,500);
+  assert.equal(r.estimatedAlchemyBillingCu,120);
+  assert.equal(r.estimatedAlchemyThroughputCu,125);
+  assert.equal(r.observations.primary.logDigest,r.observations.crosscheck.logDigest);
+  assert.equal(r.observations.crosscheck.receiptVerified,true);
+  assert.ok(r.calls.slice(1).every(x=>x.monotonicSpacingMs>=1500));
+  assert.ok(!JSON.stringify(r).includes(ALCHEMY_TOKEN));
+  privateReceipt(r);
+});
+for(const [name,overrides,code] of [
+  ['missing explicit version',{BD07_PROBE_VERSION:undefined},'MANUAL_PROBE_APPROVAL_REQUIRED'],
+  ['wrong version',{BD07_PROBE_VERSION:'v1'},'MANUAL_PROBE_APPROVAL_REQUIRED'],
+  ['wrong SHA',{BD07_PROBE_APPROVED_SHA:'b'.repeat(40)},'MANUAL_PROBE_APPROVAL_REQUIRED'],
+  ['main ref',{GITHUB_REF:'refs/heads/main'},'MANUAL_PROBE_APPROVAL_REQUIRED'],
+  ['unconfirmed free tier',{BD07_PROBE_FREE_TIER_CONFIRMED:'false'},'MANUAL_PROBE_APPROVAL_REQUIRED'],
+  ['push',{GITHUB_EVENT_NAME:'push'},'MANUAL_PROBE_APPROVAL_REQUIRED'],
+  ['missing new secret',{BD07_ALCHEMY_RPC_URL:''},'PROVIDER_SECRET_MISSING'],
+  ['PublicNode substitution',{BD07_ALCHEMY_RPC_URL:env.BD07_CROSSCHECK_RPC_URL},'PROVIDER_ENDPOINT_INVALID'],
+  ['Infura substitution',{BD07_ALCHEMY_RPC_URL:env.BD07_PRIMARY_RPC_URL},'PROVIDER_ENDPOINT_INVALID'],
+  ['host suffix',{BD07_ALCHEMY_RPC_URL:'https://eth-mainnet.g.alchemy.com.invalid/v2/'+ALCHEMY_TOKEN},'PROVIDER_ENDPOINT_INVALID'],
+  ['wrong chain endpoint',{BD07_ALCHEMY_RPC_URL:'https://eth-sepolia.g.alchemy.com/v2/'+ALCHEMY_TOKEN},'PROVIDER_ENDPOINT_INVALID'],
+  ['plain HTTP',{BD07_ALCHEMY_RPC_URL:'http://eth-mainnet.g.alchemy.com/v2/'+ALCHEMY_TOKEN},'PROVIDER_ENDPOINT_INVALID'],
+  ['demo key',{BD07_ALCHEMY_RPC_URL:'https://eth-mainnet.g.alchemy.com/v2/demo'},'PROVIDER_ENDPOINT_INVALID'],
+  ['docs-demo key',{BD07_ALCHEMY_RPC_URL:'https://eth-mainnet.g.alchemy.com/v2/docs-demo'},'PROVIDER_ENDPOINT_INVALID'],
+  ['query token',{BD07_ALCHEMY_RPC_URL:v2env.BD07_ALCHEMY_RPC_URL+'?key='+ALCHEMY_TOKEN},'PROVIDER_ENDPOINT_INVALID'],
+  ['fragment',{BD07_ALCHEMY_RPC_URL:v2env.BD07_ALCHEMY_RPC_URL+'#'+ALCHEMY_TOKEN},'PROVIDER_ENDPOINT_INVALID'],
+  ['wrong port',{BD07_ALCHEMY_RPC_URL:'https://eth-mainnet.g.alchemy.com:8443/v2/'+ALCHEMY_TOKEN},'PROVIDER_ENDPOINT_INVALID'],
+  ['userinfo',{BD07_ALCHEMY_RPC_URL:'https://'+ALCHEMY_TOKEN+'@eth-mainnet.g.alchemy.com/v2/'+ALCHEMY_TOKEN},'PROVIDER_ENDPOINT_INVALID'],
+  ['wrong path',{BD07_ALCHEMY_RPC_URL:'https://eth-mainnet.g.alchemy.com/v3/'+ALCHEMY_TOKEN},'PROVIDER_ENDPOINT_INVALID'],
+]){
+  test('v2 before network: '+name+' refused with no fallback',async()=>{
+    const h=v2Harness(),r=await runProbeV2({env:{...v2env,...overrides},...h});
+    assert.equal(r.completed,false);assert.equal(r.requests,0);assert.equal(h.calls.length,0);
+    assert.equal(r.failure.code,code);assert.ok(!JSON.stringify(r).includes(ALCHEMY_TOKEN));
+    privateReceipt(r);
+  });
+}
+test('v1 cannot silently select v2 through environment',async()=>{
+  const h=harness(),r=await runProbe({env:v2env,...h});
+  assert.equal(r.failure.code,'MANUAL_PROBE_APPROVAL_REQUIRED');assert.equal(h.calls.length,0);privateReceipt(r);
+});
+for(const [name,fault,code,max] of [
+  ['wrong chain','wrong-chain','CHAIN_ID_MISMATCH',2],
+  ['different historical header','header-mismatch','INDEPENDENT_HISTORICAL_HEADER_MISMATCH',6],
+  ['different log digest','digest-mismatch','INDEPENDENT_LOG_DIGEST_MISMATCH',8],
+  ['non-object receipt',()=>null,'RECEIPT_IDENTITY_MISMATCH',10],
+  ['wrong identity',v=>({...v,transactionHash:PARENT}),'RECEIPT_IDENTITY_MISMATCH',10],
+  ['wrong receipt log','receipt-mismatch','RECEIPT_LOG_MISMATCH',10]
+]){
+  test('v2 preserves original identity requirements: '+name,async()=>{
+    const h=v2Harness(fault),r=await runProbeV2({env:v2env,...h});
+    assert.equal(r.completed,false);assert.equal(r.requests,max);assert.equal(r.failure.code,code);
+    assert.equal(h.calls.length,max);privateReceipt(r);
+  });
+}
+test('v2 crosscheck HTTP 429 fails without retry, records issued-call estimates and never calls PublicNode',async()=>{
+  const h=v2Harness(),fetcher=h.fetcher;
+  const r=await runProbeV2({env:v2env,...h,fetcher:async(url,opts)=>{
+    if(new URL(url).hostname==='eth-mainnet.g.alchemy.com'){
+      return {ok:false,status:429,headers:new Headers({'retry-after':'90'})};
+    }
+    return fetcher(url,opts);
+  }});
+  assert.equal(r.failure.code,'RATE_LIMITED');assert.equal(r.requests,2);
+  assert.deepEqual(r.providerCounts,{primary:1,crosscheck:1});
+  assert.equal(r.estimatedInfuraCredits,5);assert.equal(r.estimatedAlchemyBillingCu,0);
+  assert.equal(r.estimatedAlchemyThroughputCu,5);privateReceipt(r);
+});
+test('v2 workflow is manually authorized and uses only new Alchemy secret and isolated evidence path',()=>{
+  const yaml=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/bd-07-capability-v2.yml'),'utf8');
+  assert.match(yaml,/^on:\s*\n  workflow_dispatch:/m);
+  assert.doesNotMatch(yaml,/^  (push|pull_request|schedule):/m);
+  assert.match(yaml,/contents: read/);assert.match(yaml,/persist-credentials: false/);
+  assert.doesNotMatch(yaml,/run-proof\.js|git push|contents: write|BD07_CROSSCHECK_RPC_URL/);
+  assert.match(yaml,/group: bd07-provider-capability-v1/);
+  assert.match(yaml,/BD07_PROBE_VERSION: v2/);assert.match(yaml,/provider-capability-probe-v2\.js/);
+  assert.match(yaml,/provider-capability-v2\.json/);
+  assert.ok(yaml.indexOf('Offline capability fixtures')<yaml.indexOf('secrets.BD07_ALCHEMY_RPC_URL'));
+  assert.match(yaml,/test "\$APPROVED_SHA" = "\$GITHUB_SHA"/);
+  assert.match(yaml,/test "\$FREE_TIER_CONFIRMED" = 'true'/);
 });

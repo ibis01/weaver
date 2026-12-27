@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T16:07:59Z'
+verifiedAt: '2026-12-27T16:36:33Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # News snapshot maintenance: one review branch, no forced or direct main pushes.
@@ -58,6 +58,20 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07ProviderAmendmentV2:
+    at: '2026-12-27T16:36:33Z'
+    claimClass: built
+    source: 'Separate proposed Infura/Alchemy capability-only alternative'
+    evidenceRef:
+      - docs/bd-07-proof/provider-amendment-v2.md
+      - docs/bd-07-proof/run-52137229503-capability-diagnostic.md
+    note: >-
+      PublicNode receipt result was not an object despite matching
+      header and logs; v1 remains blocked. V2 uses a separately guarded
+      manual workflow, fixed ten-call scope, and zero paid budget.
+      Original proof and v1 amendment are immutable. No v2 live probe
+      or full proof executed.
 
   bd07IntegrationFixtureIsolation:
     at: '2026-12-27T16:07:59Z'

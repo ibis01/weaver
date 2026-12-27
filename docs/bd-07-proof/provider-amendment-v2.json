@@ -1,0 +1,39 @@
+{
+  "schema": "weaver-bd07-provider-amendment/v2",
+  "status": "proposed-capability-only",
+  "originalProofConfigSha256": "7940d782a2a80e125a94bd01cd10196afccfa268643fca28c4cf99762ad63f61",
+  "primary": {
+    "provider": "Infura",
+    "host": "mainnet.infura.io",
+    "secret": "BD07_PRIMARY_RPC_URL"
+  },
+  "crosscheck": {
+    "provider": "Alchemy",
+    "host": "eth-mainnet.g.alchemy.com",
+    "secret": "BD07_ALCHEMY_RPC_URL"
+  },
+  "probe": {
+    "chainId": 1,
+    "block": 20000000,
+    "address": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+    "topic": "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+    "requestCeiling": 10,
+    "minStartIntervalMs": 1500,
+    "timeoutMs": 15000,
+    "paidBudgetUsd": 0,
+    "retry": false
+  },
+  "previousAmendmentSha256": "721b0a7ee6c04c5dab7795950174c3a4df2c475adf409fe48e3397a0b6e1972a",
+  "alchemyBillingCu": {
+    "eth_chainId": 0,
+    "eth_getBlockByNumber": 20,
+    "eth_getLogs": 60,
+    "eth_getTransactionReceipt": 20
+  },
+  "alchemyThroughputCu": {
+    "eth_chainId": 5,
+    "eth_getBlockByNumber": 20,
+    "eth_getLogs": 60,
+    "eth_getTransactionReceipt": 20
+  }
+}

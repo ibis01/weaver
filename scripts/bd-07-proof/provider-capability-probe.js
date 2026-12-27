@@ -13,6 +13,13 @@ const PROVIDERS=Object.freeze({
   primary:Object.freeze({provider:'Infura',host:'mainnet.infura.io',secret:'BD07_PRIMARY_RPC_URL'}),
   crosscheck:Object.freeze({provider:'PublicNode',host:'ethereum-rpc.publicnode.com',secret:'BD07_CROSSCHECK_RPC_URL'})
 });
+const PROVIDERS_V2=Object.freeze({
+  primary:PROVIDERS.primary,
+  crosscheck:Object.freeze({provider:'Alchemy',host:'eth-mainnet.g.alchemy.com',secret:'BD07_ALCHEMY_RPC_URL'})
+});
+const V1_SHA='721b0a7ee6c04c5dab7795950174c3a4df2c475adf409fe48e3397a0b6e1972a';
+const ALCHEMY_CU=Object.freeze({eth_chainId:0,eth_getBlockByNumber:20,eth_getLogs:60,eth_getTransactionReceipt:20});
+const ALCHEMY_THROUGHPUT_CU=Object.freeze({...ALCHEMY_CU,eth_chainId:5});
 const SCOPE=Object.freeze({
   chainId:1,block:20000000,
   address:'0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2',
@@ -32,31 +39,41 @@ class ProbeError extends Error {
   constructor(code) {super(code);this.code=code;}
 }
 function demand(ok,code){if(!ok)throw new ProbeError(code);}
-function loadPlan(){
-  const bytes=fs.readFileSync(path.join(BASE,'provider-amendment-v1.json'));
+function loadPlan(version,providers){
+  const v1=fs.readFileSync(path.join(BASE,'provider-amendment-v1.json'));
+  demand(hash(v1)===V1_SHA,'FROZEN_V1_AMENDMENT_MISMATCH');
+  const bytes=version==='v1'?v1:fs.readFileSync(path.join(BASE,'provider-amendment-v2.json'));
   const p=JSON.parse(bytes);
-  demand(p.schema==='weaver-bd07-provider-amendment/v1' && p.status==='proposed-capability-only' &&
+  demand(p.schema==='weaver-bd07-provider-amendment/'+version && p.status==='proposed-capability-only' &&
     p.originalProofConfigSha256===FROZEN_SHA && hash(fs.readFileSync(path.join(BASE,'proof-config.json')))===FROZEN_SHA,
     'FROZEN_CONFIG_OR_AMENDMENT_MISMATCH');
-  demand(JSON.stringify(p.primary)===JSON.stringify(PROVIDERS.primary) &&
-    JSON.stringify(p.crosscheck)===JSON.stringify(PROVIDERS.crosscheck) &&
+  demand(JSON.stringify(p.primary)===JSON.stringify(providers.primary) &&
+    JSON.stringify(p.crosscheck)===JSON.stringify(providers.crosscheck) &&
     JSON.stringify(p.probe)===JSON.stringify({...SCOPE,requestCeiling:LIMIT,minStartIntervalMs:PACE,timeoutMs:TIMEOUT,paidBudgetUsd:0,retry:false}),
     'PROBE_CONFIG_MISMATCH');
+  if(version==='v2')demand(p.previousAmendmentSha256===V1_SHA &&
+    JSON.stringify(p.alchemyBillingCu)===JSON.stringify(ALCHEMY_CU) &&
+    JSON.stringify(p.alchemyThroughputCu)===JSON.stringify(ALCHEMY_THROUGHPUT_CU),'PROBE_CONFIG_MISMATCH');
   return hash(bytes);
 }
-function authorize(env){
+function authorize(env,version){
   demand(env?.GITHUB_EVENT_NAME==='workflow_dispatch' && env?.GITHUB_REF===BRANCH &&
     SHA.test(env?.GITHUB_SHA||'') && env?.BD07_PROBE_APPROVED_SHA===env.GITHUB_SHA &&
-    env?.BD07_PROBE_FREE_TIER_CONFIRMED==='true','MANUAL_PROBE_APPROVAL_REQUIRED');
+    env?.BD07_PROBE_FREE_TIER_CONFIRMED==='true' &&
+    (version==='v2' ? env?.BD07_PROBE_VERSION==='v2' : env?.BD07_PROBE_VERSION===undefined),
+    'MANUAL_PROBE_APPROVAL_REQUIRED');
 }
-function validateEndpoint(role,value){
+function validateEndpoint(role,value,providers){
   demand(typeof value==='string' && value.length>0,'PROVIDER_SECRET_MISSING');
   let u;
   try{u=new URL(value);}catch{throw new ProbeError('PROVIDER_ENDPOINT_INVALID');}
-  demand(u.protocol==='https:' && u.hostname===PROVIDERS[role].host && !u.username && !u.password &&
+  demand(u.protocol==='https:' && u.hostname===providers[role].host && !u.username && !u.password &&
     !u.port && !u.hash && !/[\s\\]/.test(value),'PROVIDER_ENDPOINT_INVALID');
   if(role==='primary'){
     demand(/^\/v3\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname) && !u.search,'PROVIDER_ENDPOINT_INVALID');
+  }else if(providers[role].provider==='Alchemy'){
+    demand(/^\/v2\/[a-zA-Z0-9_-]+$/.test(u.pathname) && !u.search &&
+      !['demo','docs-demo'].includes(u.pathname.slice(4).toLowerCase()),'PROVIDER_ENDPOINT_INVALID');
   }else{
     // Provider-issued authenticated RPC URL only. Do not invent a token
     // syntax: if dashboard authentication needs a header, stop for review.
@@ -119,22 +136,28 @@ function classifyStatus(status){
   if(status===401 || status===403)return 'PROVIDER_AUTH_REFUSED';
   return 'HTTP_PROVIDER_FAILURE';
 }
-// The only live entrypoint. Tests inject a mock fetcher and a fake monotonic
+// Shared engine behind the two fixed-version entrypoints. Tests inject a mock fetcher and a fake monotonic
 // clock; there are no CLI switches, alternate URLs, retries, or fallback calls.
-async function runProbe({env=process.env,fetcher=globalThis.fetch,clock=()=>performance.now(),pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+async function runProbeVersion(version,{env=process.env,fetcher=globalThis.fetch,clock=()=>performance.now(),pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+  const providers=version==='v2'?PROVIDERS_V2:PROVIDERS;
   const receipt={
-    schema:'weaver-bd07-capability-receipt/v1',status:'blocked',completed:false,fullProofAccepted:false,
+    schema:'weaver-bd07-capability-receipt/'+version,status:'blocked',completed:false,fullProofAccepted:false,
     sourceSha:SHA.test(env?.GITHUB_SHA||'')?env.GITHUB_SHA:null,amendmentSha256:null,originalProofConfigSha256:FROZEN_SHA,
     scope:SCOPE,requestCeiling:LIMIT,requests:0,providerCounts:{primary:0,crosscheck:0},
     estimatedInfuraCredits:0,paidBudgetUsd:0,freeTierOwnerConfirmed:false,billingIndependentlyVerified:false,
-    calls:[],observations:{primary:{provider:'Infura'},crosscheck:{provider:'PublicNode'}}
+    calls:[],observations:{primary:{provider:providers.primary.provider},crosscheck:{provider:providers.crosscheck.provider}}
   };
+  if(version==='v2'){
+    receipt.previousAmendmentSha256=V1_SHA;
+    receipt.estimatedAlchemyBillingCu=0;
+    receipt.estimatedAlchemyThroughputCu=0;
+  }
   let context=null;
   try{
-    authorize(env);
+    authorize(env,version);
     receipt.freeTierOwnerConfirmed=true;
-    receipt.amendmentSha256=loadPlan();
-    const urls=Object.fromEntries(ROLES.map(role=>[role,validateEndpoint(role,env[PROVIDERS[role].secret])]));
+    receipt.amendmentSha256=loadPlan(version,providers);
+    const urls=Object.fromEntries(ROLES.map(role=>[role,validateEndpoint(role,env[providers[role].secret],providers)]));
     let lastPaceAnchor=null,lastObserved=null;
     function readMonotonic(){
       const t=clock();
@@ -179,6 +202,10 @@ async function runProbe({env=process.env,fetcher=globalThis.fetch,clock=()=>perf
       receipt.requests=id;
       receipt.providerCounts[role]++;
       if(role==='primary')receipt.estimatedInfuraCredits+=CREDITS[method];
+      else if(version==='v2'){
+        receipt.estimatedAlchemyBillingCu+=ALCHEMY_CU[method];
+        receipt.estimatedAlchemyThroughputCu+=ALCHEMY_THROUGHPUT_CU[method];
+      }
       context.issued=true;
       const row={provider:role,method,requestNumber:id,status:'failed',httpStatus:null,
         monotonicSpacingMs:spacing===null?null:Math.floor(spacing)};
@@ -258,11 +285,13 @@ async function runProbe({env=process.env,fetcher=globalThis.fetch,clock=()=>perf
   }
   return receipt;
 }
-async function main(){
-  const receipt=await runProbe();
+function runProbe(options){return runProbeVersion('v1',options);}
+function runProbeV2(options){return runProbeVersion('v2',options);}
+async function main(version='v1'){
+  const receipt=await runProbeVersion(version);
   const dir=path.join(BASE,'capability-results');
   fs.mkdirSync(dir,{recursive:true});
-  fs.writeFileSync(path.join(dir,'provider-capability-v1.json'),JSON.stringify(receipt,null,2)+'\n');
+  fs.writeFileSync(path.join(dir,'provider-capability-'+version+'.json'),JSON.stringify(receipt,null,2)+'\n');
   console.log(JSON.stringify({status:receipt.status,requests:receipt.requests,requestCeiling:receipt.requestCeiling,
     failureCode:receipt.failure?.code||null}));
   if(!receipt.completed)process.exitCode=1;
@@ -270,4 +299,4 @@ async function main(){
 if(require.main===module){
   main().catch(()=>{console.error('LOCAL_PROBE_ARTIFACT_FAILURE');process.exitCode=1;});
 }
-module.exports={runProbe};
+module.exports={runProbe,runProbeV2,mainV2:()=>main('v2')};
