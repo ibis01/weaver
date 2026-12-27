@@ -37,8 +37,8 @@
     },
     {
       "path": "js/features/watchlist.js",
-      "bytes": 5868,
-      "sha256": "f16ae5b29bd946e291ec8e782139ae28b9e5e5a744fb95630661e6a2c846f1df"
+      "bytes": 7127,
+      "sha256": "02b783ae78f0ed0fb1b0d9e8bd478acc9fc3506c080c1e0cac1f22b3d48dc3da"
     },
     {
       "path": "js/ui/research-workspace.js",
@@ -47,8 +47,8 @@
     },
     {
       "path": "js/ui/eritrace-research.js",
-      "bytes": 13471,
-      "sha256": "e1a226c3bfd05aa3f51cd164575ee804b2fb7c0eb5b45c1f66ff6e41ac927790"
+      "bytes": 16799,
+      "sha256": "b3d7a1932cb3ba04283c0c89ae0f2d4b9199b6529b7ebfcea98f23fa7335967b"
     },
     {
       "path": "test/e2e/ux01-eritrace-workspace.spec.js",
@@ -57,8 +57,8 @@
     },
     {
       "path": "test/e2e/ux02-eritrace-research.spec.js",
-      "bytes": 9620,
-      "sha256": "1ca7a69c4b87bb41abadfd3bc5370048202bcf0295d2885c1f945b5f81054ba4"
+      "bytes": 15489,
+      "sha256": "de7847f6075d3e3519a9af4449e6c67b0988dcbf14945149a367c878428539d3"
     },
     {
       "path": ".github/workflows/ux02-eritrace.yml",
@@ -72,13 +72,13 @@
     },
     {
       "path": "dist/bundle.js",
-      "bytes": 1706700,
-      "sha256": "45bbad8a31fde1f3a7a46f2e7eaa0407d751725f0c2353d87e8c726e81c827c4"
+      "bytes": 1711287,
+      "sha256": "e84db60212adaec09f81b1254fd2e2c96ae8cfa40b145aa36b9e28d53aa684dd"
     },
     {
       "path": "dist/bundle.min.js",
-      "bytes": 817475,
-      "sha256": "764b824fdcc1521bfbe3bc76636dab6315d21e69e9b12322e45e52ecc05ec028"
+      "bytes": 820134,
+      "sha256": "cf49c3b8d36d94627cedf119e8b35daa940d14987c59eae91a04204d16729488"
     }
   ]
 }
