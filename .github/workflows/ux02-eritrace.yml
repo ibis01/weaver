@@ -121,7 +121,7 @@ jobs:
           PY
       - name: Upload exact generated source artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ux02r-generated-source-artifacts
           path: |
@@ -181,7 +181,7 @@ jobs:
         run: npx playwright test test/e2e/ux02-eritrace-research.spec.js
       - name: Upload UX-02 screenshots and reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: eritrace-ux02-research
           path: |
