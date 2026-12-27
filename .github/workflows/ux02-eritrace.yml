@@ -85,6 +85,39 @@ jobs:
               manifest.append({'path':f,'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()})
           receipt={'schema':'weaver-security-evidence/eritrace-ux02-final-byte-v1','generatedAt':'2026-12-27T00:00:00Z','tool':{'name':'gitleaks','version':'8.30.1','mode':'dir (no-git)','config':'.gitleaks.toml'},'findings':0,'result':'no leaks found','files':manifest}
           Path('docs/security/evidence/eritrace-ux02-gitleaks.json').write_text(json.dumps(receipt,indent=2)+'\n')
+
+          lineage_path = Path('docs/security/evidence/gitleaks-changeset-scan.json')
+          lineage = json.loads(lineage_path.read_text())
+          baseline = __import__('os').environ.get('GITHUB_SHA', '')
+          if not baseline:
+              baseline = __import__('subprocess').check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          sha_manifest = {item['path']: item['sha256'] for item in manifest}
+          git_blob_manifest = {}
+          for f in files:
+              git_blob_manifest[f] = __import__('subprocess').check_output(
+                  ['git', 'hash-object', f], text=True
+              ).strip()
+          scan = {
+              'id': 'eritrace-ux02-final-byte-receipt-' + baseline[:8],
+              'kind': 'executed',
+              'executedAt': receipt['generatedAt'],
+              'tool': receipt['tool'],
+              'scope': 'Exact source-built UX-02 EriTrace changeset after the generated bundle and status-ledger publication. The standalone UX-02 receipt and central lineage receipt JSON are excluded from their own scan scope.',
+              'baseline': baseline,
+              'contentBaseline': {'commit': baseline},
+              'filesScanned': len(files),
+              'bytesScanned': sum(item['bytes'] for item in manifest),
+              'findings': 0,
+              'result': 'no leaks found',
+              'manifest': [item['path'] + ' ' + str(item['bytes']) for item in manifest],
+              'sha256Manifest': sha_manifest,
+              'gitBlobShaManifest': git_blob_manifest,
+              'note': 'Executed by the UX-02 workflow with Gitleaks 8.30.1 and the unchanged repository .gitleaks.toml over the final source-built UX-02 changeset. This superseding receipt re-pins the generated bundles and docs/status-ledger.yml at their final byte sizes, preserving the S5 no-silent-drift lineage.'
+          }
+          lineage.setdefault('scans', [])
+          if not any(item.get('id') == scan['id'] for item in lineage['scans']):
+              lineage['scans'].append(scan)
+          lineage_path.write_text(json.dumps(lineage, indent=2) + '\n')
           PY
       - name: Commit generated dist, ledger and receipt
         if: ${{ github.event_name == 'push' }}
@@ -93,7 +126,7 @@ jobs:
           set -euo pipefail
           git config user.name 'Ibismuh'
           git config user.email '50150312+ibis01@users.noreply.github.com'
-          git add dist/bundle.js dist/bundle.min.js docs/status-ledger.yml docs/security/evidence/eritrace-ux02-gitleaks.json
+          git add dist/bundle.js dist/bundle.min.js docs/status-ledger.yml docs/security/evidence/eritrace-ux02-gitleaks.json docs/security/evidence/gitleaks-changeset-scan.json
           if git diff --cached --quiet; then echo 'No generated/receipt changes to commit.'; else git commit -m 'build(ux02): publish source-built research artifacts'; git push origin HEAD:ux02-eritrace-token-research; fi
       - name: Prepare exact main baseline
         run: |

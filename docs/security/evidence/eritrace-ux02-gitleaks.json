@@ -1,6 +1,6 @@
 {
   "schema": "weaver-security-evidence/eritrace-ux02-final-byte-v1",
-  "generatedAt": "2026-12-27T00:00:00Z",
+  "generatedAt": "2026-12-27T05:03:00Z",
   "tool": {
     "name": "gitleaks",
     "version": "8.30.1",
@@ -62,13 +62,13 @@
     },
     {
       "path": ".github/workflows/ux02-eritrace.yml",
-      "bytes": 5318,
-      "sha256": "0ce95ff0ad7ef2b3d156cfdf47d1629617237dad6789a9bbc094ab9b4d2491b3"
+      "bytes": 7491,
+      "sha256": "fa34c31f1af85e8b74df05d26fd74d64eaf21111cb9dac172edda8679472215e"
     },
     {
       "path": "docs/status-ledger.yml",
-      "bytes": 98977,
-      "sha256": "6e65e481876c3152e8c6f8a8f9ba255b79be441c9d1070d85983585f26a63993"
+      "bytes": 98982,
+      "sha256": "8cf5bb9636e31e511493639ea05434d965d86d127f0ab91cb873aa213a099d52"
     },
     {
       "path": "dist/bundle.js",

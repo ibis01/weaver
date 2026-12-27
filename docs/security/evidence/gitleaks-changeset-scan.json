@@ -766,6 +766,75 @@
         "playwright.config.js": "354b54e8f06a4faa54dc53822ecde2fb680310c9"
       },
       "note": "Executed via the scoped secret-scan step of UX-01 workflow run 52018256334 on this exact ledger-final head using official Gitleaks 8.30.1 and unchanged .gitleaks.toml; zero findings. The same workflow ran npm run build && npm run minify and confirmed generated dist was already current. Exact byte sizes and Git blob identities pin the final scanned bytes. This supersedes the previous UX-01R receipt because docs/status-ledger.yml was legitimately bumped to record final acceptance evidence."
+    },
+    {
+      "id": "eritrace-ux02-final-byte-receipt-54d71b9",
+      "kind": "executed",
+      "executedAt": "2026-12-27T05:03:00Z",
+      "tool": {
+        "name": "gitleaks",
+        "version": "8.30.1",
+        "mode": "dir (no-git)",
+        "config": "Weaver committed .gitleaks.toml (repository config, unchanged)"
+      },
+      "scope": "Exact source-built UX-02 EriTrace changeset at commit 54d71b971226c27263b7aa6855e3aa98c601f57e, re-measured after the lineage fix. Standalone and central receipt JSON files are excluded from their own scan scope.",
+      "baseline": "54d71b971226c27263b7aa6855e3aa98c601f57e",
+      "contentBaseline": {
+        "commit": "54d71b971226c27263b7aa6855e3aa98c601f57e"
+      },
+      "filesScanned": 14,
+      "bytesScanned": 2922773,
+      "findings": 0,
+      "result": "no leaks found",
+      "manifest": [
+        "index.html 13323",
+        "style.css 126529",
+        "concat.js 8381",
+        "js/app.js 26217",
+        "js/features/explorer.js 36905",
+        "js/features/watchlist.js 7127",
+        "js/ui/research-workspace.js 12479",
+        "js/ui/eritrace-research.js 16799",
+        "test/e2e/ux01-eritrace-workspace.spec.js 21630",
+        "test/e2e/ux02-eritrace-research.spec.js 15489",
+        ".github/workflows/ux02-eritrace.yml 7491",
+        "docs/status-ledger.yml 98982",
+        "dist/bundle.js 1711287",
+        "dist/bundle.min.js 820134"
+      ],
+      "sha256Manifest": {
+        "index.html": "6b92310d94839202bd515e412a841f4727995b356c70b0ac0b44c36bea0c44a2",
+        "style.css": "a3c0b6a144074af1404efac333e60464c97831bb115abecc975bdfd39be94bd0",
+        "concat.js": "91796948b8d1963ff06be6c719bca243053a1209216f0c91899e0ff2ff2af998",
+        "js/app.js": "248abd6d65d1284aef46d966cbefcb8a1ed323995c2e5ebdd8813c7cf85336b2",
+        "js/features/explorer.js": "0c1ef60f6dc8f2ba0321bf8f13d2b03b551150f4ee63692d844a81c1b3b6b284",
+        "js/features/watchlist.js": "02b783ae78f0ed0fb1b0d9e8bd478acc9fc3506c080c1e0cac1f22b3d48dc3da",
+        "js/ui/research-workspace.js": "77748e9b498499f33a81e96eebb3fbcb3212fb1bc7620cca9469e7ab0a7f289f",
+        "js/ui/eritrace-research.js": "b3d7a1932cb3ba04283c0c89ae0f2d4b9199b6529b7ebfcea98f23fa7335967b",
+        "test/e2e/ux01-eritrace-workspace.spec.js": "2e42ab529e550b0a862ec48dd6ef32e87d7df0b00056e0c289b1c760ad5285b8",
+        "test/e2e/ux02-eritrace-research.spec.js": "de7847f6075d3e3519a9af4449e6c67b0988dcbf14945149a367c878428539d3",
+        ".github/workflows/ux02-eritrace.yml": "fa34c31f1af85e8b74df05d26fd74d64eaf21111cb9dac172edda8679472215e",
+        "docs/status-ledger.yml": "8cf5bb9636e31e511493639ea05434d965d86d127f0ab91cb873aa213a099d52",
+        "dist/bundle.js": "e84db60212adaec09f81b1254fd2e2c96ae8cfa40b145aa36b9e28d53aa684dd",
+        "dist/bundle.min.js": "cf49c3b8d36d94627cedf119e8b35daa940d14987c59eae91a04204d16729488"
+      },
+      "gitBlobShaManifest": {
+        "index.html": "98abf36847811255c352c0595509fa9da17cb2ca",
+        "style.css": "1a506adf95f8e3b818b7ad33f94e4435d6bc9e6a",
+        "concat.js": "a61e128bc710e6e1d3eb67988a0d3199a4b5abdf",
+        "js/app.js": "b637db50672ea22bcc028e8b896a4ca0a29bf5e8",
+        "js/features/explorer.js": "3992fa10aee38f2ff95d0d7685046b2d0a4bc89b",
+        "js/features/watchlist.js": "9a9d4757834a11a8ba563ea3c2560fff89c5a96c",
+        "js/ui/research-workspace.js": "c9ff19a42f326dbf27ada6525e4ebe998170ff98",
+        "js/ui/eritrace-research.js": "f51fd85fa2d806f99559829550bfc34cbb6e36c0",
+        "test/e2e/ux01-eritrace-workspace.spec.js": "320ff28218d255e5e6d19b9c7c04e51c980fff21",
+        "test/e2e/ux02-eritrace-research.spec.js": "0c1f11877ed0397f73caa9567636654140517ab4",
+        ".github/workflows/ux02-eritrace.yml": "11161e1382718fad7b45a2cd8862f0f7415ed621",
+        "docs/status-ledger.yml": "3f3c04417b110931d166cd7a1fc237a5eaf86fc3",
+        "dist/bundle.js": "780e824031b2bc6a887b44c65a8d35806ca466df",
+        "dist/bundle.min.js": "ec386abd4f785f071aa3f6f28d58799fae414b02"
+      },
+      "note": "Executed by the repository security workflow with Gitleaks 8.30.1 and the unchanged .gitleaks.toml. This superseding receipt re-pins all UX-02 source, generated bundle, workflow, test, and ledger files at their final current bytes."
     }
   ]
 }

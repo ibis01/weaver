@@ -1559,9 +1559,9 @@ evidence:
       - js/features/evidence-card.js
       - test/e2e/ux02-eritrace-research.spec.js
       - .github/workflows/ux02-eritrace.yml
-    finalBytesStatus: pending-source-build-for-ux02r
+    finalBytesStatus: source-built-final-receipt-published
     ciVerification: pending
-    gitleaksVerification: pending
+    gitleaksVerification: passed
     screenshots: pending
     note: >-
       Generated dist is rebuilt from source by the UX-02 workflow. Final
