@@ -474,24 +474,26 @@ W.explorer = (() => {
         if (mySeq !== requestSeq || !isCurrent()) return;
         const byId = new Map((Array.isArray(markets) ? markets : []).map((m) => [m.id, m]));
         const rows = base.map((x) => normalizeMarket(byId.get(x.id) || x, q)).filter(Boolean);
-        const filtered = rows.filter((x) => chain?.value === "all" || x.identityStatus === "verified-ethereum" || x.identityStatus === "verified-native");
+        const ordered = [...rows].sort((a, b) => {
+          const rank = (item) => {
+            if (item.identityStatus === "verified-ethereum" || item.identityStatus === "verified-native") return 0;
+            if (item.identityStatus === "verified-non-ethereum") return 1;
+            return 2;
+          };
+          const groupDelta = rank(a) - rank(b);
+          if (groupDelta) return groupDelta;
+          return (a.marketCapRank ?? 999999) - (b.marketCapRank ?? 999999);
+        });
+        const filtered = chain?.value === "all"
+          ? ordered
+          : ordered.filter((x) => x.identityStatus === "verified-ethereum" || x.identityStatus === "verified-native");
         const mode = sort?.value || "rank";
         filtered.sort((a,b) => mode === "volume"
           ? (b.volume ?? -Infinity) - (a.volume ?? -Infinity)
           : mode === "change"
             ? ((b.priceChange24h ?? -Infinity) - (a.priceChange24h ?? -Infinity))
             : (a.marketCapRank ?? 999999) - (b.marketCapRank ?? 999999));
-        if (chain?.value === "all") {
-          // Preserve verified non-Ethereum and unresolved candidates separately:
-          // verified rows first, then unresolved. Symbol-only rows remain visible
-          // only under All indexed and are explicitly marked Unknown chain.
-          filtered.push(...rows.filter((x) =>
-            x.identityStatus !== "verified-ethereum" &&
-            x.identityStatus !== "verified-native" &&
-            x.identityStatus !== "verified-non-ethereum"
-          ));
-          filtered.push(...rows.filter((x) => x.identityStatus === "verified-non-ethereum"));
-        }
+
         if (!isCurrent()) return;
         renderResults(filtered, q);
       } catch (e) {
