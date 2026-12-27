@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T10:30:00+01:00'
+verifiedAt: '2026-12-27T10:45:00+01:00'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -148,9 +148,9 @@ evidence:
     note: >-
       No EriTrace UX-02, BD-07 or frozen PEPE evidence changes are part of
       this maintenance scope. Vitest 5 validation is isolated on the merged
-      dependency baseline. Worker tests are serialized with --maxWorkers=1
-      --no-isolate to preserve a single Worker module/runtime context for
-      concurrency-sensitive integration contracts.
+      dependency baseline. The concurrency-sensitive proxy contract is tested
+      directly against the production handler to avoid test-runtime request
+      context divergence.
 
   workerDependencyRemediation:
     at: '2026-12-15T14:09:51+01:00'
