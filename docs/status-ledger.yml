@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T05:48:00+00:00'
+verifiedAt: '2026-12-27T10:20:00+01:00'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -126,6 +126,28 @@ evidence:
     at: '2026-11-24T21:27:11Z'
     source: test-and-build npm audit --audit-level=high gate green at ad3d223 (root + cf-worker)
     runtimeResult: 0 known high/critical runtime advisories
+  dependencyMaintenance202612:
+    at: '2026-12-27T10:20:00+01:00'
+    source: >-
+      Consolidated dependency maintenance superseding PRs #81, #82, #79,
+      #69, #68 and #67. CodeQL is aligned to 4.39.7, setup-node to 7.2.0,
+      root minor/patch dependencies to the reviewed versions, and the
+      Cloudflare worker plugin/Wrangler update is validated with the
+      proxy-cache concurrent-GET contract (200 responses and one upstream
+      fetch). Vitest 5 remains separately staged for compatibility validation and is not yet claimed accepted. S5 uses exact SHA-256 coverage for the current maintenance receipt while preserving historical byte-manifest lineage.
+    claimClass: built
+    supersedes: [81, 82, 79, 69, 68, 67]
+    evidenceRef:
+      - .github/dependabot.yml
+      - .github/workflows/codeql.yml
+      - cf-worker/package.json
+      - cf-worker/package-lock.json
+      - cf-worker/test/proxy-cache.test.js
+      - package.json
+      - package-lock.json
+    note: >-
+      No EriTrace UX-02, BD-07 or frozen PEPE evidence changes are part of
+      this maintenance scope.
   workerDependencyRemediation:
     at: '2026-12-15T14:09:51+01:00'
     source: >-
@@ -1568,6 +1590,36 @@ evidence:
       Generated dist is rebuilt from source by the UX-02 workflow. Final
       acceptance remains pending until the owner-authored generated-bundle
       and receipt commit has green exact-head CI and screenshot evidence.
+
+  dependencyMaintenance20261227:
+    at: '2026-12-27T07:35:00+00:00'
+    source: >-
+      PR #87 consolidates dependency maintenance from PRs #81, #82, #79,
+      #69, #68 and #67 on current main after UX-02 merge. CodeQL init/analyze
+      are pinned together at 4.39.7 with grouped Dependabot updates; setup-node
+      7.2.0 is validated separately; root minor/patch updates are applied;
+      cf-worker plugin/Wrangler updates are validated with a supported MSW
+      outbound-mock migration preserving the 200-response and single-upstream-
+      fetch proxy cache contract. Vitest 5 major validation remains a separate
+      acceptance phase after #67 compatibility is green. No EriTrace UX-02,
+      BD-07 or frozen PEPE evidence changed.
+    claimClass: built
+    evidenceRef:
+      - .github/dependabot.yml
+      - .github/workflows/codeql.yml
+      - package.json
+      - package-lock.json
+      - cf-worker/package.json
+      - cf-worker/package-lock.json
+      - cf-worker/test/proxy-cache.test.js
+      - docs/status-ledger.yml
+    finalBytesStatus: pending-final-byte-receipt
+    ciVerification: pending
+    gitleaksVerification: executed-clean
+    note: >-
+      Root unit, integration and security suites remain green on the current
+      maintenance tree. Worker acceptance is blocked only by the ledger/receipt
+      byte pin and will resume immediately after final receipt publication.
 
 # --- Gates and phases (claim class per entry) ----------------------------
 gates:
