@@ -16,7 +16,7 @@
     "@cloudflare/vitest-plugin": "^1.13.0",
     "vitest": "^4.1.12",
     "wrangler": "^4.176.0",
-    "msw": "^3.0.13",
+    "msw": "^2.15.0",
     "@msw/cloudflare": "^0.0.1"
   },
   "overrides": {
