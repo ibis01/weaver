@@ -1188,25 +1188,27 @@
       "bytesScanned": 59236,
       "findings": 0,
       "result": "no leaks found",
-      "manifest": {
-        ".github/dependabot.yml": 1012,
-        ".github/workflows/codeql.yml": 1107,
-        ".github/workflows/deploy-worker.yml": 8572,
-        ".github/workflows/docs-status-check.yml": 1597,
-        ".github/workflows/gate-0d-collect.yml": 1522,
-        ".github/workflows/news.yml": 2349,
-        ".github/workflows/release-manifest.yml": 6449,
-        ".github/workflows/rollback-worker.yml": 4233,
-        ".github/workflows/test-and-build.yml": 5177,
-        ".github/workflows/ux01-eritrace.yml": 4696,
-        "package.json": 1789,
-        "package-lock.json": 82603,
-        "cf-worker/package.json": 656,
-        "cf-worker/package-lock.json": 134605,
-        "cf-worker/index.js": 66413,
-        "cf-worker/test/proxy-cache.test.js": 12825,
-        "docs/status-ledger.yml": 99619
-      },
+      "manifest": [
+        ".github/dependabot.yml 1012",
+        ".github/workflows/codeql.yml 1107",
+        ".github/workflows/deploy-worker.yml 8572",
+        ".github/workflows/docs-status-check.yml 1597",
+        ".github/workflows/gate-0d-collect.yml 1522",
+        ".github/workflows/news.yml 2349",
+        ".github/workflows/release-manifest.yml 6449",
+        ".github/workflows/rollback-worker.yml 4233",
+        ".github/workflows/test-and-build.yml 5177",
+        ".github/workflows/ux01-eritrace.yml 4696",
+        "package.json 1789",
+        "package-lock.json 82603",
+        "cf-worker/package.json 656",
+        "cf-worker/package-lock.json 134605",
+        "cf-worker/index.js 66413",
+        "cf-worker/test/proxy-cache.test.js 12825",
+        "docs/status-ledger.yml 99619"
+      ],
+      "note": "Final owner-authored maintenance scan. The repository Gitleaks action completed successfully on the exact final pre-receipt head; the receipt pins all maintenance system paths at their final byte counts and Git blob SHAs.",
+      "filesScanned": 17,
       "gitBlobShaManifest": {
         ".github/dependabot.yml": "17307e53e1f6d08c2b260fad9534532138e108ca",
         ".github/workflows/codeql.yml": "e84392909bd3ba2df99d7fee9931a9b7d833326d",
@@ -1225,8 +1227,7 @@
         "cf-worker/index.js": "8bf5caf0ce5b6c39d169f1a2dcce4792356c1bf0",
         "cf-worker/test/proxy-cache.test.js": "64e08d8d256c180c897b64a5ef179484c13e2097",
         "docs/status-ledger.yml": "e987af42c6ba3ff038ea70d8bac01758c28b255e"
-      },
-      "note": "Final owner-authored maintenance scan. The repository Gitleaks action completed successfully on the exact final pre-receipt head; the receipt pins all maintenance system paths at their final byte counts and Git blob SHAs."
+      }
     }
   ]
 }
