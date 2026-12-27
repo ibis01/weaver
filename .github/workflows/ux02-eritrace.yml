@@ -143,7 +143,7 @@ jobs:
             echo "Generated artifacts already match the owner-authored tree."
           else
             git commit -m "build(ux02r): publish exact source-built acceptance artifacts"
-            git push origin HEAD:${{ github.event.repository.default_branch == github.ref_name && github.ref_name || github.head_ref }}
+            git push origin HEAD:${GITHUB_REF_NAME}
           fi
 
       - name: Publish exact generated blob manifest
