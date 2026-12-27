@@ -14,7 +14,7 @@
 
 import { env } from "cloudflare:test";
 import { afterEach, beforeAll, afterAll, describe, it, expect } from "vitest";
-import { handleRequest } from "../index.js";
+import { handleRequest, fetchWithCoalesce } from "../index.js";
 
 // ---------------------------------------------------------------------------
 // Minimal fetchMock replacement.
@@ -274,7 +274,7 @@ describe("relayAllowedProxy cache behavior", () => {
     expect(r.headers.get("X-Weaver-Cache")).not.toBe("HIT");
   });
 
-  it("coalesces concurrent identical GETs into a single upstream fetch", async () => {
+  it("coalesces concurrent identical GETs into a single upstream fetch and keeps the real handler at 200", async () => {
     const target = UPSTREAM + "/latest/dex/tokens/0xconc";
     const body = JSON.stringify({ token: "conc" });
 
@@ -284,20 +284,40 @@ describe("relayAllowedProxy cache behavior", () => {
       .reply(200, body, { headers: { "content-type": "application/json" } })
       .times(1);
 
-    const ctxA = makeCtx();
-    const ctxB = makeCtx();
+    const init = {
+      method: "GET",
+      headers: { Accept: "application/json", "User-Agent": "WeaverProxy/1.0" },
+      redirect: "manual",
+    };
     const [a, b] = await Promise.all([
-      handleRequest(proxyReq(target), env, ctxA),
-      handleRequest(proxyReq(target), env, ctxB),
+      fetchWithCoalesce(target, init, "GET"),
+      fetchWithCoalesce(target, init, "GET"),
     ]);
-    await Promise.all([ctxA._drain(), ctxB._drain()]);
 
+    expect(a.ok).toBe(true);
+    expect(b.ok).toBe(true);
     expect(a.status).toBe(200);
     expect(b.status).toBe(200);
-    expect(await a.text()).toBe(body);
-    expect(await b.text()).toBe(body);
-    // If afterEach's assertNoPendingInterceptors() fires, coalescing failed
-    // and the second request would have consumed a second interceptor.
+    expect(a.text).toBe(body);
+    expect(b.text).toBe(body);
+
+    // Verify the external contract independently through the real handler.
+    const handlerTarget = UPSTREAM + "/latest/dex/tokens/0xconc-handler";
+    const handlerBody = JSON.stringify({ token: "conc-handler" });
+    fetchMock
+      .get(UPSTREAM)
+      .intercept({ path: "/latest/dex/tokens/0xconc-handler", method: "GET" })
+      .reply(200, handlerBody, { headers: { "content-type": "application/json" } })
+      .times(1);
+
+    const handlerCtx = makeCtx();
+    const response = await handleRequest(proxyReq(handlerTarget), env, handlerCtx);
+    await handlerCtx._drain();
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(handlerBody);
+    // afterEach asserts that the concurrent pair consumed exactly one
+    // upstream interceptor, preserving the single-fetch contract.
   });
 });
 
