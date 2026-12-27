@@ -1,0 +1,123 @@
+name: BD-07 bounded historical proof (Infura + Alchemy v1)
+
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: 'Exact owner-approved full historical proof SHA (Infura + Alchemy amendment)'
+        required: true
+        type: string
+      confirm_free_tier:
+        description: 'Confirm both endpoints are free-only, enough unused quota and no paid overages'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bd07-provider-capability-v1 # shared Infura quota; serialize capability/full proof
+  cancel-in-progress: false
+
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Validate manual proof target
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+        run: |
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$FREE_TIER_CONFIRMED" = true
+          test "$GITHUB_REF" = 'refs/heads/docs/bd-00-reference-architecture'
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+      - name: Syntax check
+        run: node --check scripts/bd-07-proof/run-proof.js && node --check scripts/bd-07-proof/full-proof-amendment.js
+      - name: Run offline fixtures
+        run: |
+          node --test test/unit/bd-07-proof.test.js test/unit/bd-07-proof-fixtures.test.js test/unit/bd-07-proof-integration.test.js test/unit/bd-07-full-amendment.test.js
+
+  proof:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/docs/bd-00-reference-architecture' && inputs.approved_sha == github.sha && inputs.confirm_free_tier == true }}
+    needs: fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+      - name: Execute clean replay 1
+        env:
+          BD07_FULL_APPROVED_SHA: ${{ inputs.approved_sha }}
+          BD07_FULL_FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+          BD07_FULL_PROOF_VERSION: v1
+          BD07_PRIMARY_RPC_URL: ${{ secrets.BD07_PRIMARY_RPC_URL }}
+          BD07_ALCHEMY_RPC_URL: ${{ secrets.BD07_ALCHEMY_RPC_URL }}
+        run: rm -rf docs/bd-07-proof/results-infura-alchemy-v1 && mkdir -p docs/bd-07-proof/results-infura-alchemy-v1 && node scripts/bd-07-proof/run-proof-infura-alchemy-v1.js clean-1
+      - name: Execute clean replay 2
+        env:
+          BD07_FULL_APPROVED_SHA: ${{ inputs.approved_sha }}
+          BD07_FULL_FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+          BD07_FULL_PROOF_VERSION: v1
+          BD07_PRIMARY_RPC_URL: ${{ secrets.BD07_PRIMARY_RPC_URL }}
+          BD07_ALCHEMY_RPC_URL: ${{ secrets.BD07_ALCHEMY_RPC_URL }}
+        run: node scripts/bd-07-proof/run-proof-infura-alchemy-v1.js clean-2
+      - name: Execute deterministic interruption
+        env:
+          BD07_FULL_APPROVED_SHA: ${{ inputs.approved_sha }}
+          BD07_FULL_FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+          BD07_FULL_PROOF_VERSION: v1
+          BD07_PRIMARY_RPC_URL: ${{ secrets.BD07_PRIMARY_RPC_URL }}
+          BD07_ALCHEMY_RPC_URL: ${{ secrets.BD07_ALCHEMY_RPC_URL }}
+        run: |
+          set +e
+          node scripts/bd-07-proof/run-proof-infura-alchemy-v1.js interrupted
+          result=$?
+          set -e
+          test "$result" -eq 10
+      - name: Require partial checkpoint
+        run: |
+          node - <<'NODE'
+          const fs=require('fs');
+          const p='docs/bd-07-proof/results-infura-alchemy-v1/recovery-checkpoint.json';
+          const s=JSON.parse(fs.readFileSync(p,'utf8'));
+          if(!(s.cursor && s.cursor.poolIndex>0 && Array.isArray(s.rows) && s.rows.length>0)) process.exit(1);
+          NODE
+      - name: Resume from durable checkpoint
+        env:
+          BD07_FULL_APPROVED_SHA: ${{ inputs.approved_sha }}
+          BD07_FULL_FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+          BD07_FULL_PROOF_VERSION: v1
+          BD07_PRIMARY_RPC_URL: ${{ secrets.BD07_PRIMARY_RPC_URL }}
+          BD07_ALCHEMY_RPC_URL: ${{ secrets.BD07_ALCHEMY_RPC_URL }}
+        run: node scripts/bd-07-proof/run-proof-infura-alchemy-v1.js resume
+      - name: Finalize proof assertions
+        env:
+          BD07_FULL_APPROVED_SHA: ${{ inputs.approved_sha }}
+          BD07_FULL_FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+          BD07_FULL_PROOF_VERSION: v1
+          BD07_PRIMARY_RPC_URL: ${{ secrets.BD07_PRIMARY_RPC_URL }}
+          BD07_ALCHEMY_RPC_URL: ${{ secrets.BD07_ALCHEMY_RPC_URL }}
+        run: node scripts/bd-07-proof/run-proof-infura-alchemy-v1.js finalize
+      - name: Upload proof diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bd-07-full-proof-infura-alchemy-v1-diagnostics
+          path: docs/bd-07-proof/results-infura-alchemy-v1/
+          if-no-files-found: error
+          retention-days: 30

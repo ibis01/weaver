@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T16:39:48Z'
+verifiedAt: '2026-12-27T17:06:49Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # News snapshot maintenance: one review branch, no forced or direct main pushes.
@@ -58,6 +58,18 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07FullProofAmendmentWorkflowRegistration:
+    at: '2026-12-27T17:06:49Z'
+    claimClass: built
+    source: '.github/workflows/bd-07-full-proof-infura-alchemy-v1.yml'
+    note: >-
+      Register only the separately reviewed manual-only full-proof
+      provider amendment workflow, identical to the proof branch workflow.
+      Main and ordinary pushes cannot execute it; exact proof branch, SHA,
+      explicit full-proof approval and free-tier confirmation required.
+      Original workflow, all frozen evidence and proof parameters remain
+      unchanged. No proof executed or accepted.
 
   bd07CapabilityV2WorkflowRegistration:
     at: '2026-12-27T16:39:48Z'
