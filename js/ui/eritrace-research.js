@@ -54,6 +54,10 @@ W.eritraceResearch = (() => {
 
   function healthFor(resource) {
     const h = W.dataHealth?.get?.(resource);
+    const source = String(W.api?.source || "").toLowerCase();
+    if (source.includes("unavailable") || source.includes("provider failure")) {
+      return { key: "unknown", label: "Unavailable", health: h };
+    }
     if (!h || h.state === "unknown") return { key: "unknown", label: "Unknown", health: h };
     return h.state === "stale"
       ? { key: "stale", label: "Stale", health: h }
