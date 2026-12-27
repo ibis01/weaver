@@ -226,6 +226,11 @@ window.W = window.W || {};
       }),
     coin: (v) =>
       safeRender(v, "coin", () => {
+        if (typeof W.eritraceResearch?.renderCoin === "function") {
+          const param = getPageParam();
+          if (!param) return null;
+          return (view) => W.eritraceResearch.renderCoin(view, param);
+        }
         if (typeof W.explorer?.renderCoin !== "function") return null;
         const param = getPageParam();
         if (!param) return null;

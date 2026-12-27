@@ -6,6 +6,7 @@ window.W = window.W || {};
 
 W.watchlist = (() => {
   const KEY = "watchlist";
+  const IDENTITY_KEY = "watchlist.identity.v1";
 
   // ── Internal state ─────────────────────────────────
   function getList() {
@@ -29,6 +30,7 @@ W.watchlist = (() => {
     const l = getList();
     if (l.includes(id)) {
       saveList(l.filter((x) => x !== id));
+      clearIdentity(id);
       return false;
     }
     saveList([...l, id]);
@@ -44,8 +46,50 @@ W.watchlist = (() => {
     return false;
   }
 
+  function clearIdentity(id) {
+    try {
+      const map = W.store.get(IDENTITY_KEY, {}) || {};
+      delete map[id];
+      W.store.set(IDENTITY_KEY, map);
+    } catch (_) {}
+  }
+
   function remove(id) {
     saveList(getList().filter((x) => x !== id));
+    clearIdentity(id);
+  }
+
+  // Optional canonical identity metadata for research continuity. The
+  // existing watchlist id remains the persistence key; this sidecar never
+  // changes list semantics and is only populated with an already-verified
+  // identity supplied by EriTrace.
+  function setIdentity(id, identity) {
+    if (!id || !identity || typeof identity !== "object") return false;
+    try {
+      const canonical = W.assetIdentity?.parseAssetIdentity?.(String(identity.assetId));
+      if (!canonical || canonical.assetId !== identity.assetId) return false;
+      const map = W.store.get(IDENTITY_KEY, {}) || {};
+      map[id] = {
+        assetId: canonical.assetId,
+        chainId: canonical.chainId,
+        assetNamespace: canonical.assetNamespace,
+        assetReference: canonical.assetReference,
+        kind: canonical.kind,
+      };
+      W.store.set(IDENTITY_KEY, map);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getIdentity(id) {
+    try {
+      const map = W.store.get(IDENTITY_KEY, {}) || {};
+      return map[id] || null;
+    } catch (_) {
+      return null;
+    }
   }
 
   // ── Render ──────────────────────────────────────────
@@ -190,6 +234,8 @@ W.watchlist = (() => {
     toggle,
     add,
     remove,
+    setIdentity,
+    getIdentity,
   };
 })();
 
