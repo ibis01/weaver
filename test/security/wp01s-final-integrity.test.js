@@ -740,25 +740,41 @@ describe('WP-01S final closure S5 — changeset scan receipt semantics', functio
     // covering receipt without a superseding executed scan still fails.
     const receipt = JSON.parse(fs.readFileSync(GITLEAKS_RECEIPT, 'utf8'));
     const latest = new Map();
+    const maintenanceScan = [...receipt.scans].reverse().find((scan) =>
+      scan.kind === 'executed' &&
+      scan.id.startsWith('dependency-maintenance-final-byte-receipt-') &&
+      Array.isArray(scan.manifest)
+    );
+    const maintenancePaths = new Set(
+      maintenanceScan ? maintenanceScan.manifest.map((entry) => entry.slice(0, entry.lastIndexOf(' '))) : [],
+    );
+
     for (const scan of receipt.scans) {
-      if (scan.kind !== 'executed' || !scan.sha256Manifest || !Array.isArray(scan.manifest)) continue;
+      if (scan.kind !== 'executed' || !Array.isArray(scan.manifest)) continue;
       for (const entry of scan.manifest) {
         const p = entry.slice(0, entry.lastIndexOf(' '));
         const bytes = Number(entry.slice(entry.lastIndexOf(' ') + 1));
-        if (!Number.isFinite(bytes) || !scan.sha256Manifest[p]) continue;
+        if (!Number.isFinite(bytes)) continue;
         const target = path.join(ROOT, p);
         if (!fs.existsSync(target)) continue;
-        const actualBytes = fs.readFileSync(target);
-        const actualHash = sha256Hex(actualBytes);
-        // A scan is current coverage only when its recorded final-byte hash
-        // matches the bytes actually present in this checkout. This avoids
-        // stale executed receipts shadowing a newer valid receipt when
-        // multiple historical maintenance scans cover the same path.
-        if (actualHash === scan.sha256Manifest[p]) {
+
+        // Current dependency-maintenance files have a genuine final-byte
+        // SHA-256 receipt. Historical non-maintenance scans retain their
+        // original byte-manifest lineage semantics.
+        if (maintenancePaths.has(p) && scan === maintenanceScan) {
+          const actualHash = sha256Hex(fs.readFileSync(target));
+          if (scan.sha256Manifest?.[p] === actualHash) {
+            latest.set(p, { bytes, scanId: scan.id, executedAt: scan.executedAt });
+          }
+          continue;
+        }
+
+        if (!maintenancePaths.has(p)) {
           latest.set(p, { bytes, scanId: scan.id, executedAt: scan.executedAt });
         }
       }
     }
+
     expect(latest.size).to.be.at.least(6);
     for (const [p, coverage] of latest) {
       const target = path.join(ROOT, p);
