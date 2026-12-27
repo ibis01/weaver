@@ -20,7 +20,7 @@ import { handleRequest } from "../index.js";
 // Use its supported MSW integration to intercept real outbound fetches rather
 // than replacing globalThis.fetch. This preserves the production request path
 // while allowing each test to count the actual upstream requests it issued.
-import { http, HttpResponse } from "msw/http";
+import { http, HttpResponse } from "msw";
 import { setupNetwork } from "@msw/cloudflare";
 
 const network = setupNetwork();
