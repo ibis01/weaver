@@ -93,11 +93,23 @@ function normalizeLogs(value,historical){
   return rows;
 }
 function validateReceipt(value,selected,historical){
-  demand(isObject(value) && isHash(value.transactionHash) && value.transactionHash.toLowerCase()===selected.transactionHash &&
-    isHash(value.blockHash) && value.blockHash.toLowerCase()===historical.hash &&
-    quantity(value.blockNumber) && Number(BigInt(value.blockNumber))===SCOPE.block &&
-    quantity(value.transactionIndex) && Number(BigInt(value.transactionIndex))===selected.transactionIndex &&
-    value.status==='0x1' && Array.isArray(value.logs),'RECEIPT_IDENTITY_MISMATCH');
+  // Retain the exact original predicates. Record only fixed boolean checks,
+  // not raw values (even apparently hex-shaped values may be untrusted).
+  const object=isObject(value);
+  const checks={
+    object,
+    transactionHash:object && isHash(value.transactionHash) && value.transactionHash.toLowerCase()===selected.transactionHash,
+    blockHash:object && isHash(value.blockHash) && value.blockHash.toLowerCase()===historical.hash,
+    blockNumber:object && quantity(value.blockNumber) && Number(BigInt(value.blockNumber))===SCOPE.block,
+    transactionIndex:object && quantity(value.transactionIndex) && Number(BigInt(value.transactionIndex))===selected.transactionIndex,
+    successStatus:object && value.status==='0x1',
+    logsArray:object && Array.isArray(value.logs)
+  };
+  if(!Object.values(checks).every(Boolean)){
+    const error=new ProbeError('RECEIPT_IDENTITY_MISMATCH');
+    error.receiptIdentityChecks=checks;
+    throw error;
+  }
   const matches=value.logs.filter(x=>isObject(x) && quantity(x.logIndex) && Number(BigInt(x.logIndex))===selected.logIndex);
   demand(matches.length===1 && JSON.stringify(normalizeLog(matches[0],historical))===JSON.stringify(selected),'RECEIPT_LOG_MISMATCH');
 }
@@ -241,6 +253,8 @@ async function runProbe({env=process.env,fetcher=globalThis.fetch,clock=()=>perf
     // Never copy the provider's message/body, URL, credentials, exceptions,
     // stack traces, or raw Retry-After value into logs or artifacts.
     receipt.failure={code:error instanceof ProbeError?error.code:'LOCAL_PROBE_FAILURE',...(context||{})};
+    if(error instanceof ProbeError && error.code==='RECEIPT_IDENTITY_MISMATCH')
+      receipt.failure.receiptIdentityChecks=error.receiptIdentityChecks;
   }
   return receipt;
 }

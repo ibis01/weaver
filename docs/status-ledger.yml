@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T15:40:35Z'
+verifiedAt: '2026-12-27T15:56:33Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # News snapshot maintenance: one review branch, no forced or direct main pushes.
@@ -58,6 +58,19 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07ReceiptIdentityDiagnostic:
+    at: '2026-12-27T15:56:33Z'
+    claimClass: built
+    source: 'BD-07 capability retry run 52133244354 blocked by receipt identity'
+    evidenceRef:
+      - docs/bd-07-proof/run-52133244354-capability-diagnostic.md
+    note: >-
+      Capability retry completed ten HTTP 200 calls, with matching chain,
+      historical header and 36-log digest. Crosscheck receipt identity
+      failed. Add only fixed boolean predicate diagnostics; acceptance
+      criteria, provider configuration and frozen evidence unchanged.
+      No subsequent live probe executed.
 
   bd07CapabilityTestIsolation:
     at: '2026-12-27T15:40:35Z'

@@ -69,8 +69,10 @@ function harness(fault,advance=ms=>ms){
     }
     if(req.method==='eth_getTransactionReceipt'){
       assert.deepEqual(req.params,[TX]);
-      return ok({transactionHash:TX,blockHash:HASH,blockNumber:TAG,transactionIndex:'0x1',status:'0x1',
-        logs:fault==='receipt-mismatch'&&role==='crosscheck'?[{...E[0],data:'0x'+'9'.repeat(64)}]:E});
+      const value={transactionHash:TX,blockHash:HASH,blockNumber:TAG,transactionIndex:'0x1',status:'0x1',
+        logs:fault==='receipt-mismatch'&&role==='crosscheck'?[{...E[0],data:'0x'+'9'.repeat(64)}]:E};
+      if(typeof fault==='function'&&role==='crosscheck')return ok(fault(value));
+      return ok(value);
     }
     assert.fail('unexpected method');
   };
@@ -211,4 +213,44 @@ test('pacing: response-anchored deadline cannot shrink the next start gap after 
   const r=await runProbe({env,fetcher,clock:()=>time,pause:async ms=>{time+=ms;}});
   assert.equal(r.failure.code,'RATE_LIMITED');assert.equal(r.requests,2);
   assert.ok(starts[1]-starts[0]>=1800);assert.ok(r.calls[1].monotonicSpacingMs>=1500);
+});
+
+// Field-level diagnostics cannot turn a mismatch into a pass. Every original
+// predicate is tested independently, including malformed and missing fields.
+const identityFields=['object','transactionHash','blockHash','blockNumber','transactionIndex','successStatus','logsArray'];
+for(const [name,field,mutate] of [
+  ['wrong transaction hash','transactionHash',v=>({...v,transactionHash:PARENT})],
+  ['malformed transaction hash','transactionHash',v=>({...v,transactionHash:TOKEN})],
+  ['wrong block hash','blockHash',v=>({...v,blockHash:PARENT})],
+  ['missing block hash','blockHash',v=>({...v,blockHash:undefined})],
+  ['wrong block number','blockNumber',v=>({...v,blockNumber:'0x1'})],
+  ['noncanonical block quantity','blockNumber',v=>({...v,blockNumber:'0x0'+TAG.slice(2)})],
+  ['wrong transaction index','transactionIndex',v=>({...v,transactionIndex:'0x2'})],
+  ['noncanonical transaction index','transactionIndex',v=>({...v,transactionIndex:'0x01'})],
+  ['failed transaction','successStatus',v=>({...v,status:'0x0'})],
+  ['missing status','successStatus',v=>({...v,status:undefined})],
+  ['noncanonical success status','successStatus',v=>({...v,status:'0x01'})],
+  ['wrong logs shape','logsArray',v=>({...v,logs:TOKEN})]
+]){
+  test('receipt identity diagnostic: '+name+' identifies only failed predicate',async()=>{
+    const h=harness(mutate),r=await runProbe({env,...h});
+    assert.equal(r.completed,false);assert.equal(r.requests,10);
+    assert.equal(r.failure.code,'RECEIPT_IDENTITY_MISMATCH');
+    assert.deepEqual(r.failure.receiptIdentityChecks,Object.fromEntries(identityFields.map(k=>[k,k!==field])));
+    assert.equal(r.observations.primary.receiptVerified,true);
+    assert.equal(r.observations.crosscheck.receiptVerified,undefined);
+    privateReceipt(r);
+  });
+}
+test('receipt identity diagnostic: null receipt identifies invalid object without exposing body',async()=>{
+  const h=harness(()=>null),r=await runProbe({env,...h});
+  assert.equal(r.completed,false);assert.equal(r.requests,10);
+  assert.equal(r.failure.code,'RECEIPT_IDENTITY_MISMATCH');
+  assert.deepEqual(r.failure.receiptIdentityChecks,Object.fromEntries(identityFields.map(k=>[k,false])));
+  privateReceipt(r);
+});
+test('receipt identity diagnostic: unchanged valid receipt still passes exactly ten requests',async()=>{
+  const h=harness(v=>({...v,untrustedExtra:TOKEN})),r=await runProbe({env,...h});
+  assert.equal(r.completed,true);assert.equal(r.requests,10);
+  assert.equal(r.failure,undefined);privateReceipt(r);
 });
