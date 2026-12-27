@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T18:12:04Z'
+verifiedAt: '2026-12-27T18:41:41Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,12 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07MethodCapabilityV1:
+    at: '2026-12-27T18:41:41Z'
+    claimClass: built
+    source: docs/research/buyer-data/references/bd07-method-capability-v1.md
+    note: Offline fixture-only method probe and manual exact-SHA registration proposed; no live method or collection evidence.
 
   bd07LeadingPrefixStageWorkflowRegistration:
     at: '2026-12-27T17:45:21Z'
