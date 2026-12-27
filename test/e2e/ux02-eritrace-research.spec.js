@@ -191,10 +191,17 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
     const search = page.locator(".eritrace-discovery").getByLabel("Search token or address");
     await search.fill("usdc");
     await expect(page.locator(".eritrace-discovery-card")).toHaveCount(1);
+
     await page.selectOption("#x-chain", "all");
-    await expect(page.locator(".eritrace-discovery-card")).toHaveCount(1);
-    await expect(page.getByText("Unknown", { exact: true }).first()).toBeVisible();
-    await page.getByRole("button", { name: "Open research" }).first().click();
+    const cards = page.locator(".eritrace-discovery-card");
+    await expect(cards).toHaveCount(3);
+    const identities = await cards.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-identity")).filter(Boolean));
+    expect(new Set(identities).size).toBe(3);
+    expect(identities).toContain("eip155:1/erc20:0x0000000000000000000000000000000000000002");
+    expect(identities).toContain("eip155:56/erc20:0x0000000000000000000000000000000000000003");
+    expect(cards.filter({ hasText: "USDC Classic" })).toHaveCount(1);
+    await cards.filter({ hasText: "USD Coin" }).getByRole("button", { name: "Open research" }).click();
+
     await expect(page).toHaveURL(/#\/coin\//);
     await expect(page.getByText("EriTrace token research")).toBeVisible();
     await expect(page.getByText("Supporting")).toBeVisible();
@@ -202,18 +209,17 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
     await expect(page.getByText("Unknown")).toBeVisible();
   });
 
-
   test("same-symbol different-contract evidence is quarantined and exact-address lookup is explicit", async ({ page }) => {
     await openDiscovery(page);
     await page.locator(".eritrace-discovery").getByLabel("Search token or address").fill("uni");
     const cards = page.locator(".eritrace-discovery-card");
-    await expect(cards).toHaveCount(3);
+    await expect(cards).toHaveCount(2);
     const identities = await cards.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-identity")).filter(Boolean));
-    expect(new Set(identities).size).toBe(3);
+    expect(new Set(identities).size).toBe(2);
     expect(identities).toContain("eip155:1/erc20:0x0000000000000000000000000000000000000001");
     expect(identities).toContain("eip155:1/erc20:0x0000000000000000000000000000000000000099");
-    expect(identities).toContain("eip155:56/erc20:0x0000000000000000000000000000000000000003");
-    await cards.filter({ hasText: "USD Coin" }).getByRole("button", { name: "Open research" }).click();
+
+    await cards.filter({ hasText: "Uniswap" }).first().getByRole("button", { name: "Open research" }).click();
     await expect(page.getByText("Observed positive 24h price change from the fixture market source.")).toBeVisible();
     await expect(page.getByText("Wrong-contract evidence that must be quarantined.")).toHaveCount(0);
     await expect(page.getByText(/symbol-only record|quarantined/i)).toBeVisible();
