@@ -9,7 +9,7 @@
     "build": "echo 'no build step: wrangler deploy packages index.js directly'",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "vitest run --maxWorkers=1 --no-isolate",
+    "test": "vitest run",
     "test:watch": "vitest"
   },
   "devDependencies": {
