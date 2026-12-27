@@ -1,0 +1,140 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const fs=require('node:fs');
+const path=require('node:path');
+const {runProbe}=require('../../scripts/bd-07-proof/provider-capability-probe.js');
+
+const SHA='a'.repeat(40), TOKEN=['fixture','only','not','credential'].join('-');
+const env={
+  GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_REF:'refs/heads/docs/bd-00-reference-architecture',
+  GITHUB_SHA:SHA,BD07_PROBE_APPROVED_SHA:SHA,BD07_PROBE_FREE_TIER_CONFIRMED:'true',
+  BD07_PRIMARY_RPC_URL:'https://mainnet.infura.io/v3/'+TOKEN,
+  BD07_CROSSCHECK_RPC_URL:'https://ethereum-rpc.publicnode.com/?token='+TOKEN
+};
+const BLOCK=20000000,TAG='0x'+BLOCK.toString(16);
+const HASH='0x'+'1'.repeat(64), PARENT='0x'+'2'.repeat(64), TX='0x'+'3'.repeat(64);
+const TOPIC='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const WETH='0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2';
+const event=(index)=>({blockNumber:TAG,blockHash:HASH,transactionHash:TX,transactionIndex:'0x1',
+  logIndex:'0x'+index.toString(16),address:WETH,removed:false,
+  topics:[TOPIC,'0x'+'0'.repeat(24)+'4'.repeat(40),'0x'+'0'.repeat(24)+'5'.repeat(40)],
+  data:'0x'+'6'.repeat(64)});
+const E=[event(3),event(6)];
+function harness(fault){
+  let time=0; const calls=[];
+  const fetcher=async(url,opts)=>{
+    assert.equal(opts.redirect,'error');
+    assert.ok(opts.signal instanceof AbortSignal);
+    const role=new URL(url).hostname==='mainnet.infura.io'?'primary':'crosscheck';
+    const req=JSON.parse(opts.body);assert.equal(req.id,calls.length+1);
+    calls.push({role,method:req.method,params:req.params,time});
+    const ok=result=>({ok:true,status:200,text:async()=>JSON.stringify({jsonrpc:'2.0',id:req.id,result})});
+    if(fault==='network')throw new Error(url+' '+TOKEN);
+    if(fault==='html-429'||fault==='payment'){
+      return {ok:false,status:fault==='html-429'?429:402,headers:new Headers({'retry-after':'90'}),text:async()=>{assert.fail('HTTP body must not be read');}};
+    }
+    if(fault==='partial-http')return {ok:true,status:206,text:async()=>{assert.fail('partial body must not be read');}};
+    if(fault==='html-200')return {ok:true,status:200,text:async()=>'<html>'+TOKEN+'</html>'};
+    if(fault==='rpc-error')return {ok:true,status:200,text:async()=>JSON.stringify({jsonrpc:'2.0',id:req.id,error:{code:-32005,message:url+TOKEN}})};
+    if(fault==='wrong-id')return {ok:true,status:200,text:async()=>JSON.stringify({jsonrpc:'2.0',id:req.id+1,result:'0x1'})};
+    if(fault==='ambiguous-envelope')return {ok:true,status:200,text:async()=>JSON.stringify({jsonrpc:'2.0',id:req.id,result:'0x1',error:{code:-32000,message:TOKEN}})};
+    if(req.method==='eth_chainId')return ok(fault==='wrong-chain'&&role==='crosscheck'?'0x5':'0x1');
+    if(req.method==='eth_getBlockByNumber'){
+      const tag=req.params[0];
+      const num=tag==='finalized'?(fault==='old-finality'?BLOCK-1:BLOCK+100+(role==='primary'?1:0)):BLOCK;
+      return ok({number:'0x'+num.toString(16),hash:fault==='header-mismatch'&&tag===TAG&&role==='crosscheck'?'0x'+'9'.repeat(64):HASH,parentHash:PARENT,timestamp:'0x123'});
+    }
+    if(req.method==='eth_getLogs'){
+      assert.deepEqual(req.params,[{fromBlock:TAG,toBlock:TAG,address:WETH,topics:[TOPIC]}]);
+      if(fault==='empty')return ok([]);
+      if(fault==='wrong-scope')return ok([{...E[0],blockNumber:'0x1'}]);
+      if(fault==='wrong-log-hash')return ok([{...E[0],blockHash:PARENT}]);
+      if(fault==='duplicate')return ok([E[0],E[0]]);
+      if(fault==='digest-mismatch'&&role==='crosscheck')return ok([E[0]]);
+      return ok(role==='primary'?E:[...E].reverse());
+    }
+    if(req.method==='eth_getTransactionReceipt'){
+      assert.deepEqual(req.params,[TX]);
+      return ok({transactionHash:TX,blockHash:HASH,blockNumber:TAG,transactionIndex:'0x1',status:'0x1',
+        logs:fault==='receipt-mismatch'&&role==='crosscheck'?[{...E[0],data:'0x'+'9'.repeat(64)}]:E});
+    }
+    assert.fail('unexpected method');
+  };
+  const clock=()=>time,pause=async ms=>{time+=ms;};
+  return {calls,fetcher,clock,pause};
+}
+function privateReceipt(r){
+  assert.ok(!JSON.stringify(r).includes(TOKEN));
+  assert.ok(!JSON.stringify(r).includes('https://'));
+  assert.equal(r.fullProofAccepted,false);
+  assert.equal(r.paidBudgetUsd,0);
+  assert.equal(r.billingIndependentlyVerified,false);
+}
+test('capability only: both independent chain/header/log/receipt observations, exactly 10 serial paced requests',async()=>{
+  const h=harness();
+  const r=await runProbe({env,...h});
+  assert.equal(r.status,'capability-passed');assert.equal(r.completed,true);
+  assert.equal(r.requests,10);assert.deepEqual(r.providerCounts,{primary:5,crosscheck:5});
+  assert.equal(r.estimatedInfuraCredits,500);
+  assert.equal(r.freeTierOwnerConfirmed,true);
+  assert.equal(h.calls.length,10);
+  for(let i=1;i<h.calls.length;i++)assert.ok(h.calls[i].time-h.calls[i-1].time>=1500);
+  assert.deepEqual(r.observations.primary.historical,r.observations.crosscheck.historical);
+  assert.equal(r.observations.primary.logDigest,r.observations.crosscheck.logDigest);
+  assert.equal(r.observations.primary.logCount,2);
+  assert.equal(r.selectedLog.logIndex,3);
+  assert.equal(r.observations.primary.receiptVerified,true);
+  assert.equal(r.observations.crosscheck.receiptVerified,true);
+  privateReceipt(r);
+});
+for(const [name,overrides,code] of [
+  ['push',{GITHUB_EVENT_NAME:'push'},'MANUAL_PROBE_APPROVAL_REQUIRED'],
+  ['main ref',{GITHUB_REF:'refs/heads/main'},'MANUAL_PROBE_APPROVAL_REQUIRED'],
+  ['wrong SHA',{BD07_PROBE_APPROVED_SHA:'b'.repeat(40)},'MANUAL_PROBE_APPROVAL_REQUIRED'],
+  ['free-plan approval absent',{BD07_PROBE_FREE_TIER_CONFIRMED:'false'},'MANUAL_PROBE_APPROVAL_REQUIRED'],
+  ['missing endpoint',{BD07_CROSSCHECK_RPC_URL:''},'PROVIDER_SECRET_MISSING'],
+  ['host suffix spoof',{BD07_PRIMARY_RPC_URL:'https://mainnet.infura.io.invalid/v3/'+TOKEN},'PROVIDER_ENDPOINT_INVALID'],
+  ['same provider both roles',{BD07_CROSSCHECK_RPC_URL:env.BD07_PRIMARY_RPC_URL},'PROVIDER_ENDPOINT_INVALID'],
+  ['HTTP',{BD07_PRIMARY_RPC_URL:'http://mainnet.infura.io/v3/'+TOKEN},'PROVIDER_ENDPOINT_INVALID'],
+  ['nonstandard port',{BD07_PRIMARY_RPC_URL:'https://mainnet.infura.io:8443/v3/'+TOKEN},'PROVIDER_ENDPOINT_INVALID'],
+  ['userinfo',{BD07_PRIMARY_RPC_URL:'https://'+TOKEN+'@mainnet.infura.io/v3/'+TOKEN},'PROVIDER_ENDPOINT_INVALID'],
+  ['fragment',{BD07_CROSSCHECK_RPC_URL:env.BD07_CROSSCHECK_RPC_URL+'#'+TOKEN},'PROVIDER_ENDPOINT_INVALID'],
+  ['unauthenticated PublicNode',{BD07_CROSSCHECK_RPC_URL:'https://ethereum-rpc.publicnode.com/'},'PROVIDER_AUTHENTICATED_URL_REQUIRED'],
+  ['missing Infura key',{BD07_PRIMARY_RPC_URL:'https://mainnet.infura.io/v3/'},'PROVIDER_ENDPOINT_INVALID']
+]){
+  test('before network: '+name+' rejected',async()=>{
+    const h=harness(),r=await runProbe({env:{...env,...overrides},...h});
+    assert.equal(r.status,'blocked');assert.equal(r.requests,0);assert.equal(h.calls.length,0);
+    assert.equal(r.failure.code,code);privateReceipt(r);
+  });
+}
+for(const [fault,code,max] of [
+  ['network','NETWORK_OR_REDIRECT_FAILURE',1],['html-429','RATE_LIMITED',1],
+  ['payment','FREE_QUOTA_OR_PAYMENT_REQUIRED',1],['partial-http','HTTP_PROVIDER_FAILURE',1],['html-200','NON_JSON_OR_BODY_FAILURE',1],
+  ['rpc-error','RPC_PROVIDER_ERROR',1],['wrong-id','INVALID_RPC_ENVELOPE',1],
+  ['ambiguous-envelope','INVALID_RPC_ENVELOPE',1],['wrong-chain','CHAIN_ID_MISMATCH',2],
+  ['old-finality','HISTORICAL_BLOCK_OR_FINALITY_MISMATCH',3],['header-mismatch','INDEPENDENT_HISTORICAL_HEADER_MISMATCH',6],
+  ['empty','NONEMPTY_BOUNDED_LOGS_REQUIRED',7],['wrong-scope','INVALID_OR_OUT_OF_SCOPE_LOG',7],
+  ['wrong-log-hash','INVALID_OR_OUT_OF_SCOPE_LOG',7],['duplicate','DUPLICATE_LOG_INDEX',7],
+  ['digest-mismatch','INDEPENDENT_LOG_DIGEST_MISMATCH',8],['receipt-mismatch','RECEIPT_LOG_MISMATCH',10]
+]){
+  test('no retry/fallback: '+fault+' blocks capability with bounded requests',async()=>{
+    const h=harness(fault),r=await runProbe({env,...h});
+    assert.equal(r.status,'blocked');assert.equal(r.completed,false);assert.equal(r.requests,max);
+    assert.equal(h.calls.length,max);assert.equal(r.failure.code,code);
+    if(fault==='html-429')assert.equal(r.failure.retryAfterPresent,true);
+    privateReceipt(r);
+  });
+}
+test('capability workflow is separate manual-only, read-only and invokes no full proof',()=>{
+  const yaml=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/bd-07-capability.yml'),'utf8');
+  assert.match(yaml,/^on:\s*\n  workflow_dispatch:/m);
+  assert.doesNotMatch(yaml,/^  (push|pull_request|schedule):/m);
+  assert.match(yaml,/contents: read/);
+  assert.match(yaml,/persist-credentials: false/);
+  assert.doesNotMatch(yaml,/run-proof\.js|git push|contents: write/);
+  assert.ok(yaml.indexOf('Offline capability fixtures')<yaml.indexOf('secrets.BD07_PRIMARY_RPC_URL'));
+  assert.match(yaml,/test "\$APPROVED_SHA" = "\$GITHUB_SHA"/);
+  assert.match(yaml,/test "\$FREE_TIER_CONFIRMED" = 'true'/);
+});

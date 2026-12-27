@@ -1,0 +1,60 @@
+name: BD-07 provider capability probe v1
+
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: 'Exact approved capability-probe branch SHA (not approval of full proof)'
+        required: true
+        type: string
+      confirm_free_tier:
+        description: 'Confirm both endpoints are on free plans with sufficient unused quota and no paid overages'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bd07-provider-capability-v1
+  cancel-in-progress: false
+
+jobs:
+  capability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Validate capability-only authorization
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+        run: |
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_REF" = 'refs/heads/docs/bd-00-reference-architecture'
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
+          test "$FREE_TIER_CONFIRMED" = 'true'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+      - name: Offline capability fixtures
+        run: node --test test/unit/bd-07-capability.test.js
+      - name: Execute capability probe only
+        env:
+          BD07_PROBE_APPROVED_SHA: ${{ inputs.approved_sha }}
+          BD07_PROBE_FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+          BD07_PRIMARY_RPC_URL: ${{ secrets.BD07_PRIMARY_RPC_URL }}
+          BD07_CROSSCHECK_RPC_URL: ${{ secrets.BD07_CROSSCHECK_RPC_URL }}
+        run: node scripts/bd-07-proof/provider-capability-probe.js
+      - name: Upload sanitized capability evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bd-07-provider-capability-v1
+          path: docs/bd-07-proof/capability-results/provider-capability-v1.json
+          if-no-files-found: ignore
+          retention-days: 30

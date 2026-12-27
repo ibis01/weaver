@@ -1,6 +1,6 @@
 # BD-07 reviewed dispatch and evidence handling
 
-Status: the approved pinned live proof failed with no completed replay. See [run 52122131357 diagnostic](run-52122131357-diagnostic.md). The subsequent repair is offline only.
+Status: both approved pinned attempts failed with no completed replay ([run 27](run-52122131357-diagnostic.md), [run 29](run-52125476451-diagnostic.md)). The separate [provider amendment v1](provider-amendment-v1.md) is the proposed capability-only gate. No new live attempt is authorized.
 
 Reconciliation with current main retains the fixed proof configuration byte-for-byte. The RPC fault handling is repaired offline after the failed run. Branch pushes execute offline fixtures only. The live
 proof job requires a manual workflow_dispatch on

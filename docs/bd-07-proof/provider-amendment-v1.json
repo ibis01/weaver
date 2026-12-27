@@ -1,0 +1,26 @@
+{
+  "schema": "weaver-bd07-provider-amendment/v1",
+  "status": "proposed-capability-only",
+  "originalProofConfigSha256": "7940d782a2a80e125a94bd01cd10196afccfa268643fca28c4cf99762ad63f61",
+  "primary": {
+    "provider": "Infura",
+    "host": "mainnet.infura.io",
+    "secret": "BD07_PRIMARY_RPC_URL"
+  },
+  "crosscheck": {
+    "provider": "PublicNode",
+    "host": "ethereum-rpc.publicnode.com",
+    "secret": "BD07_CROSSCHECK_RPC_URL"
+  },
+  "probe": {
+    "chainId": 1,
+    "block": 20000000,
+    "address": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+    "topic": "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+    "requestCeiling": 10,
+    "minStartIntervalMs": 1500,
+    "timeoutMs": 15000,
+    "paidBudgetUsd": 0,
+    "retry": false
+  }
+}

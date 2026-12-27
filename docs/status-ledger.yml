@@ -23,8 +23,9 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T14:37:51Z'
+verifiedAt: '2026-12-27T15:06:33Z'
 
+# UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # News snapshot maintenance: one review branch, no forced or direct main pushes.
 # Branch-reconciliation maintenance: see docs/audits/branch-reconciliation-2026-12-27.md.
 # --- WA-01 research lineage recovery ----------------------------------
@@ -125,6 +126,25 @@ evidence:
       specific range splitting, bounded retry and per-endpoint circuit;
       unresolved coverage fails without checkpoint advance. No subsequent
       live run is authorized; configuration and frozen PEPE evidence unchanged.
+
+  bd07ProviderCapabilityV1:
+    at: '2026-12-27T15:06:33Z'
+    claimClass: built
+    source: 'PR #83 proposed separate capability-only amendment after run 29 failed'
+    evidenceRef:
+      - docs/bd-07-proof/run-52125476451-diagnostic.md
+      - docs/bd-07-proof/provider-amendment-v1.md
+    failedRun: 52125476451
+    failedSource: 0fd63d7a313b44fd0504ad10173bdd16df38f569
+    liveHistoricalProof: failed-no-completed-replay
+    capabilityProbe: not-executed
+    note: >-
+      Second approved proof stopped after 13 requests and seven failures;
+      HTTP 429 opened the primary circuit without a completed replay.
+      Versioned capability-only proposal uses two independent free-tier
+      providers and at most 10 serial requests. Offline fixtures only.
+      No original proof configuration, methodology or frozen PEPE data changed;
+      no further live calls or paid services authorized.
 
   bd07DispatchRegistration:
     at: '2026-12-27T14:02:10Z'
