@@ -30,6 +30,7 @@ W.watchlist = (() => {
     const l = getList();
     if (l.includes(id)) {
       saveList(l.filter((x) => x !== id));
+      clearIdentity(id);
       return false;
     }
     saveList([...l, id]);
@@ -45,8 +46,7 @@ W.watchlist = (() => {
     return false;
   }
 
-  function remove(id) {
-    saveList(getList().filter((x) => x !== id));
+  function clearIdentity(id) {
     try {
       const map = W.store.get(IDENTITY_KEY, {}) || {};
       delete map[id];
@@ -54,25 +54,28 @@ W.watchlist = (() => {
     } catch (_) {}
   }
 
+  function remove(id) {
+    saveList(getList().filter((x) => x !== id));
+    clearIdentity(id);
+  }
+
   // Optional canonical identity metadata for research continuity. The
   // existing watchlist id remains the persistence key; this sidecar never
   // changes list semantics and is only populated with an already-verified
   // identity supplied by EriTrace.
   function setIdentity(id, identity) {
-    if (!id) return false;
+    if (!id || !identity || typeof identity !== "object") return false;
     try {
+      const canonical = W.assetIdentity?.parseAssetIdentity?.(String(identity.assetId));
+      if (!canonical || canonical.assetId !== identity.assetId) return false;
       const map = W.store.get(IDENTITY_KEY, {}) || {};
-      if (!identity || typeof identity !== "object" || !identity.assetId) {
-        delete map[id];
-      } else {
-        map[id] = {
-          assetId: String(identity.assetId),
-          chainId: identity.chainId || null,
-          assetNamespace: identity.assetNamespace || null,
-          assetReference: identity.assetReference || null,
-          kind: identity.kind || null,
-        };
-      }
+      map[id] = {
+        assetId: canonical.assetId,
+        chainId: canonical.chainId,
+        assetNamespace: canonical.assetNamespace,
+        assetReference: canonical.assetReference,
+        kind: canonical.kind,
+      };
       W.store.set(IDENTITY_KEY, map);
       return true;
     } catch (_) {
@@ -231,6 +234,8 @@ W.watchlist = (() => {
     toggle,
     add,
     remove,
+    setIdentity,
+    getIdentity,
   };
 })();
 
