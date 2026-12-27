@@ -75,8 +75,9 @@ function installUX02(page, options = {}) {
                 source: "fixture-security",
                 scoreVersion: "fixture-security-v1",
                 riskLevel:
-                  f.riskLevel ||
-                  ["🟢 No identified risk indicators", "no-identified-risk"],
+                  f.riskLevel === undefined
+                    ? ["🟢 No identified risk indicators", "no-identified-risk"]
+                    : f.riskLevel,
                 observedAt: null,
                 observedAtKnown: false,
               };
@@ -205,8 +206,14 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
   test("same-symbol different-contract evidence is quarantined and exact-address lookup is explicit", async ({ page }) => {
     await openDiscovery(page);
     await page.locator(".eritrace-discovery").getByLabel("Search token or address").fill("uni");
-    await expect(page.locator(".eritrace-discovery-card")).toHaveCount(2);
-    await page.getByRole("button", { name: "Open research" }).first().click();
+    const cards = page.locator(".eritrace-discovery-card");
+    await expect(cards).toHaveCount(3);
+    const identities = await cards.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-identity")).filter(Boolean));
+    expect(new Set(identities).size).toBe(3);
+    expect(identities).toContain("eip155:1/erc20:0x0000000000000000000000000000000000000001");
+    expect(identities).toContain("eip155:1/erc20:0x0000000000000000000000000000000000000099");
+    expect(identities).toContain("eip155:56/erc20:0x0000000000000000000000000000000000000003");
+    await cards.filter({ hasText: "USD Coin" }).getByRole("button", { name: "Open research" }).click();
     await expect(page.getByText("Observed positive 24h price change from the fixture market source.")).toBeVisible();
     await expect(page.getByText("Wrong-contract evidence that must be quarantined.")).toHaveCount(0);
     await expect(page.getByText(/symbol-only record|quarantined/i)).toBeVisible();
@@ -248,13 +255,17 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
           ? null
           : ["High identified risk indicators", "high-risk"],
       });
-      await page.goto("/#/coin/uniswap");
+      const caseContext = await page.context().browser().newContext();
+      const casePage = await caseContext.newPage();
+      await installUX02(casePage, { riskScore: item.score, riskLevel: item.score === null ? null : ["High identified risk indicators", "high-risk"] });
+      await casePage.goto("/#/coin/uniswap");
       if (item.score === null) {
-        await expect(page.getByText("The Shield assessment is incomplete", { exact: false })).toBeVisible();
+        await expect(casePage.getByText("The Shield assessment is incomplete", { exact: false })).toBeVisible();
       } else {
-        await expect(page.getByText("High identified risk indicators", { exact: true })).toBeVisible();
-        await expect(page.getByText(String(item.score) + "/100", { exact: true })).toBeVisible();
+        await expect(casePage.getByText("High identified risk indicators", { exact: true })).toBeVisible();
+        await expect(casePage.getByText(String(item.score) + "/100", { exact: true })).toBeVisible();
       }
+      await caseContext.close();
     }
   });
 
