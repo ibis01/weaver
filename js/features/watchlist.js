@@ -1,3 +1,4 @@
+// UX-03 acceptance source — watchlist presentation remains evidence-first.
 // ================================================================
 //     Weaver Watchlist (EriTrace UX-03)
 // ================================================================
