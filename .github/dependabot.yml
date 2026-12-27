@@ -13,10 +13,6 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
-      codeql:
-        patterns:
-          - "github/codeql-action"
-    groups:
       minor-and-patch:
         update-types:
           - minor
@@ -38,3 +34,7 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      codeql:
+        patterns:
+          - "github/codeql-action"
