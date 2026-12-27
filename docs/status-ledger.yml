@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T08:40:00+01:00'
+verifiedAt: '2026-12-27T09:05:00+01:00'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -127,7 +127,7 @@ evidence:
     source: test-and-build npm audit --audit-level=high gate green at ad3d223 (root + cf-worker)
     runtimeResult: 0 known high/critical runtime advisories
   dependencyMaintenance202612:
-    at: '2026-12-27T08:40:00+01:00'
+    at: '2026-12-27T09:05:00+01:00'
     source: >-
       Consolidated dependency maintenance superseding PRs #81, #82, #79,
       #69, #68 and #67. CodeQL is aligned to 4.39.7, setup-node to 7.2.0,
