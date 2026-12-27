@@ -1,0 +1,11 @@
+name: UX-03 workflow smoke
+on:
+  push:
+    branches: [ux03-eritrace-watchlist]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "UX03 workflow smoke"
