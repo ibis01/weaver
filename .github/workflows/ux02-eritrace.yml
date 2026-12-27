@@ -119,15 +119,6 @@ jobs:
               lineage['scans'].append(scan)
           lineage_path.write_text(json.dumps(lineage, indent=2) + '\n')
           PY
-      - name: Commit generated dist, ledger and receipt
-        if: ${{ github.event_name == 'push' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config user.name 'Ibismuh'
-          git config user.email '50150312+ibis01@users.noreply.github.com'
-          git add dist/bundle.js dist/bundle.min.js docs/status-ledger.yml docs/security/evidence/eritrace-ux02-gitleaks.json docs/security/evidence/gitleaks-changeset-scan.json
-          if git diff --cached --quiet; then echo 'No generated/receipt changes to commit.'; else git commit -m 'build(ux02): publish source-built research artifacts'; git push origin HEAD:ux02-eritrace-token-research; fi
       - name: Prepare exact main baseline
         run: |
           set -euo pipefail
