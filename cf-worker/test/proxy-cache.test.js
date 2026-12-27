@@ -20,7 +20,7 @@ import { handleRequest } from "../index.js";
 // Use its supported MSW integration to intercept real outbound fetches rather
 // than replacing globalThis.fetch. This preserves the production request path
 // while allowing each test to count the actual upstream requests it issued.
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse } from "msw/http";
 import { setupNetwork } from "@msw/cloudflare";
 
 const network = setupNetwork();
@@ -82,17 +82,17 @@ async function primeCache(target, body, ageSeconds) {
   await caches.default.put(cacheKeyFor(target), resp);
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   network.configure({ onUnhandledFrame: "error", context: { quiet: true } });
-  network.enable();
+  await network.enable();
 });
 
 afterEach(() => {
   network.resetHandlers();
 });
 
-afterAll(() => {
-  network.disable();
+afterAll(async () => {
+  await network.disable();
 });
 
 describe("relayAllowedProxy cache behavior", () => {
