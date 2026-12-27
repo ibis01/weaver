@@ -1,0 +1,204 @@
+{
+  "schema": "weaver-bd07-group-width-capability-plan/v1",
+  "status": "proposed-capability-only",
+  "sourceRun": 52148439486,
+  "sourceArtifact": 17991836630,
+  "stageZipSha256": "ab836219f5cd6accd1afc89f9e5ee397af8e490e4828cbd769b466acc784f60b",
+  "checkpointSha256": "f27ccd9c3ed97e59d3ab226fd606fdf63abebb1060c3106b40c6dadf9b91cda9",
+  "sourcePoolRegistryDigest": "b87f47ef174da746cc1eaf2a2b51ee2f62a039b9c521a9ede68af11906c3ce1f",
+  "chainId": 1,
+  "fromBlock": 20000750,
+  "toBlock": 20000999,
+  "selectionRule": "all archived V2 pools in deterministic final 250-block window; ascending address order; fixed first/last 22",
+  "topic": "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+  "pools": [
+    {
+      "address": "0x00e3682ef3998940043a107dfc90dac5f6ca246e",
+      "creationBlock": 20000485
+    },
+    {
+      "address": "0x03bb990468f1a3218f11dcbff3d7e546c4aa3983",
+      "creationBlock": 20000164
+    },
+    {
+      "address": "0x0ea44c57e51a4b386786821b698a012708fd4b92",
+      "creationBlock": 20000092
+    },
+    {
+      "address": "0x12d6750efb1c9a3d1d16f68b4ce8b1eff4320682",
+      "creationBlock": 20000797
+    },
+    {
+      "address": "0x144d5dfe89f0a26dca0523e444c35380a495aa87",
+      "creationBlock": 20000806
+    },
+    {
+      "address": "0x1cbc725acc922ff22c4eed6670dd196f29cadad1",
+      "creationBlock": 20000495
+    },
+    {
+      "address": "0x276c680afe3293d3be4fe33b3aed542532a4a41f",
+      "creationBlock": 20000117
+    },
+    {
+      "address": "0x3011f465339bb15c68056b717a0a0861cca1c44e",
+      "creationBlock": 20000868
+    },
+    {
+      "address": "0x33e4718517cdb164a5f5107035211be203cb92bc",
+      "creationBlock": 20000412
+    },
+    {
+      "address": "0x3bfa38f04c5d3a983382681a4660bdaff601a0b5",
+      "creationBlock": 20000946
+    },
+    {
+      "address": "0x41ba53ec24a3b6c5002a8782c494d2daee6d8be5",
+      "creationBlock": 20000277
+    },
+    {
+      "address": "0x46a6f62f31a104e484a2d497fc9f49a9e23ebd5e",
+      "creationBlock": 20000572
+    },
+    {
+      "address": "0x49b596fd2d4a83d0e993ab1b6e3c852a28cc0a79",
+      "creationBlock": 20000821
+    },
+    {
+      "address": "0x4b743fda1996e21f84a6cc66bbbd3e665fcc2279",
+      "creationBlock": 20000285
+    },
+    {
+      "address": "0x54ab6c8df2493678940dcc7ecf83b20710575b9e",
+      "creationBlock": 20000249
+    },
+    {
+      "address": "0x58af1bb9afb6bc0137a29c58a30ca1aa49d8420e",
+      "creationBlock": 20000114
+    },
+    {
+      "address": "0x5ae295940ac8a8b298f62712130b3d3088d94317",
+      "creationBlock": 20000158
+    },
+    {
+      "address": "0x5e48c622da68bd7a59400a4962c1daf507b48015",
+      "creationBlock": 20000897
+    },
+    {
+      "address": "0x6851d5e23c08988a6fb89aadbc544fd085ce1a27",
+      "creationBlock": 20000771
+    },
+    {
+      "address": "0x72589f8274e01bd778f0c67901ab1bff9376c5fc",
+      "creationBlock": 20000183
+    },
+    {
+      "address": "0x757cb5f07d4f5d7407a27c2c3e0508df77bec183",
+      "creationBlock": 20000636
+    },
+    {
+      "address": "0x76ff91c85b653a9682184d3749d8a46213db0e66",
+      "creationBlock": 20000344
+    },
+    {
+      "address": "0x7ba702cfb9289ec4361a82e9b63723e46e466012",
+      "creationBlock": 20000227
+    },
+    {
+      "address": "0x7bedc81e723627eef1b5087cb12eb57ea316466f",
+      "creationBlock": 20000591
+    },
+    {
+      "address": "0x7fd7fd3d2417f37f23178de108c43264d8b4cfd1",
+      "creationBlock": 20000537
+    },
+    {
+      "address": "0x89596c703ddaab658433a33867dd7bd59e6d4375",
+      "creationBlock": 20000562
+    },
+    {
+      "address": "0x8f85a1ea982af64466ae72b505a28a60b00056e1",
+      "creationBlock": 20000632
+    },
+    {
+      "address": "0x9f9eec6b8274c9e4f67a1c07f992d93745566e71",
+      "creationBlock": 20000196
+    },
+    {
+      "address": "0xa3c06a880063d1a233e0f7ade5d80cff94297ebd",
+      "creationBlock": 20000193
+    },
+    {
+      "address": "0xab748870a9671b74ba8535eee1fa35943a132b3b",
+      "creationBlock": 20000271
+    },
+    {
+      "address": "0xb866688fa86108d1149a2a19d17512fcc9f50ad2",
+      "creationBlock": 20000036
+    },
+    {
+      "address": "0xba8f5b6a721bcfcd47741089458c3b4a932274e4",
+      "creationBlock": 20000710
+    },
+    {
+      "address": "0xc35d03db98366ce6a16d43e73a4967b769b75c98",
+      "creationBlock": 20000763
+    },
+    {
+      "address": "0xce265097a8fdd388788c69cba06ebe5501a26517",
+      "creationBlock": 20000580
+    },
+    {
+      "address": "0xd12dece15a9ed5614862ec72ca210fe627a8f894",
+      "creationBlock": 20000735
+    },
+    {
+      "address": "0xd9bb74bac48818bc0be55714ca81c29c6d2b2405",
+      "creationBlock": 20000376
+    },
+    {
+      "address": "0xdd757e8aeb98e0bed88e25cb208bf7b45078a899",
+      "creationBlock": 20000300
+    },
+    {
+      "address": "0xe183233611d3826550a62d37f20c0427b9f287dc",
+      "creationBlock": 20000206
+    },
+    {
+      "address": "0xe63fd8c28ba56965720b351ed442c4403770b034",
+      "creationBlock": 20000274
+    },
+    {
+      "address": "0xf0d1ac28ade5a72c37bef37fbd219da3b3c9c83f",
+      "creationBlock": 20000061
+    },
+    {
+      "address": "0xf78505ada6cd24d32377745ac5e2da961fc721bd",
+      "creationBlock": 20000115
+    },
+    {
+      "address": "0xf7a7735487a967f8d6a9fc1025379c7ada4e68b6",
+      "creationBlock": 20000974
+    },
+    {
+      "address": "0xfbeb02b10515988f721f4c4140f07da23bcd24cd",
+      "creationBlock": 20000191
+    },
+    {
+      "address": "0xfdd65fb9df959c4ac6cbe6f0d4335b8108704882",
+      "creationBlock": 20000692
+    }
+  ],
+  "firstHalfCount": 22,
+  "logResultCapExclusive": 10000,
+  "limits": {
+    "requests": 4,
+    "estimatedInfuraCredits": 770,
+    "paidBudgetUsd": 0,
+    "minSpacingMs": 2500,
+    "timeoutMs": 30000,
+    "maxBodyBytes": 16777216
+  },
+  "retry": false,
+  "fallback": false
+}
