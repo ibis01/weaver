@@ -3,6 +3,8 @@ name: UX-03 EriTrace Watchlist
 on:
   push:
     branches: [ux03-eritrace-watchlist]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
