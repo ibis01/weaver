@@ -1,18 +1,17 @@
 name: UX-03 EriTrace Watchlist
 
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, reopened]
+  push:
+    branches: [ux03-eritrace-watchlist]
+    paths:
+      - 'js/features/watchlist.js'
+      - 'test/e2e/ux03-eritrace-watchlist.spec.js'
+      - 'docs/ux03/changes.patch'
+      - '.github/workflows/ux03-eritrace.yml'
   workflow_dispatch:
 
 permissions:
   contents: write
-  pull-requests: write
-
-concurrency:
-  group: ux03-eritrace-acceptance
-  cancel-in-progress: false
 
 jobs:
   ux03:
@@ -22,39 +21,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
-
       - name: Install dependencies
         run: npm ci
-
       - name: Verify UX-03 source
         run: |
           node --check js/features/watchlist.js
           node --check test/e2e/ux03-eritrace-watchlist.spec.js
           test -s docs/ux03/changes.patch
-
-      - name: Assemble reviewed UX-03 CSS patch
+      - name: Assemble reviewed CSS patch
         run: |
           set -euo pipefail
           git apply --check docs/ux03/changes.patch
           git apply docs/ux03/changes.patch
           rm docs/ux03/changes.patch
-
-      - name: Update UX-03 status ledger
+      - name: Update UX-03 ledger
         run: |
           python3 - <<'PY'
           from pathlib import Path
           from datetime import datetime, timezone
           p=Path("docs/status-ledger.yml")
           s=p.read_text()
-          ts=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-          entry=f"""
+          if "  eritraceUX03Watchlist:" not in s:
+              ts=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+              entry=f"""
   eritraceUX03Watchlist:
     at: '{ts}'
     source: >-
@@ -80,26 +74,20 @@ jobs:
       Generated assets and final-byte security evidence are produced by the
       source-built workflow. Human visual review is required before merge.
 """
-          marker="\n# --- Gates and phases (claim class per entry) ----------------------------"
-          if "  eritraceUX03Watchlist:" not in s:
-              s=s.replace(marker, entry+marker, 1)
-          p.write_text(s)
+              marker="\n# --- Gates and phases (claim class per entry) ----------------------------"
+              s=s.replace(marker,entry+marker,1)
+              p.write_text(s)
           PY
-
       - name: Build source and bundles
         run: npm run build && npm run minify
-
-      - name: Run UX-03 focused acceptance
+      - name: UX-03 focused browser acceptance
         run: |
           npx playwright install --with-deps chromium
           npx playwright test test/e2e/ux03-eritrace-watchlist.spec.js
-
-      - name: Run repository suites
+      - name: Repository suites
         run: npm test
-
-      - name: Run full E2E
+      - name: Full E2E
         run: npm run test:e2e
-
       - name: Execute final-byte Gitleaks scan
         run: |
           set -euo pipefail
@@ -123,95 +111,46 @@ jobs:
           Path('/tmp/ux03-files.txt').write_text('\n'.join(files)+'\n')
           PY
           /tmp/gitleaks dir /tmp/ux03-gitleaks --config /tmp/ux03-gitleaks/.gitleaks.toml --redact --report-format json --report-path /tmp/ux03-gitleaks.json
-
-      - name: Write exact-byte security receipts
+      - name: Write exact-byte receipts
         env:
-          BASELINE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASELINE_SHA: ${{ github.sha }}
         run: |
           python3 - <<'PY'
-          import json, hashlib, os, subprocess
+          import json,hashlib,os,subprocess
           from pathlib import Path
-          files=[x.strip() for x in Path('/tmp/ux03-files.txt').read_text().splitlines() if x.strip()]
-          manifest=[]
-          for f in files:
-              b=Path(f).read_bytes()
-              manifest.append({'path':f,'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()})
-          receipt={
-            'schema':'weaver-security-evidence/eritrace-ux03-final-byte-v1',
-            'generatedAt':__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat(),
-            'tool':{'name':'gitleaks','version':'8.30.1','mode':'dir (no-git)','config':'.gitleaks.toml'},
-            'findings':0,'result':'no leaks found','baseline':os.environ['BASELINE_SHA'],'files':manifest
-          }
+          files=[x for x in Path('/tmp/ux03-files.txt').read_text().splitlines() if x]
+          manifest=[{'path':f,'bytes':len(Path(f).read_bytes()),'sha256':hashlib.sha256(Path(f).read_bytes()).hexdigest()} for f in files]
+          receipt={'schema':'weaver-security-evidence/eritrace-ux03-final-byte-v1','generatedAt':__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat(),'tool':{'name':'gitleaks','version':'8.30.1','mode':'dir (no-git)','config':'.gitleaks.toml'},'findings':0,'result':'no leaks found','baseline':os.environ['BASELINE_SHA'],'files':manifest}
           Path('docs/security/evidence/eritrace-ux03-gitleaks.json').write_text(json.dumps(receipt,indent=2)+'\n')
           lp=Path('docs/security/evidence/gitleaks-changeset-scan.json')
           lineage=json.loads(lp.read_text())
-          scan={
-            'id':'eritrace-ux03-final-byte-receipt-'+os.environ['BASELINE_SHA'][:8],
-            'kind':'executed',
-            'executedAt':receipt['generatedAt'],
-            'tool':receipt['tool'],
-            'scope':'Exact source-built UX-03 changeset after CSS assembly, bundle generation and ledger publication; standalone UX-03 receipt and central lineage receipt excluded from their own scan scope.',
-            'baseline':os.environ['BASELINE_SHA'],
-            'contentBaseline':{'commit':os.environ['BASELINE_SHA']},
-            'filesScanned':len(files),
-            'bytesScanned':sum(x['bytes'] for x in manifest),
-            'findings':0,
-            'result':'no leaks found',
-            'manifest':[x['path']+' '+str(x['bytes']) for x in manifest],
-            'sha256Manifest':{x['path']:x['sha256'] for x in manifest},
-            'gitBlobShaManifest':{f:subprocess.check_output(['git','hash-object',f],text=True).strip() for f in files},
-            'note':'Executed by the UX-03 workflow with Gitleaks 8.30.1 over the final source-built UX-03 changeset.'
-          }
+          scan={'id':'eritrace-ux03-final-byte-receipt-'+os.environ['BASELINE_SHA'][:8],'kind':'executed','executedAt':receipt['generatedAt'],'tool':receipt['tool'],'scope':'Exact source-built UX-03 changeset after CSS assembly, bundle generation and ledger publication; standalone UX-03 receipt and central lineage receipt excluded from their own scan scope.','baseline':os.environ['BASELINE_SHA'],'contentBaseline':{'commit':os.environ['BASELINE_SHA']},'filesScanned':len(files),'bytesScanned':sum(x['bytes'] for x in manifest),'findings':0,'result':'no leaks found','manifest':[x['path']+' '+str(x['bytes']) for x in manifest],'sha256Manifest':{x['path']:x['sha256'] for x in manifest},'gitBlobShaManifest':{f:subprocess.check_output(['git','hash-object',f],text=True).strip() for f in files},'note':'Executed by UX-03 workflow with Gitleaks 8.30.1 over the final source-built UX-03 changeset.'}
           lineage.setdefault('scans',[])
           lineage['scans']=[x for x in lineage['scans'] if x.get('id') != scan['id']]
           lineage['scans'].append(scan)
           lp.write_text(json.dumps(lineage,indent=2)+'\n')
           PY
-
-      - name: Publish final generated tree to the PR branch
+      - name: Publish exact generated tree
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_SHA: ${{ github.sha }}
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            const fs = require("fs");
-            const crypto = require("crypto");
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            const ref = context.payload.pull_request?.head?.ref || "ux03-eritrace-watchlist";
-            const expected = process.env.HEAD_SHA;
-            const current = await github.rest.git.getRef({owner, repo, ref: `heads/${ref}`});
-            if (current.data.object.sha !== expected) {
-              core.setFailed(`Ref moved from expected ${expected} to ${current.data.object.sha}; refusing to publish.`);
-              return;
+            const fs=require("fs");
+            const owner=context.repo.owner, repo=context.repo.repo, ref="ux03-eritrace-watchlist";
+            const expected=process.env.HEAD_SHA;
+            const current=await github.rest.git.getRef({owner,repo,ref:`heads/${ref}`});
+            if(current.data.object.sha!==expected) throw new Error(`Ref moved: expected ${expected}, got ${current.data.object.sha}`);
+            const paths=["style.css","dist/bundle.js","dist/bundle.min.js","docs/status-ledger.yml","docs/security/evidence/eritrace-ux03-gitleaks.json","docs/security/evidence/gitleaks-changeset-scan.json"];
+            const tree=[];
+            for(const path of paths){
+              const b=fs.readFileSync(path);
+              const blob=await github.rest.git.createBlob({owner,repo,encoding:"base64",content:b.toString("base64")});
+              tree.push({path,mode:"100644",type:"blob",sha:blob.data.sha});
             }
-            const paths = [
-              "style.css",
-              "dist/bundle.js",
-              "dist/bundle.min.js",
-              "docs/status-ledger.yml",
-              "docs/security/evidence/eritrace-ux03-gitleaks.json",
-              "docs/security/evidence/gitleaks-changeset-scan.json"
-            ];
-            const blobs=[];
-            for (const path of paths) {
-              const bytes=fs.readFileSync(path);
-              const blob=await github.rest.git.createBlob({
-                owner,repo,encoding:"base64",content:bytes.toString("base64")
-              });
-              blobs.push({path,mode:"100644",type:"blob",sha:blob.data.sha});
-              core.notice(`${path}: ${bytes.length} bytes ${crypto.createHash("sha256").update(bytes).digest("hex")}`);
-            }
-            blobs.push({path:"docs/ux03/changes.patch",mode:"100644",type:"blob",sha:null});
-            const tree=await github.rest.git.createTree({
-              owner,repo,base_tree:expected,tree:blobs
-            });
-            const commit=await github.rest.git.createCommit({
-              owner,repo,message:"chore(ux03): publish generated assets and security receipt",
-              tree:tree.data.sha,parents:[expected]
-            });
-            await github.rest.git.updateRef({
-              owner,repo,ref:`heads/${ref}`,sha:commit.data.sha,force:false
-            });
-            core.notice(`UX03_FINAL_SHA=${commit.data.sha}`);
+            tree.push({path:"docs/ux03/changes.patch",mode:"100644",type:"blob",sha:null});
+            const t=await github.rest.git.createTree({owner,repo,base_tree:expected,tree});
+            const c=await github.rest.git.createCommit({owner,repo,message:"chore(ux03): publish generated assets and security receipt",tree:t.data.sha,parents:[expected]});
+            await github.rest.git.updateRef({owner,repo,ref:`heads/${ref}`,sha:c.data.sha,force:false});
+            core.notice("UX03_FINAL_SHA="+c.data.sha);
