@@ -15,7 +15,9 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.0",
     "vitest": "^4.1.12",
-    "wrangler": "^4.176.0"
+    "wrangler": "^4.176.0",
+    "msw": "^3.0.13",
+    "@msw/cloudflare": "^0.0.1"
   },
   "overrides": {
     "sharp": "0.35.5",
