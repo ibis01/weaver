@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T15:33:18Z'
+verifiedAt: '2026-12-27T15:40:35Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # News snapshot maintenance: one review branch, no forced or direct main pushes.
@@ -58,6 +58,19 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07CapabilityTestIsolation:
+    at: '2026-12-27T15:40:35Z'
+    claimClass: built
+    source: 'Capability fixture runner isolation after duplicate CI legacy Gem Agent timeout'
+    evidenceRef:
+      - docs/bd-07-proof/run-52130019671-capability-diagnostic.md
+    note: >-
+      All BD07 Node fixtures passed; root Mocha integration timed out and
+      cascaded to a count mismatch. Capability fixtures now register with
+      the active runner, preserving all tests and avoiding a parallel
+      Node suite in Mocha. No production, credential or capability parameter
+      changes; no live probe executed.
 
   bd07ProofIntegrityHardening:
     at: '2026-12-26T06:52:30Z'

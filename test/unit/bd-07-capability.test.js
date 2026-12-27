@@ -1,6 +1,18 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {test}=require('node:test');
+const {test:nodeTest}=require('node:test');
+// The repository root uses Mocha BDD; the capability workflow invokes this
+// file with node --test. Register with the active runner rather than launching
+// a parallel node:test suite inside Mocha and interfering with unrelated
+// integration fixtures that share process-global mocks and timers.
+function test(name,fn){
+  if(typeof global.it==='function'){
+    global.it(name,function(){
+      if(name.startsWith('pacing: real monotonic timer'))this.timeout(10000);
+      return fn();
+    });
+  }else nodeTest(name,fn);
+}
 const fs=require('node:fs');
 const path=require('node:path');
 const {performance}=require('node:perf_hooks');

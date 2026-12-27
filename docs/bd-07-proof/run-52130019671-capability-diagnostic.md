@@ -46,3 +46,20 @@ same HTTPS allowlist, exact-SHA authorization, no retry/fallback).
 No second capability attempt was authorized or executed by this repair.
 After exact-head CI, any additional capability probe requires explicit
 fresh owner approval of the new reviewed SHA and free-plan confirmation.
+
+## Separate CI test-runner isolation correction
+
+Both attempts of the exact pacing-repair CI run
+[52131072197](https://github.com/ibis01/weaver/actions/runs/52131072197)
+on `b77e38f5845441b84273885b83087729d6958bc4` passed all 74 Node
+BD-07 fixtures but the legacy Mocha Gem Agent full-scan test timed out
+at two seconds, followed by a cache test's mismatched count (7 vs 1).
+Local full unit/integration/security passed. The capability fixture file
+had independently launched Node's test runner while loaded by Mocha.
+The isolation correction registers the same 40 capability tests with
+the active runner: Mocha in root BDD tests, Node in the dedicated
+standalone workflow. This avoids starting a parallel capability test
+suite alongside the legacy Mocha integration suite; it changes no
+assertion, production code, legacy test, workflow, provider, or budget.
+The real-clock mocked test alone has a bounded 10-second Mocha
+test timeout, not a relaxed 1,500 ms spacing requirement.
