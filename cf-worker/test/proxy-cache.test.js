@@ -3,7 +3,7 @@
 // Gate 0 cache behavior tests. Roadmap acceptance: "Tests confirm TTL,
 // coalescing, expiration, and safe failure behavior."
 //
-// Coalescing is not implemented; the last test documents that absence.
+// Concurrent GET coalescing is part of the production handler contract; the final test verifies both 200 responses and exactly one upstream fetch.
 //
 // Known-unknown: these tests run in miniflare, whose Cache API may not
 // honor Cache-Control: max-age the same way Cloudflare's production edge
