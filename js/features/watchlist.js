@@ -6,6 +6,7 @@ window.W = window.W || {};
 
 W.watchlist = (() => {
   const KEY = "watchlist";
+  const IDENTITY_KEY = "watchlist.identity.v1";
 
   // ── Internal state ─────────────────────────────────
   function getList() {
@@ -46,6 +47,46 @@ W.watchlist = (() => {
 
   function remove(id) {
     saveList(getList().filter((x) => x !== id));
+    try {
+      const map = W.store.get(IDENTITY_KEY, {}) || {};
+      delete map[id];
+      W.store.set(IDENTITY_KEY, map);
+    } catch (_) {}
+  }
+
+  // Optional canonical identity metadata for research continuity. The
+  // existing watchlist id remains the persistence key; this sidecar never
+  // changes list semantics and is only populated with an already-verified
+  // identity supplied by EriTrace.
+  function setIdentity(id, identity) {
+    if (!id) return false;
+    try {
+      const map = W.store.get(IDENTITY_KEY, {}) || {};
+      if (!identity || typeof identity !== "object" || !identity.assetId) {
+        delete map[id];
+      } else {
+        map[id] = {
+          assetId: String(identity.assetId),
+          chainId: identity.chainId || null,
+          assetNamespace: identity.assetNamespace || null,
+          assetReference: identity.assetReference || null,
+          kind: identity.kind || null,
+        };
+      }
+      W.store.set(IDENTITY_KEY, map);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getIdentity(id) {
+    try {
+      const map = W.store.get(IDENTITY_KEY, {}) || {};
+      return map[id] || null;
+    } catch (_) {
+      return null;
+    }
   }
 
   // ── Render ──────────────────────────────────────────
