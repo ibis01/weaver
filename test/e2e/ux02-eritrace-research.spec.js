@@ -19,40 +19,140 @@ function installUX02(page, options = {}) {
       details: opts.details,
     };
 
-    window.__setUX02Fixture = (next) => Object.assign(window.__UX02_FIXTURE__, next || {});
+    window.__setUX02Fixture = (next) =>
+      Object.assign(window.__UX02_FIXTURE__, next || {});
 
-    const install = () => {
+    function install() {
       const f = window.__UX02_FIXTURE__;
-      if (!window.W?.api) return false;
-      const apiAlreadyPatched = window.W.api.__ux02Fixture === true;
-      if (!apiAlreadyPatched) {
-      const realApi = window.W.api;
-      const delay = (value) => f.searchDelayMs
-        ? new Promise((resolve) => setTimeout(() => resolve(value), f.searchDelayMs))
-        : Promise.resolve(value);
+      if (!window.W?.api) return;
+
+      if (window.W.api.__ux02Fixture !== true) {
+        const realApi = window.W.api;
+        const delay = (value) =>
+          f.searchDelayMs
+            ? new Promise((resolve) => setTimeout(() => resolve(value), f.searchDelayMs))
+            : Promise.resolve(value);
 
         window.W.api = {
           ...realApi,
-        source: f.source,
-        global: async () => ({ data: { total_market_cap: { usd: 1230000000000 }, total_volume: { usd: 50000000000 }, market_cap_percentage: { btc: 55.1 } } }),
-        fearGreed: async () => ({ value: 52, value_classification: "Neutral" }),
-        top: async () => f.coins,
-        search: async (q) => {
-          const query = String(q || "").toLowerCase();
-          const matches = f.coins.filter((coin) =>
-            String(coin.name || "").toLowerCase().includes(query) ||
-            String(coin.symbol || "").toLowerCase().includes(query) ||
-            String(coin.id || "").toLowerCase().includes(query),
-          );
-          return delay({ coins: matches });
-        },
-        markets: async () => f.coins,
-          coin: async (id) => f.coinUnavailable ? null : (f.details[id] || null),
+          source: f.source,
+          global: async () => ({
+            data: {
+              total_market_cap: { usd: 1230000000000 },
+              total_volume: { usd: 50000000000 },
+              market_cap_percentage: { btc: 55.1 },
+            },
+          }),
+          fearGreed: async () => ({ value: 52, value_classification: "Neutral" }),
+          top: async () => f.coins,
+          search: async (q) => {
+            const query = String(q || "").toLowerCase();
+            const matches = f.coins.filter(
+              (coin) =>
+                String(coin.name || "").toLowerCase().includes(query) ||
+                String(coin.symbol || "").toLowerCase().includes(query) ||
+                String(coin.id || "").toLowerCase().includes(query),
+            );
+            return delay({ coins: matches });
+          },
+          markets: async () => f.coins,
+          coin: async (id) => (f.coinUnavailable ? null : (f.details[id] || null)),
         };
-        Object.defineProperty(window.W.api, "__ux02Fixture", { value: true, enumerable: false, configurable: true });
+        Object.defineProperty(window.W.api, "__ux02Fixture", {
+          value: true,
+          enumerable: false,
+          configurable: true,
+        });
       }
 
-      if (window.W.dataHealth?.mark) {
+      if (window.W.shield && window.W.shield.__ux02Fixture !== true) {
+        window.W.shield.check = async () =>
+          f.securityUnavailable
+            ? null
+            : {
+                riskScore: f.riskScore === undefined ? 18 : f.riskScore,
+                risks: ["Measured contract security result"],
+                source: "fixture-security",
+                scoreVersion: "fixture-security-v1",
+                riskLevel:
+                  f.riskLevel ||
+                  ["🟢 No identified risk indicators", "no-identified-risk"],
+                observedAt: null,
+                observedAtKnown: false,
+              };
+        Object.defineProperty(window.W.shield, "__ux02Fixture", {
+          value: true,
+          enumerable: false,
+          configurable: true,
+        });
+      }
+
+      if (window.W.evidenceCard && window.W.evidenceCard.__ux02Fixture !== true) {
+        window.W.evidenceCard.fetchProvenance = async () => {
+          if (f.evidenceFailure) return null;
+          if (f.noEvidence) return [];
+          return [
+            {
+              symbol: "UNI",
+              status: "SIGNAL",
+              result: {
+                signal: {
+                  assetId: {
+                    chainId: "ethereum",
+                    contractAddress:
+                      "0x0000000000000000000000000000000000000099",
+                    symbol: "UNI",
+                  },
+                  evidence: {
+                    supporting: ["Wrong-contract evidence that must be quarantined."],
+                  },
+                },
+              },
+            },
+            {
+              symbol: "UNI",
+              status: "SIGNAL",
+              result: {
+                signal: {
+                  assetId: {
+                    chainId: "ethereum",
+                    contractAddress:
+                      "0x0000000000000000000000000000000000000001",
+                    symbol: "UNI",
+                  },
+                  evidence: {
+                    supporting: [
+                      "Observed positive 24h price change from the fixture market source.",
+                    ],
+                    contradicting: ["Observed elevated short-term volatility."],
+                    unknowns: [
+                      "Contract-holder distribution was not supplied by this fixture.",
+                    ],
+                  },
+                },
+              },
+            },
+            {
+              symbol: "UNI",
+              status: "SIGNAL",
+              result: {
+                signal: {
+                  evidence: {
+                    supporting: ["Symbol-only evidence must remain unverified."],
+                  },
+                },
+              },
+            },
+          ];
+        };
+        Object.defineProperty(window.W.evidenceCard, "__ux02Fixture", {
+          value: true,
+          enumerable: false,
+          configurable: true,
+        });
+      }
+
+      if (window.W.dataHealth?.mark && window.W.api.__ux02Fixture === true) {
         window.W.dataHealth.mark("coin", {
           source: f.source || "unknown",
           observedAt: f.source === "unavailable" ? null : Date.now(),
@@ -64,57 +164,16 @@ function installUX02(page, options = {}) {
           staleAfter: 300000,
         });
       }
-
-      if (window.W.shield && !window.W.shield.__ux02Fixture) {
-        window.W.shield.check = async () => f.securityUnavailable ? null : {
-          riskScore: f.riskScore === undefined ? 18 : f.riskScore,
-          risks: ["Measured contract security result"],
-          source: "fixture-security",
-          scoreVersion: "fixture-security-v1",
-          riskLevel: f.riskLevel || ["🟢 No identified risk indicators", "no-identified-risk"],
-          observedAt: null,
-          observedAtKnown: false,
-        };
-        Object.defineProperty(window.W.shield, "__ux02Fixture", { value: true, enumerable: false, configurable: true });
-      }
-
-      if (window.W.evidenceCard && !window.W.evidenceCard.__ux02Fixture) {
-        window.W.evidenceCard.fetchProvenance = async () => {
-          if (f.evidenceFailure) return null;
-          if (f.noEvidence) return [];
-          return [
-            { symbol: "UNI", status: "SIGNAL", result: { signal: { assetId: { chainId: "ethereum", contractAddress: "0x0000000000000000000000000000000000000099", symbol: "UNI" }, evidence: { supporting: ["Wrong-contract evidence that must be quarantined."] } } } },
-            { symbol: "UNI", status: "SIGNAL", result: { signal: { assetId: { chainId: "ethereum", contractAddress: "0x0000000000000000000000000000000000000001", symbol: "UNI" }, evidence: { supporting: ["Observed positive 24h price change from the fixture market source."], contradicting: ["Observed elevated short-term volatility."], unknowns: ["Contract-holder distribution was not supplied by this fixture."] } } } },
-            { symbol: "UNI", status: "SIGNAL", result: { signal: { evidence: { supporting: ["Symbol-only evidence must remain unverified."] } } } },
-          ];
-        };
-        Object.defineProperty(window.W.evidenceCard, "__ux02Fixture", { value: true, enumerable: false, configurable: true });
-      }
-
-      if (window.W.api.__ux02Fixture) {
-        if (window.W.dataHealth?.mark) {
-          window.W.dataHealth.mark("coin", {
-            source: f.source || "unknown",
-            observedAt: f.source === "unavailable" ? null : Date.now(),
-            staleAfter: 300000,
-          });
-          window.W.dataHealth.mark("markets", {
-            source: f.source || "unknown",
-            observedAt: f.source === "unavailable" ? null : Date.now(),
-            staleAfter: 300000,
-          });
-        }
-        return true;
-      }
-      return false;
-    };
+    }
 
     let attempts = 0;
     const timer = setInterval(() => {
+      install();
       attempts += 1;
-      if (install() || attempts >= 400) clearInterval(timer);
+      if (attempts >= 400) clearInterval(timer);
     }, 25);
-    if (document.readyState !== "loading") install();
+
+    install();
     window.addEventListener("DOMContentLoaded", install, { once: true });
   }, { ...options, coins: COINS, details: DETAIL });
 }
@@ -229,7 +288,7 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
     await installUX02(page, { source: "unavailable", globalState: { state: "unknown", label: "Unavailable" }, securityUnavailable: true });
     await page.goto("/#/coin/uniswap");
     await expect(page.getByText("Unavailable", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText(/security provider returned no usable result/i)).toBeVisible();
+    await expect(page.getByText(/The Shield assessment is incomplete|No numeric safety conclusion is shown/i)).toBeVisible();
   });
 
   test("no evidence is presented as unknown, never as a conclusion", async ({ page }) => {
