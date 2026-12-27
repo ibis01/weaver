@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T00:20:00+00:00'
+verifiedAt: '2026-12-27T05:50:00+00:00'
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -144,9 +144,9 @@ evidence:
     remoteTestAndBuild: passed
     deploymentStatus: not-deployed
     note: >-
-      Dependency-only security remediation. No runtime source,
-      discovery methodology, trial configuration or production
-      reliability acceptance changes.
+      Generated dist, the security receipt and screenshot evidence must be rebuilt
+      after UX-02R source changes. Acceptance remains pending until the final
+      owner-authored exact head is green.
   lastRestoreDrill:
     at: null
     source: >-
@@ -1543,7 +1543,7 @@ evidence:
       No merge or UX-02 work is authorized.
 
   eritraceUX02TokenResearch:
-    at: '2026-12-27T00:00:00+00:00'
+    at: '2026-12-27T05:50:00+00:00'
     source: >-
       PR UX-02 token discovery and research composition on branch
       ux02-eritrace-token-research. Scope is presentation and routing:
@@ -1559,10 +1559,10 @@ evidence:
       - js/features/evidence-card.js
       - test/e2e/ux02-eritrace-research.spec.js
       - .github/workflows/ux02-eritrace.yml
-    finalBytesStatus: source-built-final-receipt-published
-    ciVerification: exact-head-ci-pending
-    gitleaksVerification: executed-52027387748-zero-findings
-    screenshots: UX-02-browser-pending
+    finalBytesStatus: pending-source-build-for-ux02r
+    ciVerification: pending
+    gitleaksVerification: pending
+    screenshots: pending
     note: >-
       Generated dist is rebuilt from source by the UX-02 workflow. Final
       acceptance remains pending until the owner-authored generated-bundle
