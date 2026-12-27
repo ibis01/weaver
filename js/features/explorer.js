@@ -236,6 +236,80 @@ W.explorer = (() => {
 
   // ── Render Search ─────────────────────────────────────
   // ── Render Discovery Search ─────────────────────────────
+  function looksLikeEvmAddress(value) {
+    return /^0x[0-9a-fA-F]{40}$/.test(String(value || "").trim());
+  }
+
+  function identityFromProviderRecord(record) {
+    const A = W.assetIdentity;
+    if (!A || typeof A.createAssetIdentity !== "function") {
+      return { identity: null, status: "identity-unavailable", chainLabel: "Unknown chain" };
+    }
+    const platforms = record && record.platforms && typeof record.platforms === "object"
+      ? record.platforms
+      : {};
+
+    const explicitChain = record?.chainId ?? record?.chain_id ?? record?.chain ?? null;
+    const explicitAddress = record?.contractAddress ?? record?.contract_address ?? null;
+    if (explicitChain && explicitAddress) {
+      const id = A.createAssetIdentity({
+        chainId: explicitChain,
+        address: explicitAddress,
+        symbol: record.symbol || null,
+      });
+      if (id) {
+        return {
+          identity: id,
+          status: id.chainId === "eip155:1" ? "verified-ethereum" : "verified-non-ethereum",
+          chainLabel: id.chainId === "eip155:1" ? "🔷 Ethereum" : id.chainId,
+        };
+      }
+    }
+
+    const ordered = Object.keys(platforms);
+    if (String(record.id || "").toLowerCase() === "ethereum" && !ordered.length) {
+      const id = A.createAssetIdentity({
+        chainId: "ethereum",
+        native: "ETH",
+        symbol: record.symbol || "ETH",
+      });
+      return id
+        ? { identity: id, status: "verified-native", chainLabel: "🔷 Ethereum · native" }
+        : { identity: null, status: "unknown-chain", chainLabel: "Unknown chain" };
+    }
+
+    for (const chainKey of ordered) {
+      const addr = platforms[chainKey];
+      if (typeof addr !== "string" || !addr.trim()) continue;
+      const id = A.createAssetIdentity({
+        chainId: chainKey,
+        address: addr,
+        symbol: record.symbol || null,
+      });
+      if (!id) continue;
+      return {
+        identity: id,
+        status: id.chainId === "eip155:1" ? "verified-ethereum" : "verified-non-ethereum",
+        chainLabel: id.chainId === "eip155:1" ? "🔷 Ethereum" : id.chainId,
+      };
+    }
+
+    return { identity: null, status: "unknown-chain", chainLabel: "Unknown chain" };
+  }
+
+  function discoveryFreshness(resource) {
+    const health = W.dataHealth?.get?.(resource);
+    if (!health || health.state === "unknown") {
+      return { key: "unknown", label: "Unknown", health };
+    }
+    if (health.state === "stale") return { key: "stale", label: "Stale", health };
+    return {
+      key: "fresh",
+      label: "Fresh",
+      health,
+    };
+  }
+
   async function render(view) {
     if (!view) return;
 
@@ -245,13 +319,13 @@ W.explorer = (() => {
           <div>
             <div class="eritrace-kicker">Discover</div>
             <h2>Search tokens worth researching.</h2>
-            <p class="muted small">Ethereum is the initial research focus. Values remain unknown when the source does not provide them.</p>
+            <p class="muted small">Ethereum is the initial research focus. Only provider-verified chain/contract identities enter the default Ethereum view.</p>
           </div>
           <div class="qa eritrace-discovery-filters">
             <label class="small m-0">Chain
               <select id="x-chain" aria-label="Filter discovery by chain">
-                <option value="ethereum">Ethereum</option>
-                <option value="all">All indexed</option>
+                <option value="ethereum">Verified Ethereum</option>
+                <option value="all">All provider-identified</option>
               </select>
             </label>
             <label class="small m-0">Sort
@@ -281,44 +355,54 @@ W.explorer = (() => {
     let requestSeq = 0;
     let lastResults = [];
 
-    const sourceState = () => {
-      const source = W.api?.source || "unknown";
-      const s = String(source).toLowerCase();
-      if (s.includes("stale")) return { label: "Stale", cls: "status-stale" };
-      if (s.includes("cache")) return { label: "Cached", cls: "status-cached" };
-      if (s === "unavailable" || s === "unknown") return { label: "Unknown", cls: "status-unknown" };
-      return { label: "Fresh", cls: "status-available" };
-    };
-
     const renderResults = (rows, query) => {
       lastResults = rows.slice();
-      const state = sourceState();
       view.querySelector("#x-status").innerHTML = rows.length
-        ? `${ESC("Showing " + rows.length + " result" + (rows.length === 1 ? "" : "s"))} · <span class="eritrace-status ${state.cls}">${ESC(state.label)}</span>${query ? ` · “${ESC(query)}”` : ""}`
-        : (query ? "No matching tokens in the current source." : "Search to discover tokens.");
+        ? `${esc("Showing " + rows.length + " result" + (rows.length === 1 ? "" : "s"))}${query ? ` · “${esc(query)}”` : ""}`
+        : (query ? "No matching provider-verified tokens in the current source." : "Search to discover tokens.");
+
       if (!rows.length) {
-        results.innerHTML = query ? W.ui.empty("🔍", "No results", "Try an Ethereum symbol, token name or contract.") : "";
+        results.innerHTML = query
+          ? W.ui.empty("🔍", "No verified results", "Try a provider-supported token name or symbol.")
+          : "";
         return;
       }
-      results.innerHTML = rows.map((c) => `
-        <article class="card eritrace-discovery-card" data-id="${ESC(c.id)}">
-          <div class="eritrace-discovery-card-head">
-            <div class="eritrace-token-id">
-              <img class="coin-img" src="${ESC(c.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">
-              <div><strong>${ESC(c.name || "Unknown")}</strong><span class="muted small">${ESC(c.symbol || "—")}</span></div>
+
+      results.innerHTML = rows.map((item) => {
+        const c = item.identity;
+        const chainText = item.identityStatus === "verified-ethereum"
+          ? "🔷 Ethereum"
+          : item.identityStatus === "verified-native"
+            ? "🔷 Ethereum · native"
+            : item.identityStatus === "verified-non-ethereum"
+              ? item.chainLabel
+              : "Unknown chain";
+        const chainCls = item.identityStatus === "verified-ethereum" || item.identityStatus === "verified-native"
+          ? "status-available"
+          : item.identityStatus === "verified-non-ethereum"
+            ? "status-cached"
+            : "status-unknown";
+        return `
+          <article class="card eritrace-discovery-card" data-id="${esc(item.id)}" data-identity="${esc(c?.assetId || "")}">
+            <div class="eritrace-discovery-card-head">
+              <div class="eritrace-token-id">
+                <img class="coin-img" src="${esc(item.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">
+                <div><strong>${esc(item.name || "Unknown")}</strong><span class="muted small">${esc(item.symbol || "—")}</span></div>
+              </div>
+              <span class="eritrace-status ${chainCls}">${esc(chainText)}</span>
             </div>
-            <span class="eritrace-status ${c.chain === "ethereum" ? "status-available" : "status-unknown"}">${ESC(c.chainLabel)}</span>
-          </div>
-          <div class="eritrace-discovery-metrics">
-            <div><span>Contract</span><strong>${ESC(c.contract || "Unknown")}</strong></div>
-            <div><span>Price</span><strong>${ESC(Number.isFinite(c.price) ? W.fmt.price(c.price) : "—")}</strong></div>
-            <div><span>Liquidity</span><strong>${ESC(Number.isFinite(c.liquidity) ? W.fmt.money(c.liquidity, {compact:true}) : "—")}</strong></div>
-            <div><span>24h volume</span><strong>${ESC(Number.isFinite(c.volume) ? W.fmt.money(c.volume, {compact:true}) : "—")}</strong></div>
-            <div><span>Age</span><strong>${ESC(c.age || "—")}</strong></div>
-            <div><span>Source</span><strong>${ESC(c.freshness)}</strong></div>
-          </div>
-          <button type="button" class="btn tiny primary eritrace-discovery-open" data-id="${ESC(c.id)}">Open research</button>
-        </article>`).join("");
+            <div class="eritrace-discovery-metrics">
+              <div><span>Contract</span><strong>${esc(c?.assetNamespace === "erc20" || c?.assetNamespace === "spl" ? c.assetReference : "Unknown")}</strong></div>
+              <div><span>Price</span><strong>${esc(Number.isFinite(item.price) ? W.fmt.price(item.price) : "—")}</strong></div>
+              <div><span>Liquidity</span><strong>${esc(Number.isFinite(item.liquidity) ? W.fmt.money(item.liquidity, {compact:true}) : "—")}</strong></div>
+              <div><span>24h volume</span><strong>${esc(Number.isFinite(item.volume) ? W.fmt.money(item.volume, {compact:true}) : "—")}</strong></div>
+              <div><span>Age</span><strong>${esc(item.age || "—")}</strong></div>
+              <div><span>Source</span><strong>${esc(item.freshness)}</strong></div>
+            </div>
+            <p class="muted text-2xs">${esc(item.identityStatus === "unknown-chain" ? "Provider did not supply a verifiable chain + contract identity; kept out of the default Ethereum view." : "Identity verified from provider chain/contract metadata.")}</p>
+            <button type="button" class="btn tiny primary eritrace-discovery-open" data-id="${esc(item.id)}">Open research</button>
+          </article>`;
+      }).join("");
 
       results.querySelectorAll(".eritrace-discovery-open").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -332,24 +416,37 @@ W.explorer = (() => {
       if (!m || typeof m !== "object") return null;
       const id = safeStr(m.id, 128);
       if (!id) return null;
-      const platformAddress = m.platforms?.ethereum || null;
-      const state = sourceState();
+      const identityInfo = identityFromProviderRecord(m);
+      const health = discoveryFreshness("markets");
       return {
         id,
         name: safeStr(m.name, MAX_COIN_NAME_LEN),
         symbol: safeStr(m.symbol, MAX_SYMBOL_LEN).toUpperCase(),
-        thumb: safeImageUrl(m.image),
+        thumb: safeImageUrl(m.image || m.thumb),
         marketCapRank: safeInt(m.market_cap_rank, null),
-        contract: typeof platformAddress === "string" && platformAddress ? platformAddress : null,
-        chain: "ethereum",
-        chainLabel: "🔷 Ethereum",
+        contract: identityInfo.identity?.assetReference || null,
+        identity: identityInfo.identity,
+        identityStatus: identityInfo.status,
+        chainLabel: identityInfo.chainLabel,
         price: safeNum(m.current_price, null),
-        liquidity: null,
-        volume: safeNum(m.total_volume, null),
+        liquidity: safeNum(m.liquidity?.usd ?? m.liquidity, null),
+        volume: safeNum(m.total_volume ?? m.volume?.h24, null),
         age: "—",
-        freshness: state.label,
+        freshness: health.label,
         query: search,
+        priceChange24h: safeNum(m.price_change_percentage_24h_in_currency ?? m.price_change_percentage_24h, null),
       };
+    };
+
+    const addressLookupMessage = () => {
+      if (!looksLikeEvmAddress(input.value)) return false;
+      results.innerHTML = W.ui.empty(
+        "⌖",
+        "Exact contract lookup unsupported",
+        "The current market adapter exposes token-name/ID search, not contract-address lookup. No ticker substitution is attempted.",
+      );
+      view.querySelector("#x-status").textContent = "Unsupported exact address lookup";
+      return true;
     };
 
     const search = async () => {
@@ -359,7 +456,9 @@ W.explorer = (() => {
         renderResults([], "");
         return;
       }
-      view.querySelector("#x-status").textContent = "Searching…";
+      if (addressLookupMessage()) return;
+
+      view.querySelector("#x-status").textContent = "Searching provider…";
       try {
         const data = await W.api.search(q);
         if (mySeq !== requestSeq) return;
@@ -371,27 +470,41 @@ W.explorer = (() => {
         }
         if (mySeq !== requestSeq) return;
         const byId = new Map((Array.isArray(markets) ? markets : []).map((m) => [m.id, m]));
-        let rows = base.map((x) => normalizeMarket(byId.get(x.id) || x, q)).filter(Boolean);
-        if (chain?.value === "ethereum") rows = rows.filter((x) => x.chain === "ethereum");
+        const rows = base.map((x) => normalizeMarket(byId.get(x.id) || x, q)).filter(Boolean);
+        const filtered = rows.filter((x) => chain?.value === "all" || x.identityStatus === "verified-ethereum" || x.identityStatus === "verified-native");
         const mode = sort?.value || "rank";
-        rows.sort((a,b) => mode === "volume"
+        filtered.sort((a,b) => mode === "volume"
           ? (b.volume ?? -Infinity) - (a.volume ?? -Infinity)
           : mode === "change"
-            ? ((byId.get(b.id)?.price_change_percentage_24h_in_currency ?? -Infinity) - (byId.get(a.id)?.price_change_percentage_24h_in_currency ?? -Infinity))
+            ? ((b.priceChange24h ?? -Infinity) - (a.priceChange24h ?? -Infinity))
             : (a.marketCapRank ?? 999999) - (b.marketCapRank ?? 999999));
-        renderResults(rows, q);
+        if (chain?.value === "all") {
+          // Preserve verified non-Ethereum and unresolved candidates separately:
+          // verified rows first, then unresolved. Symbol-only rows remain visible
+          // only under All indexed and are explicitly marked Unknown chain.
+          filtered.push(...rows.filter((x) =>
+            x.identityStatus !== "verified-ethereum" &&
+            x.identityStatus !== "verified-native" &&
+            x.identityStatus !== "verified-non-ethereum"
+          ));
+          filtered.push(...rows.filter((x) => x.identityStatus === "verified-non-ethereum"));
+        }
+        renderResults(filtered, q);
       } catch (e) {
         if (mySeq !== requestSeq) return;
-        results.innerHTML = W.ui.empty("⚠️", "Discovery unavailable", "The token search source did not respond. Retry when the provider is available.");
-        view.querySelector("#x-status").textContent = "Unavailable";
+        results.innerHTML = W.ui.empty("⚠️", "Discovery unavailable", "The token search provider did not respond. No fallback ticker attribution was attempted.");
+        view.querySelector("#x-status").textContent = "Provider failure";
       }
     };
 
     input.addEventListener("input", W.debounce(search, 350));
-    chain?.addEventListener("change", () => renderResults(
-      lastResults.filter((x) => chain.value === "all" || x.chain === chain.value),
-      input.value.trim(),
-    ));
+    chain?.addEventListener("change", () => {
+      if (looksLikeEvmAddress(input.value)) {
+        addressLookupMessage();
+        return;
+      }
+      search();
+    });
     sort?.addEventListener("change", () => search());
   }
 
