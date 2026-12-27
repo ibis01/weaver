@@ -12,7 +12,7 @@
 // will keep a Worker-written entry alive that long. Verify against a
 // deployed Worker before relying on STALE behavior in production.
 
-import { env } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, afterAll, describe, it, expect } from "vitest";
 import { handleRequest } from "../index.js";
 
@@ -217,13 +217,10 @@ describe("relayAllowedProxy cache behavior", () => {
       headers: { "content-type": "application/json" },
     });
 
-    const ctxA = makeCtx();
-    const ctxB = makeCtx();
     const [a, b] = await Promise.all([
-      handleRequest(proxyReq(target), env, ctxA),
-      handleRequest(proxyReq(target), env, ctxB),
+      exports.default.fetch(proxyReq(target)),
+      exports.default.fetch(proxyReq(target)),
     ]);
-    await Promise.all([ctxA._drain(), ctxB._drain()]);
 
     expect(a.status).toBe(200);
     expect(b.status).toBe(200);
