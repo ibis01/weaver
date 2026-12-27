@@ -32,8 +32,8 @@
     },
     {
       "path": "js/features/explorer.js",
-      "bytes": 32418,
-      "sha256": "1df7c044001e882c8df0e8f1e99f64b8bc806b60c90534383e256505f8a00e19"
+      "bytes": 36905,
+      "sha256": "0c1ef60f6dc8f2ba0321bf8f13d2b03b551150f4ee63692d844a81c1b3b6b284"
     },
     {
       "path": "js/features/watchlist.js",
@@ -72,13 +72,13 @@
     },
     {
       "path": "dist/bundle.js",
-      "bytes": 1702213,
-      "sha256": "b1f7bc93ca4a1a15fddd8dc41a02b90a521512c4a139169f9ae05dba64e84951"
+      "bytes": 1706700,
+      "sha256": "45bbad8a31fde1f3a7a46f2e7eaa0407d751725f0c2353d87e8c726e81c827c4"
     },
     {
       "path": "dist/bundle.min.js",
-      "bytes": 814857,
-      "sha256": "7e60bf024f04859982a2a2f23e34b5c52269b0bc23c1e7f7167f88bc2e81ce42"
+      "bytes": 817475,
+      "sha256": "764b824fdcc1521bfbe3bc76636dab6315d21e69e9b12322e45e52ecc05ec028"
     }
   ]
 }
