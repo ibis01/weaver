@@ -1,6 +1,6 @@
 # BD-07 provider amendment v1 — proposed capability-only gate
 
-**Status: PROPOSED / OFFLINE TESTED / NOT EXECUTED.** Neither of the two
+**Status: first approved capability probe failed at pacing before historical logs; no capability acceptance.** See [capability run 1 diagnostic](run-52130019671-capability-diagnostic.md). The timing repair has been exercised offline only; no subsequent probe approved. Neither of the two
 failed full-proof attempts produced a completed replay:
 [run 27](run-52122131357-diagnostic.md) and [run 29](run-52125476451-diagnostic.md).
 The original `proof-config.json` is preserved at SHA-256
@@ -37,7 +37,7 @@ provider-issued credential path or query. It does not invent token
 syntax; if the dashboard requires authentication headers instead of an
 authenticated URL, stop and review that separately. No account, billing,
 secret presence, entitlement or live provider capability has been checked
-by this offline implementation.
+by the offline implementation. The first live capability attempt read five successful responses but did not complete the planned historical corroboration.
 
 ## Fixed capability-only plan
 
@@ -69,7 +69,7 @@ Five read-only RPC calls per independent provider, at most ten in total:
 
 There is no batching, concurrency, retry, fallback, range splitting, or
 second probe in this workflow. Start times are spaced by at least 1.5
-seconds globally, per-request timeout is 15 seconds, redirects are refused,
+seconds globally (conservatively measured from the previous response), with a bounded monotonic wait-until-deadline loop that handles early-wake jitter without relaxing the minimum. At most eight sleeps, and stalled or backwards clocks fail closed. Per-request timeout is 15 seconds, redirects are refused,
 and any 429 (including Retry-After), payment/quota, HTTP non-200, malformed
 body/RPC envelope, scope mismatch, empty result or contradiction stops
 immediately. Retry-After is respected by not making a retry or another
@@ -86,9 +86,7 @@ repository permissions, pinned actions, no persisted checkout credentials,
 and only the probe step receives secrets. Offline mocked fixtures run first.
 No manual run on main, ordinary push, scheduled run, full-proof workflow,
 or separately approved earlier proof input can trigger this capability probe.
-The GitHub workflow must first be registered on the default branch by a
-separate, minimal, CI-green, owner-reviewed registration PR (same pattern as
-#98). Do not merge the active #83 proof PR merely to register it.
+The separate capability workflow was registered on the default branch by CI-green registration PR #100 (same pattern as #98). Do not merge the active #83 proof PR merely to register it.
 
 The artifact contains no URL, key, request credentials, raw response body,
 provider error message or stack trace. It reports only sanitized method/status

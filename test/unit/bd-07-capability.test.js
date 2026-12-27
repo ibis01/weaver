@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const fs=require('node:fs');
 const path=require('node:path');
+const {performance}=require('node:perf_hooks');
 const {runProbe}=require('../../scripts/bd-07-proof/provider-capability-probe.js');
 
 const SHA='a'.repeat(40), TOKEN=['fixture','only','not','credential'].join('-');
@@ -21,8 +22,8 @@ const event=(index)=>({blockNumber:TAG,blockHash:HASH,transactionHash:TX,transac
   topics:[TOPIC,'0x'+'0'.repeat(24)+'4'.repeat(40),'0x'+'0'.repeat(24)+'5'.repeat(40)],
   data:'0x'+'6'.repeat(64)});
 const E=[event(3),event(6)];
-function harness(fault){
-  let time=0; const calls=[];
+function harness(fault,advance=ms=>ms){
+  let time=0,waits=0; const calls=[];
   const fetcher=async(url,opts)=>{
     assert.equal(opts.redirect,'error');
     assert.ok(opts.signal instanceof AbortSignal);
@@ -61,8 +62,8 @@ function harness(fault){
     }
     assert.fail('unexpected method');
   };
-  const clock=()=>time,pause=async ms=>{time+=ms;};
-  return {calls,fetcher,clock,pause};
+  const clock=()=>time,pause=async ms=>{time+=advance(ms,++waits);};
+  return {calls,fetcher,clock,pause,waitCount:()=>waits};
 }
 function privateReceipt(r){
   assert.ok(!JSON.stringify(r).includes(TOKEN));
@@ -80,6 +81,8 @@ test('capability only: both independent chain/header/log/receipt observations, e
   assert.equal(r.freeTierOwnerConfirmed,true);
   assert.equal(h.calls.length,10);
   for(let i=1;i<h.calls.length;i++)assert.ok(h.calls[i].time-h.calls[i-1].time>=1500);
+  assert.equal(r.calls[0].monotonicSpacingMs,null);
+  assert.ok(r.calls.slice(1).every(x=>x.monotonicSpacingMs>=1500));
   assert.deepEqual(r.observations.primary.historical,r.observations.crosscheck.historical);
   assert.equal(r.observations.primary.logDigest,r.observations.crosscheck.logDigest);
   assert.equal(r.observations.primary.logCount,2);
@@ -137,4 +140,63 @@ test('capability workflow is separate manual-only, read-only and invokes no full
   assert.ok(yaml.indexOf('Offline capability fixtures')<yaml.indexOf('secrets.BD07_PRIMARY_RPC_URL'));
   assert.match(yaml,/test "\$APPROVED_SHA" = "\$GITHUB_SHA"/);
   assert.match(yaml,/test "\$FREE_TIER_CONFIRMED" = 'true'/);
+});
+
+test('pacing: one millisecond early wake before request 6 waits again without reducing the minimum',async()=>{
+  // The old live failure was at the pacing check between calls 5 and 6.
+  // The synthetic timer advances to deadline minus 1 ms on its fifth wait.
+  const h=harness(undefined,(ms,n)=>n===5?ms-2:ms);
+  const r=await runProbe({env,...h});
+  assert.equal(r.completed,true);assert.equal(r.requests,10);assert.equal(h.waitCount(),10);
+  for(let i=1;i<h.calls.length;i++)assert.ok(h.calls[i].time-h.calls[i-1].time>=1500);
+  assert.ok(r.calls.slice(1).every(x=>x.monotonicSpacingMs>=1500));
+});
+test('pacing: fractional early-wake jitter and delayed timers preserve ten-call minimum spacing',async()=>{
+  for(const advance of [(ms,n)=>n%2?ms-1.6:ms+0.4,ms=>ms+17]){
+    const h=harness(undefined,advance),r=await runProbe({env,...h});
+    assert.equal(r.completed,true);assert.equal(r.requests,10);
+    for(let i=1;i<h.calls.length;i++)assert.ok(h.calls[i].time-h.calls[i-1].time>=1500);
+  }
+});
+for(const [name,advance,waits] of [['stalled clock',()=>0,1],['backwards clock',()=>-1,1],['repeated early timer',()=>0.1,8]]){
+  test('pacing: '+name+' fails closed without issuing a second RPC',async()=>{
+    const h=harness(undefined,advance),r=await runProbe({env,...h});
+    assert.equal(r.completed,false);assert.equal(r.failure.code,'PACING_FAILED');
+    assert.equal(r.requests,1);assert.equal(h.calls.length,1);assert.equal(h.waitCount(),waits);
+    assert.equal(r.failure.requestNumber,2);assert.equal(r.failure.issued,false);assert.equal(r.failure.httpStatus,null);
+    privateReceipt(r);
+  });
+}
+test('pacing: invalid monotonic time refuses every network call',async()=>{
+  const h=harness(),r=await runProbe({env,...h,clock:()=>NaN});
+  assert.equal(r.failure.code,'PACING_FAILED');assert.equal(r.requests,0);assert.equal(h.calls.length,0);
+  assert.equal(r.failure.issued,false);
+});
+test('pacing: real monotonic timer with deliberately short sleep keeps mocked starts at least 1.5s apart',async()=>{
+  const starts=[];
+  const fetcher=async(_url,opts)=>{
+    starts.push(performance.now());
+    const {id}=JSON.parse(opts.body);
+    if(id===1)return {ok:true,status:200,text:async()=>JSON.stringify({jsonrpc:'2.0',id,result:'0x1'})};
+    return {ok:false,status:429,headers:new Headers({'retry-after':'90'})};
+  };
+  const r=await runProbe({env,fetcher,clock:()=>performance.now(),pause:ms=>new Promise(resolve=>setTimeout(resolve,Math.max(1,ms-2)))});
+  assert.equal(r.failure.code,'RATE_LIMITED');assert.equal(r.requests,2);
+  assert.ok(starts[1]-starts[0]>=1500, 'real mocked request starts must retain the minimum');
+  assert.ok(r.calls[1].monotonicSpacingMs>=1500);
+  privateReceipt(r);
+});
+
+test('pacing: response-anchored deadline cannot shrink the next start gap after delayed dispatch/response',async()=>{
+  let time=0;const starts=[];
+  const fetcher=async(_url,opts)=>{
+    starts.push(time);
+    const {id}=JSON.parse(opts.body);
+    time+=300; // includes scheduling/transport delay; next starts only after response + 1500.
+    if(id===1)return {ok:true,status:200,text:async()=>JSON.stringify({jsonrpc:'2.0',id,result:'0x1'})};
+    return {ok:false,status:429,headers:new Headers({'retry-after':'60'})};
+  };
+  const r=await runProbe({env,fetcher,clock:()=>time,pause:async ms=>{time+=ms;}});
+  assert.equal(r.failure.code,'RATE_LIMITED');assert.equal(r.requests,2);
+  assert.ok(starts[1]-starts[0]>=1800);assert.ok(r.calls[1].monotonicSpacingMs>=1500);
 });

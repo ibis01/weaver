@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T15:06:33Z'
+verifiedAt: '2026-12-27T15:33:18Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # News snapshot maintenance: one review branch, no forced or direct main pushes.
@@ -145,6 +145,38 @@ evidence:
       providers and at most 10 serial requests. Offline fixtures only.
       No original proof configuration, methodology or frozen PEPE data changed;
       no further live calls or paid services authorized.
+
+  bd07CapabilityPacingRepair:
+    at: '2026-12-27T15:33:18Z'
+    claimClass: built
+    source: 'PR #83 narrow offline pacing repair after first approved capability probe failed'
+    evidenceRef:
+      - docs/bd-07-proof/run-52130019671-capability-diagnostic.md
+    failedRun: 52130019671
+    failedSource: 32c7af787483a172ef238367e745c339f7b36467
+    liveHistoricalProof: failed-no-completed-replay
+    capabilityProbe: failed-pacing-before-log-query
+    note: >-
+      Five verified HTTP 200 provider calls; no completed historical log
+      or receipt corroboration. One-sleep pacing check replaced with a
+      bounded monotonic deadline loop retaining the 1.5-second minimum,
+      ten-call hard ceiling and fail-closed clock checks. Offline only.
+      No new live approval, configuration, secret or frozen evidence change.
+
+  bd07CapabilityDispatchRegistration:
+    at: '2026-12-27T15:10:23Z'
+    claimClass: built
+    source: 'Default-branch registration only of PR #83 provider capability v1 workflow.'
+    evidenceRef:
+      - 'https://github.com/ibis01/weaver/pull/83'
+    reviewedSource: '32c7af787483a172ef238367e745c339f7b36467'
+    capabilityProbe: not-executed
+    note: >-
+      Registration only. Manual capability workflow refuses main, push,
+      wrong SHA and absent explicit free-tier confirmation before checkout.
+      Read-only artifact output, no production or full-proof provider change;
+      live probe requires separate owner approval of exact branch SHA.
+      No credentials or paid calls accessed.
 
   bd07DispatchRegistration:
     at: '2026-12-27T14:02:10Z'

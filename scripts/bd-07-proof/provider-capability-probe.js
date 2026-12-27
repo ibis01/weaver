@@ -18,7 +18,7 @@ const SCOPE=Object.freeze({
   address:'0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2',
   topic:'0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
 });
-const LIMIT=10, PACE=1500, TIMEOUT=15000;
+const LIMIT=10, PACE=1500, TIMEOUT=15000, MAX_PACING_SLEEPS=8;
 const CREDITS=Object.freeze({eth_chainId:5,eth_getBlockByNumber:80,eth_getLogs:255,eth_getTransactionReceipt:80});
 const SHA=/^[0-9a-f]{40}$/;
 const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
@@ -123,32 +123,65 @@ async function runProbe({env=process.env,fetcher=globalThis.fetch,clock=()=>perf
     receipt.freeTierOwnerConfirmed=true;
     receipt.amendmentSha256=loadPlan();
     const urls=Object.fromEntries(ROLES.map(role=>[role,validateEndpoint(role,env[PROVIDERS[role].secret])]));
-    let lastStart=null;
+    let lastPaceAnchor=null,lastObserved=null;
+    function readMonotonic(){
+      const t=clock();
+      demand(Number.isFinite(t) && (lastObserved===null || t>=lastObserved),'PACING_FAILED');
+      lastObserved=t;
+      return t;
+    }
+    async function waitUntilDeadline(){
+      let now=readMonotonic();
+      if(lastPaceAnchor===null)return;
+      const deadline=lastPaceAnchor+PACE;
+      demand(Number.isFinite(deadline) && deadline>lastPaceAnchor,'PACING_FAILED');
+      // Timers can wake fractionally early even after rounding. Wait
+      // again against the SAME monotonic deadline, never lower the 1.5s
+      // threshold. The small extra millisecond makes rounding conservative.
+      // A stalled/backwards clock or repeatedly early timer fails closed.
+      for(let sleeps=0;now<deadline;sleeps++){
+        demand(sleeps<MAX_PACING_SLEEPS,'PACING_FAILED');
+        const before=now;
+        try{await pause(Math.max(1,Math.ceil(deadline-now))+1);}
+        catch{throw new ProbeError('PACING_FAILED');}
+        now=readMonotonic();
+        demand(now>before,'PACING_FAILED');
+      }
+    }
     async function call(role,method,params){
       demand(ROLES.includes(role) && Object.hasOwn(CREDITS,method),'RPC_METHOD_NOT_ALLOWED');
       demand(receipt.requests<LIMIT,'PROBE_REQUEST_LIMIT');
-      if(lastStart!==null){
-        const wait=Math.ceil(PACE-(clock()-lastStart));
-        if(wait>0)await pause(wait);
-        demand(clock()-lastStart>=PACE,'PACING_FAILED');
-      }
-      lastStart=clock();
-      const id=++receipt.requests;
+      const id=receipt.requests+1;
+      // A rejected pace is not a provider call; identify the unissued
+      // attempt separately instead of reusing the preceding RPC status.
+      context={provider:role,method,requestNumber:id,issued:false,httpStatus:null,rpcErrorCode:null,retryAfterPresent:false};
+      await waitUntilDeadline();
+      const options={
+        method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({jsonrpc:'2.0',id,method,params}),
+        redirect:'error',signal:AbortSignal.timeout(TIMEOUT)
+      };
+      const start=readMonotonic();
+      const spacing=lastPaceAnchor===null?null:start-lastPaceAnchor;
+      demand(spacing===null || spacing>=PACE,'PACING_FAILED');
+      receipt.requests=id;
       receipt.providerCounts[role]++;
       if(role==='primary')receipt.estimatedInfuraCredits+=CREDITS[method];
-      context={provider:role,method,requestNumber:id,httpStatus:null,rpcErrorCode:null,retryAfterPresent:false};
-      const row={provider:role,method,requestNumber:id,status:'failed',httpStatus:null};
+      context.issued=true;
+      const row={provider:role,method,requestNumber:id,status:'failed',httpStatus:null,
+        monotonicSpacingMs:spacing===null?null:Math.floor(spacing)};
       receipt.calls.push(row);
       let res;
       try{
-        res=await fetcher(urls[role],{
-          method:'POST',headers:{'content-type':'application/json'},
-          body:JSON.stringify({jsonrpc:'2.0',id,method,params}),
-          redirect:'error',signal:AbortSignal.timeout(TIMEOUT)
-        });
+        res=await fetcher(urls[role],options);
       }catch{throw new ProbeError('NETWORK_OR_REDIRECT_FAILURE');}
       context.httpStatus=Number.isInteger(res.status)?res.status:null;
       row.httpStatus=context.httpStatus;
+      // Anchor the next deadline no earlier than receipt of this response.
+      // This is intentionally stricter than start-to-start pacing: even
+      // scheduling delay before fetch or an in-flight request cannot shrink
+      // the next inter-start minimum. Recorded spacing is a lower bound.
+      lastPaceAnchor=readMonotonic();
       if(!res.ok || res.status!==200){
         context.retryAfterPresent=Boolean(res.headers?.get?.('retry-after'));
         throw new ProbeError(classifyStatus(context.httpStatus));
