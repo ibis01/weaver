@@ -23147,6 +23147,9 @@ W.explorer = (() => {
 
   async function render(view) {
     if (!view) return;
+    const generation = (Number(view.dataset.explorerGeneration || 0) || 0) + 1;
+    view.dataset.explorerGeneration = String(generation);
+    const isCurrent = () => view.isConnected && view.dataset.explorerGeneration === String(generation) && location.hash.slice(2).split("/")[0] === "explorer";
 
     view.innerHTML = `
       <section class="eritrace-discovery">
@@ -23296,14 +23299,14 @@ W.explorer = (() => {
       view.querySelector("#x-status").textContent = "Searching provider…";
       try {
         const data = await W.api.search(q);
-        if (mySeq !== requestSeq) return;
+        if (mySeq !== requestSeq || !isCurrent()) return;
         const base = Array.isArray(data?.coins) ? data.coins.slice(0, 10) : [];
         const ids = base.map((x) => x?.id).filter(Boolean);
         let markets = [];
         if (ids.length && typeof W.api.markets === "function") {
           try { markets = await W.api.markets(ids.join(",")); } catch (_) { markets = []; }
         }
-        if (mySeq !== requestSeq) return;
+        if (mySeq !== requestSeq || !isCurrent()) return;
         const byId = new Map((Array.isArray(markets) ? markets : []).map((m) => [m.id, m]));
         const rows = base.map((x) => normalizeMarket(byId.get(x.id) || x, q)).filter(Boolean);
         const filtered = rows.filter((x) => chain?.value === "all" || x.identityStatus === "verified-ethereum" || x.identityStatus === "verified-native");
@@ -23324,9 +23327,10 @@ W.explorer = (() => {
           ));
           filtered.push(...rows.filter((x) => x.identityStatus === "verified-non-ethereum"));
         }
+        if (!isCurrent()) return;
         renderResults(filtered, q);
       } catch (e) {
-        if (mySeq !== requestSeq) return;
+        if (mySeq !== requestSeq || !isCurrent()) return;
         results.innerHTML = W.ui.empty("⚠️", "Discovery unavailable", "The token search provider did not respond. No fallback ticker attribution was attempted.");
         view.querySelector("#x-status").textContent = "Provider failure";
       }
@@ -38577,6 +38581,10 @@ W.eritraceResearch = (() => {
 
   function healthFor(resource) {
     const h = W.dataHealth?.get?.(resource);
+    const source = String(W.api?.source || "").toLowerCase();
+    if (source.includes("unavailable") || source.includes("provider failure")) {
+      return { key: "unknown", label: "Unavailable", health: h };
+    }
     if (!h || h.state === "unknown") return { key: "unknown", label: "Unknown", health: h };
     return h.state === "stale"
       ? { key: "stale", label: "Stale", health: h }
@@ -38828,30 +38836,64 @@ W.eritraceResearch = (() => {
     if (!view) return;
     const generation = (Number(view.dataset.eritraceGeneration || 0) || 0) + 1;
     view.dataset.eritraceGeneration = String(generation);
-    await W.explorer.renderCoin(view, id);
-    if (!view.isConnected || view.dataset.eritraceGeneration !== String(generation)) return;
+    const isCurrent = () =>
+      view.isConnected &&
+      view.dataset.eritraceGeneration === String(generation) &&
+      location.hash.slice(2).split('/')[0] === 'coin';
+
+    const legacyMarket = document.createElement('div');
+    legacyMarket.className = 'eritrace-legacy-market-detail';
 
     try {
+      await W.explorer.renderCoin(legacyMarket, id);
+      if (!isCurrent()) return;
+
       const raw = await W.api.coin(id);
-      if (!raw) throw new Error("Coin not found");
+      if (!raw) throw new Error('Coin not found');
       const identityInfo = identityForCoin(raw);
-      renderResearchPanel(view, {
+      const coin = {
         id: String(raw.id || id),
-        symbol: String(raw.symbol || "").toUpperCase(),
+        symbol: String(raw.symbol || '').toUpperCase(),
         name: String(raw.name || id),
         genesisDate: raw.genesis_date || null,
         platforms: raw.platforms || {},
         marketData: raw.market_data || {},
         identityInfo,
-      });
+      };
+
+      view.innerHTML = '';
+      renderResearchPanel(view, coin);
+      if (!isCurrent()) return;
+
+      const details = document.createElement('section');
+      details.className = 'eritrace-panel eritrace-detailed-market';
+      details.setAttribute('aria-labelledby', 'eritrace-detailed-market-title');
+      const heading = document.createElement('h3');
+      heading.id = 'eritrace-detailed-market-title';
+      heading.textContent = 'Detailed market data';
+      details.appendChild(heading);
+      const intro = document.createElement('p');
+      intro.className = 'muted small';
+      intro.textContent = 'Existing Explorer market/chart functionality is retained below the research hierarchy.';
+      details.appendChild(intro);
+      details.appendChild(legacyMarket);
+      view.appendChild(details);
     } catch (e) {
-      const fallback = document.createElement("section");
-      fallback.className = "eritrace-research-detail";
-      fallback.innerHTML = `
-        <div class="eritrace-panel eritrace-panel-muted">
-          <div class="eritrace-panel-head"><span>EriTrace research</span><span class="eritrace-status status-unknown">Unavailable</span></div>
-          <p class="muted small">${esc(String(e?.message || "The token detail provider did not respond.").slice(0, 180))}</p>
-        </div>`;
+      if (!isCurrent()) return;
+      view.innerHTML = '';
+      const fallback = document.createElement('section');
+      fallback.className = 'eritrace-research-detail';
+      const card = document.createElement('div');
+      card.className = 'eritrace-panel eritrace-panel-muted';
+      const head = document.createElement('div');
+      head.className = 'eritrace-panel-head';
+      head.innerHTML = '<span>EriTrace research</span><span class="eritrace-status status-unknown">Unavailable</span>';
+      const msg = document.createElement('p');
+      msg.className = 'muted small';
+      msg.textContent = String(e?.message || 'The token detail provider did not respond.').slice(0, 180);
+      card.appendChild(head);
+      card.appendChild(msg);
+      fallback.appendChild(card);
       view.appendChild(fallback);
     }
   }
