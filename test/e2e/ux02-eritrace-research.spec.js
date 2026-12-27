@@ -1,7 +1,7 @@
 const { test, expect } = require("./fixtures");
 
-const COINS = [{"id":"uniswap","name":"Uniswap","symbol":"uni","image":"https://example.com/uni.png","market_cap_rank":20,"current_price":12.34,"total_volume":987654321,"price_change_percentage_24h_in_currency":4.2,"price_change_percentage_7d_in_currency":8.1,"platforms":{"ethereum":"0x0000000000000000000000000000000000000001"}},{"id":"usd-coin","name":"USD Coin","symbol":"usdc","image":"https://example.com/usdc.png","market_cap_rank":10,"current_price":1,"total_volume":123456789,"price_change_percentage_24h_in_currency":0.1,"price_change_percentage_7d_in_currency":0.2,"platforms":{"ethereum":"0x0000000000000000000000000000000000000002"}},{"id":"usdc-ambiguous","name":"USDC Classic","symbol":"usdc","image":"https://example.com/usdc2.png","market_cap_rank":null,"current_price":0.99,"total_volume":null,"price_change_percentage_24h_in_currency":null,"price_change_percentage_7d_in_currency":null,"platforms":{}}];
-const DETAIL = {"uniswap":{"id":"uniswap","name":"Uniswap","symbol":"uni","genesis_date":"2020-09-16","platforms":{"ethereum":"0x0000000000000000000000000000000000000001"},"market_data":{"current_price":{"usd":12.34},"market_cap":{"usd":12000000000},"total_volume":{"usd":987654321},"price_change_percentage_24h":4.2}},"usd-coin":{"id":"usd-coin","name":"USD Coin","symbol":"usdc","genesis_date":"2018-09-26","platforms":{"ethereum":"0x0000000000000000000000000000000000000002"},"market_data":{"current_price":{"usd":1},"market_cap":{"usd":50000000000},"total_volume":{"usd":123456789},"price_change_percentage_24h":0.1}},"missing":null};
+const COINS = [{"id":"uniswap","name":"Uniswap","symbol":"uni","image":"https://example.com/uni.png","market_cap_rank":20,"current_price":12.34,"total_volume":987654321,"price_change_percentage_24h_in_currency":4.2,"price_change_percentage_7d_in_currency":8.1,"platforms":{"ethereum":"0x0000000000000000000000000000000000000001"}},{"id":"uni-other","name":"Uniswap Other Contract","symbol":"uni","image":"https://example.com/uni2.png","market_cap_rank":21,"current_price":12.1,"total_volume":1234567,"price_change_percentage_24h_in_currency":-1.1,"price_change_percentage_7d_in_currency":-2.1,"platforms":{"ethereum":"0x0000000000000000000000000000000000000099"}},{"id":"usd-coin","name":"USD Coin","symbol":"usdc","image":"https://example.com/usdc.png","market_cap_rank":10,"current_price":1,"total_volume":123456789,"price_change_percentage_24h_in_currency":0.1,"price_change_percentage_7d_in_currency":0.2,"platforms":{"ethereum":"0x0000000000000000000000000000000000000002"}},{"id":"usdc-ambiguous","name":"USDC Classic","symbol":"usdc","image":"https://example.com/usdc2.png","market_cap_rank":null,"current_price":0.99,"total_volume":null,"price_change_percentage_24h_in_currency":null,"price_change_percentage_7d_in_currency":null,"platforms":{}},{"id":"usdc-bsc","name":"USDC BSC","symbol":"usdc","image":"https://example.com/usdcbsc.png","market_cap_rank":30,"current_price":1.01,"total_volume":456789,"price_change_percentage_24h_in_currency":0.2,"price_change_percentage_7d_in_currency":0.3,"platforms":{"bsc":"0x0000000000000000000000000000000000000003"}}];
+const DETAIL = {"uniswap":{"id":"uniswap","name":"Uniswap","symbol":"uni","genesis_date":"2020-09-16","platforms":{"ethereum":"0x0000000000000000000000000000000000000001"},"market_data":{"current_price":{"usd":12.34},"market_cap":{"usd":12000000000},"total_volume":{"usd":987654321},"price_change_percentage_24h":4.2}},"usd-coin":{"id":"usd-coin","name":"USD Coin","symbol":"usdc","genesis_date":"2018-09-26","platforms":{"ethereum":"0x0000000000000000000000000000000000000002"},"market_data":{"current_price":{"usd":1},"market_cap":{"usd":50000000000},"total_volume":{"usd":123456789},"price_change_percentage_24h":0.1}},"uni-other":{"id":"uni-other","name":"Uniswap Other Contract","symbol":"uni","platforms":{"ethereum":"0x0000000000000000000000000000000000000099"},"market_data":{"current_price":{"usd":12.1},"market_cap":{"usd":11000000000},"total_volume":{"usd":1234567},"price_change_percentage_24h":-1.1}},"usdc-bsc":{"id":"usdc-bsc","name":"USDC BSC","symbol":"usdc","platforms":{"bsc":"0x0000000000000000000000000000000000000003"},"market_data":{"current_price":{"usd":1.01},"market_cap":{"usd":5000000000},"total_volume":{"usd":456789},"price_change_percentage_24h":0.2}},"missing":null};
 
 function installUX02(page, options = {}) {
   return page.addInitScript((opts) => {
@@ -12,6 +12,9 @@ function installUX02(page, options = {}) {
       noEvidence: !!opts.noEvidence,
       coinUnavailable: !!opts.coinUnavailable,
       securityUnavailable: !!opts.securityUnavailable,
+      evidenceFailure: !!opts.evidenceFailure,
+      riskScore: opts.riskScore,
+      riskLevel: opts.riskLevel,
       coins: opts.coins,
       details: opts.details,
     };
@@ -37,19 +40,25 @@ function installUX02(page, options = {}) {
       };
       if (window.W.shield) {
         window.W.shield.check = async () => f.securityUnavailable ? null : {
-          riskScore: 18, risks: ["Measured contract security result"], source: "fixture-security",
-          scoreVersion: "fixture-security-v1", observedAt: Date.now(), observedAtKnown: true
+          riskScore: f.riskScore === undefined ? 18 : f.riskScore,
+          risks: ["Measured contract security result"],
+          source: "fixture-security",
+          scoreVersion: "fixture-security-v1",
+          riskLevel: f.riskLevel || ["🟢 No identified risk indicators", "no-identified-risk"],
+          observedAt: null,
+          observedAtKnown: false
         };
       }
       if (window.W.evidenceCard) {
-        window.W.evidenceCard.fetchProvenance = async () => f.noEvidence ? [] : [{
-          symbol: "UNI", status: "SIGNAL", ranAt: Date.now(),
-          result: { signal: { evidence: {
-            supporting: ["Observed positive 24h price change from the fixture market source."],
-            contradicting: ["Observed elevated short-term volatility."],
-            unknowns: ["Contract-holder distribution was not supplied by this fixture."]
-          }}}
-        }];
+        window.W.evidenceCard.fetchProvenance = async () => {
+          if (f.evidenceFailure) return null;
+          if (f.noEvidence) return [];
+          return [
+            { symbol: "UNI", status: "SIGNAL", result: { signal: { assetId: { chainId: "ethereum", contractAddress: "0x0000000000000000000000000000000000000099", symbol: "UNI" }, evidence: { supporting: ["Wrong-contract evidence that must be quarantined."] } } } },
+            { symbol: "UNI", status: "SIGNAL", result: { signal: { assetId: { chainId: "ethereum", contractAddress: "0x0000000000000000000000000000000000000001", symbol: "UNI" }, evidence: { supporting: ["Observed positive 24h price change from the fixture market source."], contradicting: ["Observed elevated short-term volatility."], unknowns: ["Contract-holder distribution was not supplied by this fixture."] } } } },
+            { symbol: "UNI", status: "SIGNAL", result: { signal: { evidence: { supporting: ["Symbol-only evidence must remain unverified."] } } } }
+          ];
+        };
       }
     });
   }, {...options, coins: COINS, details: DETAIL});
@@ -76,6 +85,77 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
     await expect(page.getByText("Supporting")).toBeVisible();
     await expect(page.getByText("Contradicting")).toBeVisible();
     await expect(page.getByText("Unknown")).toBeVisible();
+  });
+
+
+  test("same-symbol different-contract evidence is quarantined and exact-address lookup is explicit", async ({ page }) => {
+    await openDiscovery(page);
+    await page.getByLabel("Search token or address").fill("uni");
+    await expect(page.locator(".eritrace-discovery-card")).toHaveCount(2);
+    await page.getByRole("button", { name: "Open research" }).first().click();
+    await expect(page.getByText("Observed positive 24h price change from the fixture market source.")).toBeVisible();
+    await expect(page.getByText("Wrong-contract evidence that must be quarantined.")).toHaveCount(0);
+    await expect(page.getByText(/symbol-only record|quarantined/i)).toBeVisible();
+
+    await page.goto("/#/explorer");
+    await page.getByLabel("Search token or address").fill("0x0000000000000000000000000000000000000001");
+    await expect(page.getByText("Exact contract lookup unsupported")).toBeVisible();
+  });
+
+  test("non-Ethereum and unknown-chain candidates are retained separately and not shown as Ethereum", async ({ page }) => {
+    await openDiscovery(page);
+    await page.getByLabel("Search token or address").fill("usdc");
+    await expect(page.locator(".eritrace-discovery-card")).toHaveCount(1);
+    await page.selectOption("#x-chain", "all");
+    await expect(page.locator(".eritrace-discovery-card")).toHaveCount(3);
+    await expect(page.locator(".eritrace-discovery-card").filter({ hasText: "USDC BSC" })).toContainText("eip155:56");
+    await expect(page.locator(".eritrace-discovery-card").filter({ hasText: "USDC Classic" })).toContainText("Unknown chain");
+  });
+
+  test("evidence provider failure is distinct from no evidence", async ({ page }) => {
+    await installUX02(page, { evidenceFailure: true });
+    await page.goto("/#/coin/uniswap");
+    await expect(page.getByText("Provider failure", { exact: true })).toBeVisible();
+    await expect(page.getByText(/distinct from a token with no evidence records/i)).toBeVisible();
+  });
+
+  test("Shield risk boundaries 40/69/70 use authoritative riskLevel and isHighRisk; null stays unknown", async ({ page }) => {
+    const cases = [
+      { score: null, label: "Unknown" },
+      { score: 40, label: "High identified risk indicators" },
+      { score: 69, label: "High identified risk indicators" },
+      { score: 70, label: "High identified risk indicators" },
+    ];
+    for (const item of cases) {
+      await installUX02(page, {
+        riskScore: item.score,
+        riskLevel: item.score === null
+          ? null
+          : ["High identified risk indicators", "high-risk"],
+      });
+      await page.goto("/#/coin/uniswap");
+      if (item.score === null) {
+        await expect(page.getByText("The Shield assessment is incomplete", { exact: false })).toBeVisible();
+      } else {
+        await expect(page.getByText("High identified risk indicators", { exact: true })).toBeVisible();
+        await expect(page.getByText(String(item.score) + "/100", { exact: true })).toBeVisible();
+      }
+    }
+  });
+
+  test("selected canonical identity persists into Watchlist", async ({ page }) => {
+    await installUX02(page);
+    await page.goto("/#/coin/uniswap");
+    await page.locator("#eritrace-watch-toggle").click();
+    await expect.poll(() => page.evaluate(() => {
+      const raw = localStorage.getItem("watchlist");
+      const identity = localStorage.getItem("watchlist.identity.v1");
+      return { raw, identity };
+    })).toMatchObject({ raw: expect.any(String), identity: expect.any(String) });
+    const identity = await page.evaluate(() => JSON.parse(localStorage.getItem("watchlist.identity.v1")).uniswap);
+    expect(identity.assetId).toBe("eip155:1/erc20:0x0000000000000000000000000000000000000001");
+    await page.goto("/#/watchlist");
+    await expect(page.getByText("Uniswap", { exact: true })).toBeVisible();
   });
 
   test("ambiguous symbol search does not collapse distinct token results", async ({ page }) => {
