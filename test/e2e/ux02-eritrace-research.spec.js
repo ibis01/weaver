@@ -18,6 +18,7 @@ function installUX02(page, options = {}) {
       coins: opts.coins,
       details: opts.details,
     };
+    window.__setUX02Fixture = (next) => Object.assign(window.__UX02_FIXTURE__, next || {});
     window.addEventListener("DOMContentLoaded", () => {
       const f = window.__UX02_FIXTURE__;
       const realApi = window.W.api;
@@ -73,7 +74,7 @@ async function openDiscovery(page) {
 test.describe("UX-02 EriTrace Token Discovery & Research", () => {
   test("discovery searches, filters, preserves unknown values, and opens real research detail", async ({ page }) => {
     await openDiscovery(page);
-    const search = page.getByLabel("Search token or address");
+    const search = page.locator(".eritrace-discovery").getByLabel("Search token or address");
     await search.fill("usdc");
     await expect(page.locator(".eritrace-discovery-card")).toHaveCount(2);
     await page.selectOption("#x-chain", "ethereum");
@@ -90,7 +91,7 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
 
   test("same-symbol different-contract evidence is quarantined and exact-address lookup is explicit", async ({ page }) => {
     await openDiscovery(page);
-    await page.getByLabel("Search token or address").fill("uni");
+    await page.locator(".eritrace-discovery").getByLabel("Search token or address").fill("uni");
     await expect(page.locator(".eritrace-discovery-card")).toHaveCount(2);
     await page.getByRole("button", { name: "Open research" }).first().click();
     await expect(page.getByText("Observed positive 24h price change from the fixture market source.")).toBeVisible();
@@ -98,13 +99,13 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
     await expect(page.getByText(/symbol-only record|quarantined/i)).toBeVisible();
 
     await page.goto("/#/explorer");
-    await page.getByLabel("Search token or address").fill("0x0000000000000000000000000000000000000001");
+    await page.locator(".eritrace-discovery").getByLabel("Search token or address").fill("0x0000000000000000000000000000000000000001");
     await expect(page.getByText("Exact contract lookup unsupported")).toBeVisible();
   });
 
   test("non-Ethereum and unknown-chain candidates are retained separately and not shown as Ethereum", async ({ page }) => {
     await openDiscovery(page);
-    await page.getByLabel("Search token or address").fill("usdc");
+    await page.locator(".eritrace-discovery").getByLabel("Search token or address").fill("usdc");
     await expect(page.locator(".eritrace-discovery-card")).toHaveCount(1);
     await page.selectOption("#x-chain", "all");
     await expect(page.locator(".eritrace-discovery-card")).toHaveCount(3);
@@ -120,6 +121,7 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
   });
 
   test("Shield risk boundaries 40/69/70 use authoritative riskLevel and isHighRisk; null stays unknown", async ({ page }) => {
+    await installUX02(page);
     const cases = [
       { score: null, label: "Unknown" },
       { score: 40, label: "High identified risk indicators" },
@@ -127,7 +129,7 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
       { score: 70, label: "High identified risk indicators" },
     ];
     for (const item of cases) {
-      await installUX02(page, {
+      await page.evaluate((cfg) => window.__setUX02Fixture?.(cfg), {
         riskScore: item.score,
         riskLevel: item.score === null
           ? null
@@ -160,7 +162,7 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
 
   test("ambiguous symbol search does not collapse distinct token results", async ({ page }) => {
     await openDiscovery(page);
-    await page.getByLabel("Search token or address").fill("usdc");
+    await page.locator(".eritrace-discovery").getByLabel("Search token or address").fill("usdc");
     await expect(page.locator(".eritrace-discovery-card")).toHaveCount(2);
     await expect(page.locator(".eritrace-discovery-card").filter({ hasText: "USDC Classic" })).toHaveCount(1);
   });
@@ -202,7 +204,7 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
     await installUX02(page, { searchDelayMs: 500 });
     await page.goto("/#/explorer");
     await expect(page.getByRole("heading", { name: /Search tokens worth researching/i })).toBeVisible();
-    const search = page.getByLabel("Search token or address");
+    const search = page.locator(".eritrace-discovery").getByLabel("Search token or address");
     await search.fill("uni");
     await search.fill("usdc");
     await page.goto("/#/dashboard");
@@ -217,7 +219,6 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
     for (const theme of ["dark", "light"]) {
       for (const route of routes) {
         for (const vp of viewports) {
-          await installUX02(page);
           await page.setViewportSize(vp);
           await page.goto("/" + route.hash);
           await page.evaluate((value) => {
