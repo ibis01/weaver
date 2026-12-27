@@ -131,6 +131,36 @@ jobs:
             docs/security/evidence/eritrace-ux02-gitleaks.json
             docs/security/evidence/gitleaks-changeset-scan.json
 
+      - name: Publish exact generated blob manifest
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          BLOB_FILES: dist/bundle.js,dist/bundle.min.js,docs/status-ledger.yml,docs/security/evidence/eritrace-ux02-gitleaks.json,docs/security/evidence/gitleaks-changeset-scan.json
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require("fs");
+            const crypto = require("crypto");
+            const files = process.env.BLOB_FILES.split(",");
+            const out = [];
+            for (const path of files) {
+              const bytes = fs.readFileSync(path);
+              const blob = await github.rest.git.createBlob({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                encoding: "base64",
+                content: bytes.toString("base64"),
+              });
+              out.push({
+                path,
+                sha: blob.data.sha,
+                bytes: bytes.length,
+                sha256: crypto.createHash("sha256").update(bytes).digest("hex"),
+              });
+            }
+            core.notice("OWNER_BLOB_MANIFEST=" + JSON.stringify(out));
+            core.setOutput("manifest", JSON.stringify(out));
+
       - name: Prepare exact main baseline
         run: |
           set -euo pipefail
