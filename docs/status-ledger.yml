@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T19:18:14Z'
+verifiedAt: '2026-12-27T20:03:30Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,15 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E3CaptureWorkflowRegistration:
+    at: '2026-12-27T20:03:30Z'
+    claimClass: built
+    source: .github/workflows/bd-07-capture-live-v1.yml
+    note: >-
+      Registration-only copy of PR83 candidate fa6223a46e168e2fcdc46b6ed393733882d9e1e7.
+      Exact branch/SHA/first-dispatch/free-tier guards block main and pushes.
+      No capture executed or accepted; original full and staged proofs remain blocked.
 
   bd07GroupWidthCapabilityV1:
     at: '2026-12-27T19:18:14Z'
