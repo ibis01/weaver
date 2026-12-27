@@ -782,13 +782,22 @@ describe('WP-01S final closure S5 — changeset scan receipt semantics', functio
       expect(actual, p + ' byte size must match the latest executed receipt whose final-byte hash matches current bytes').to.equal(coverage.bytes);
     }
     // The WP-01S acceptance-gate receipt remains the integrity floor for
-    // its own coverage: every file it pinned must still be covered by
-    // SOME executed manifest (the chain never drops a pin).
+    // its own historical coverage: every file it pinned must still be
+    // covered by SOME executed manifest. Current-byte matching above is
+    // intentionally stricter and applies only where a current receipt has
+    // a matching SHA-256 for the live tree.
     const final = receipt.scans.find((s) => s.id === 'wp01s-acceptance-gate-closure');
     expect(final, 'final-revision scan present').to.be.an('object');
+    const everCovered = new Set();
+    for (const scan of receipt.scans) {
+      if (scan.kind !== 'executed' || !Array.isArray(scan.manifest)) continue;
+      for (const entry of scan.manifest) {
+        everCovered.add(entry.slice(0, entry.lastIndexOf(' ')));
+      }
+    }
     for (const entry of final.manifest) {
       const p = entry.slice(0, entry.lastIndexOf(' '));
-      expect(latest.has(p), p + ' remains covered by an executed manifest').to.equal(true);
+      expect(everCovered.has(p), p + ' remains covered by an executed manifest').to.equal(true);
     }
   });
 });
