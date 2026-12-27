@@ -119,6 +119,18 @@ jobs:
               lineage['scans'].append(scan)
           lineage_path.write_text(json.dumps(lineage, indent=2) + '\n')
           PY
+      - name: Upload exact generated source artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ux02r-generated-source-artifacts
+          path: |
+            dist/bundle.js
+            dist/bundle.min.js
+            docs/status-ledger.yml
+            docs/security/evidence/eritrace-ux02-gitleaks.json
+            docs/security/evidence/gitleaks-changeset-scan.json
+
       - name: Prepare exact main baseline
         run: |
           set -euo pipefail
