@@ -196,10 +196,14 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
     const cards = page.locator(".eritrace-discovery-card");
     await expect(cards).toHaveCount(3);
     const identities = await cards.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-identity")).filter(Boolean));
-    expect(new Set(identities).size).toBe(3);
+    expect(new Set(identities).size).toBe(2);
+    expect(identities).toHaveLength(2);
     expect(identities).toContain("eip155:1/erc20:0x0000000000000000000000000000000000000002");
     expect(identities).toContain("eip155:56/erc20:0x0000000000000000000000000000000000000003");
-    expect(cards.filter({ hasText: "USDC Classic" })).toHaveCount(1);
+    const unresolved = cards.filter({ hasText: "USDC Classic" });
+    await expect(unresolved).toHaveCount(1);
+    await expect(unresolved).toHaveAttribute("data-identity", "");
+    await expect(unresolved).toContainText("Unknown chain");
     await cards.filter({ hasText: "USD Coin" }).getByRole("button", { name: "Open research" }).click();
 
     await expect(page).toHaveURL(/#\/coin\//);
