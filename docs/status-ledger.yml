@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T21:24:31Z'
+verifiedAt: '2026-12-27T21:44:00Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,12 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E4GuardedFramedTransport:
+    at: '2026-12-27T21:44:00Z'
+    claimClass: built
+    source: docs/bd-07-proof/capture-framed-live-v1.md
+    note: Distinct guarded framed transport source and full semantic mock HTTP/offline replay; fixed scope and caps, no workflow registration, live run or proof acceptance.
 
   bd07E4SemanticIndexAdapter:
     at: '2026-12-27T21:24:31Z'

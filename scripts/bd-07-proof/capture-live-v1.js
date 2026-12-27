@@ -98,7 +98,7 @@ function sanitizeEnvelope(q,b){
  }
  return {jsonrpc:'2.0',id:q.id,result:safeResult(q.method,b.result)};
 }
-function makeTransport({env,fetcher,clock,start,telemetry}){
+function makeTransport({env,fetcher,clock,start,telemetry,onIssued=null}){
  let urls;
  try{urls={primary:endpoint(env.BD07_PRIMARY_RPC_URL,'primary'),independent:endpoint(env.BD07_ALCHEMY_RPC_URL,'crosscheck')};}
  catch{fail('ENDPOINT_INVALID');}
@@ -109,7 +109,8 @@ function makeTransport({env,fetcher,clock,start,telemetry}){
   demand(telemetry.length<P.requestCeiling&&q.id===telemetry.length+1,'RPC_REQUEST_NOT_ALLOWED');
   // This is the real HTTP issuance counter, distinct from reserved logical
   // attempts in the acquisition core. No retry, fallback, or batch.
-  const row={id:q.id,role:q.role,method:q.method,httpStatus:null,status:'failed'};telemetry.push(row);
+  const row={id:q.id,role:q.role,method:q.method,httpStatus:null,status:'failed'};
+  if(onIssued)await onIssued(q);telemetry.push(row);
   const signal=AbortSignal.timeout(Math.max(1,Math.min(P.perRequestTimeoutMs,Math.floor(remaining))));
   let response;
   try{response=await fetcher(urls[q.role],{method:'POST',headers:{'content-type':'application/json'},
@@ -235,4 +236,4 @@ async function cli(){
  atomic(path.join(dir,mode+'.json'),await replayCapture(pack,mode,mode==='resume'?JSON.parse(fs.readFileSync(ck,'utf8')):null));
 }
 if(require.main===module)cli().catch(error=>{console.error(error.code||'E3_CAPTURE_FAILURE');process.exitCode=1;});
-module.exports={P,PLAN_SHA,BRANCH,authorize,requestAllowed,sanitizeEnvelope,mockCapture,verifyCapture,replayCapture,priorRegistryCheck,priorInventoryCheck};
+module.exports={P,PLAN_SHA,BRANCH,authorize,requestAllowed,sanitizeEnvelope,mockCapture,verifyCapture,replayCapture,priorRegistryCheck,priorInventoryCheck,makeTransport};

@@ -10,7 +10,7 @@ const summary=r=>{const {peakIndexScratchBytes,...s}=r;return s;};
 function atomic(file,value){const tmp=file+'.tmp',fd=fs.openSync(tmp,'wx',0o600);try{fs.writeFileSync(fd,F.canonical(value));fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
  fs.renameSync(tmp,file);const dir=fs.openSync(path.dirname(file),'r');try{fs.fsyncSync(dir);}finally{fs.closeSync(dir);}}
 function prefixChain(frames,n){let d=hash(Buffer.from('weaver-bd07-frame-chain/v1'));for(let i=0;i<n;i++)d=F.digest([d,frames[i]]);return d;}
-function fixtureSource({writer,transport,clock,pause}){
+function fixtureSource({writer,transport,clock,pause,guarded=false,onReserved=null,onRetained=null}){
  need(typeof transport==='function'&&typeof clock==='function'&&typeof pause==='function','OFFLINE_FIXTURE_TRANSPORT_REQUIRED');
  let origin=null,lastClock=null,last=null;const weights={primary:[],independent:[]};
  const now=()=>{const t=clock();need(Number.isSafeInteger(t)&&t>=0&&(lastClock===null||t>=lastClock),'FIXTURE_CLOCK_INVALID');lastClock=t;if(origin===null)origin=t;return t-origin;};
@@ -24,20 +24,22 @@ function fixtureSource({writer,transport,clock,pause}){
    need(i<16,'FIXTURE_PACING_FAILED');const before=t;await pause(required-t);t=now();need(t>before,'FIXTURE_PACING_FAILED');
   }
   const a={seq,role,method,params,issuedAtMs:t,completedAtMs:null,httpStatus:null,outcome:'blocked'};
+  if(guarded)writer.preflight();if(onReserved)await onReserved(expected,a);
+  const persist=async()=>{const row=await writer.append(a);if(onRetained)await onRetained(expected,a,row);return a;};
   let r;try{r=await transport({id:seq,jsonrpc:'2.0',role,method,params:structuredClone(params)});}
-  catch{a.outcome='TRANSPORT_FAILURE';await writer.append(a);return a;}
+  catch(error){const safe=['WALL_TIME_EXHAUSTED','RPC_TIMEOUT','NETWORK_OR_REDIRECT_FAILURE','RESPONSE_TOO_LARGE','NON_JSON_RESPONSE','RPC_ENVELOPE_INVALID','RPC_RESULT_INVALID','RPC_REQUEST_NOT_ALLOWED','ENDPOINT_INVALID','INVALID_RPC_ERROR'];a.outcome=guarded&&safe.includes(error?.code)?error.code:'TRANSPORT_FAILURE';return persist();}
   a.completedAtMs=now();last=a.completedAtMs;a.httpStatus=Number.isInteger(r?.httpStatus)&&r.httpStatus>=100&&r.httpStatus<=599?r.httpStatus:null;
-  if(a.httpStatus!==200){a.outcome=a.httpStatus===429?'RATE_LIMITED':a.httpStatus===402?'PAYMENT_REQUIRED':[401,403].includes(a.httpStatus)?'AUTH_REFUSED':'HTTP_PROVIDER_FAILURE';a.retryAfterPresent=r?.retryAfterPresent===true;await writer.append(a);return a;}
+  if(a.httpStatus!==200){a.outcome=a.httpStatus===429?'RATE_LIMITED':a.httpStatus===402?'PAYMENT_REQUIRED':[401,403].includes(a.httpStatus)?'AUTH_REFUSED':'HTTP_PROVIDER_FAILURE';a.retryAfterPresent=r?.retryAfterPresent===true;return persist();}
   const b=r.body;
   if(!b||typeof b!=='object'||Array.isArray(b)||b.jsonrpc!=='2.0'||b.id!==seq||Object.hasOwn(b,'result')===Object.hasOwn(b,'error')){
-   a.outcome='RPC_ENVELOPE_INVALID';await writer.append(a);return a;
+   a.outcome='RPC_ENVELOPE_INVALID';return persist();
   }
   if(Object.hasOwn(b,'error')){
    if(!b.error||!Number.isSafeInteger(b.error.code)||typeof b.error.message!=='string')a.outcome='INVALID_RPC_ERROR';
    else{a.rpcErrorCode=b.error.code;a.outcome=role==='primary'&&method==='eth_getLogs'&&A.rangeError(b.error.code,b.error.message)||'RPC_PROVIDER_ERROR';}
   }else{a.result=b.result;a.outcome='success';if(method==='eth_getLogs'&&Array.isArray(a.result)&&a.result.length>=10000){
    a.outcome='QUERY_RESULT_CAP';a.resultCount=a.result.length;a.resultDigest=E.digest(a.result);}}
-  await writer.append(a);return a;
+  return persist();
  };
 }
 async function acquireFixtureFramed({root,indexFile,transport,clock,pause,indexOptions={},limits}={}){
@@ -105,4 +107,5 @@ async function cli(){
  }finally{fs.rmSync(scratch,{recursive:true,force:true});}
 }
 if(require.main===module)cli().catch(e=>{console.error(e.code||'SEMANTIC_OFFLINE_FAILURE');process.exitCode=1;});
-module.exports={acquireFixtureFramed,replayFrames,prefixChain};
+const createGuardedFrameSource=options=>fixtureSource({...options,guarded:true});
+module.exports={acquireFixtureFramed,replayFrames,prefixChain,createGuardedFrameSource};

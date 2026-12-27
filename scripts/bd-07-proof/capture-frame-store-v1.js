@@ -87,7 +87,8 @@ function descriptorChain(entries){
  return chain;
 }
 function createWriter(root,options={}){
- const c=limits(options.limits??{});
+ const c=limits(options.limits??{}),guarded=options.format==='guarded';
+ demand(options.format===undefined||guarded,'FRAME_STORE_FORMAT_INVALID');
  demand(!fs.existsSync(root),'FRAME_STORE_ALREADY_EXISTS');
  fs.mkdirSync(root,{mode:0o700});fs.mkdirSync(path.join(root,'frames'),{mode:0o700});
  const journalPath=path.join(root,'journal.jsonl'),journalFd=fs.openSync(journalPath,'wx',0o600);
@@ -132,14 +133,22 @@ function createWriter(root,options={}){
    throw failure(refusal);
   }finally{busy=false;}
  }
+ function preflight(){
+  demand(!busy&&!sealed&&!refusal&&!poisoned,'FRAME_WRITER_NOT_APPENDABLE');
+  demand(entries.length<c.maxFrames,'FRAME_COUNT_EXHAUSTED');
+  demand(rawTotal+c.maxFrameRawBytes<=c.maxRawTotalBytes,'FRAME_RAW_TOTAL_EXHAUSTED');
+  demand(compressedTotal+c.maxFrameCompressedBytes<=frameDiskCeiling(c),'FRAME_COMPRESSED_DISK_EXHAUSTED');
+  demand(journalBytes+1024<=c.maxJournalBytes,'FRAME_JOURNAL_LIMIT');
+ }
  function seal({sourceClass,status,metadata={}}={}){
   demand(!busy&&!sealed&&!poisoned,'FRAME_WRITER_NOT_SEALABLE');
-  demand(['offline-fixture','legacy-failure-import'].includes(sourceClass)&&['fixture-complete','blocked'].includes(status)&&
-   (sourceClass!=='legacy-failure-import'||status==='blocked')&&(!refusal||status==='blocked'),'FRAME_SEAL_MODE_INVALID');
+  const modeOk=guarded?['mock-guarded-transport','guarded-network'].includes(sourceClass)&&['capture-complete-await-review','blocked'].includes(status):
+   ['offline-fixture','legacy-failure-import'].includes(sourceClass)&&['fixture-complete','blocked'].includes(status)&&(sourceClass!=='legacy-failure-import'||status==='blocked');
+  demand(modeOk&&(!refusal||status==='blocked'),'FRAME_SEAL_MODE_INVALID');
   demand(obj(metadata)&&Buffer.byteLength(canonical(metadata))<=c.maxMetadataBytes,'FRAME_METADATA_LIMIT');
   const journal=readSmall(journalPath,c.maxJournalBytes);demand(journal.length===journalBytes,'FRAME_JOURNAL_SIZE_MISMATCH');
-  const body={schema:'weaver-bd07-frame-store-prototype/v1',prototypeOnly:true,sourceClass,status,
-   planSha256:PLAN_SHA,caps:c,codec:P.codec,scope:P.scope,newLiveCalls:0,
+  const body={...(guarded?{schema:'weaver-bd07-guarded-frame-store/v1',transportTranscriptOnly:true}:{schema:'weaver-bd07-frame-store-prototype/v1',prototypeOnly:true,newLiveCalls:0}),sourceClass,status,
+   planSha256:PLAN_SHA,caps:c,codec:P.codec,scope:P.scope,
    originalFullProofAccepted:false,originalStageAccepted:false,liveCaptureAccepted:false,
    refusal,frames:entries.map(x=>({...x})),counts:{frames:entries.length,rawTotalBytes:rawTotal,compressedFrameBytes:compressedTotal,journalBytes},
    journalSha256:sha(journal),frameChainDigest:descriptorChain(entries),estimatedCommittedFrameLedger:committedLedger,metadata};
@@ -148,19 +157,23 @@ function createWriter(root,options={}){
   demand(compressedTotal+journalBytes+bytes.length<=c.maxCompressedDiskBytes,'FRAME_COMPRESSED_DISK_EXHAUSTED');
   closeJournal();atomic(path.join(root,'manifest.json'),bytes);sealed=true;return manifest;
  }
- return {append,seal,close:closeJournal};
+ return {append,preflight,seal,close:closeJournal};
 }
-function openReader(root){
+function openReader(root,options={}){
+ const guarded=options.format==='guarded';demand(options.format===undefined||guarded,'FRAME_STORE_FORMAT_INVALID');
  statDir(root);statDir(path.join(root,'frames'));
  demand(fs.readdirSync(root).sort().join()==='frames,journal.jsonl,manifest.json','FRAME_STORE_UNEXPECTED_FILE');
  // Global ceilings checked even before reading the manifest-supplied caps.
  const bytes=readSmall(path.join(root,'manifest.json'),CAP.maxManifestBytes),m=parseCanonical(bytes,'FRAME_MANIFEST_JSON_INVALID');
- demand(obj(m)&&m.schema==='weaver-bd07-frame-store-prototype/v1'&&m.prototypeOnly===true&&m.planSha256===PLAN_SHA&&m.codec===P.codec&&
-  digest(m.scope)===digest(P.scope)&&m.newLiveCalls===0&&m.originalFullProofAccepted===false&&m.originalStageAccepted===false&&m.liveCaptureAccepted===false,'FRAME_MANIFEST_INVALID');
+ const correctMode=guarded?m?.schema==='weaver-bd07-guarded-frame-store/v1'&&m.transportTranscriptOnly===true&&m.prototypeOnly===undefined:
+  m?.schema==='weaver-bd07-frame-store-prototype/v1'&&m.prototypeOnly===true&&m.newLiveCalls===0;
+ demand(obj(m)&&correctMode&&m.planSha256===PLAN_SHA&&m.codec===P.codec&&
+  digest(m.scope)===digest(P.scope)&&m.originalFullProofAccepted===false&&m.originalStageAccepted===false&&m.liveCaptureAccepted===false,'FRAME_MANIFEST_INVALID');
  const {manifestDigest,...body}=m;demand(HASH.test(manifestDigest||'')&&digest(body)===manifestDigest,'FRAME_MANIFEST_HASH_MISMATCH');
  const c=limits(m.caps);demand(digest(c)===digest(m.caps)&&bytes.length<=c.maxManifestBytes,'FRAME_STORE_CAP_INVALID');
- demand(['offline-fixture','legacy-failure-import'].includes(m.sourceClass)&&['fixture-complete','blocked'].includes(m.status)&&
-  (m.sourceClass!=='legacy-failure-import'||m.status==='blocked')&&(!m.refusal||m.status==='blocked')&&obj(m.metadata)&&
+ const modeOk=guarded?['mock-guarded-transport','guarded-network'].includes(m.sourceClass)&&['capture-complete-await-review','blocked'].includes(m.status):
+  ['offline-fixture','legacy-failure-import'].includes(m.sourceClass)&&['fixture-complete','blocked'].includes(m.status)&&(m.sourceClass!=='legacy-failure-import'||m.status==='blocked');
+ demand(modeOk&&(!m.refusal||m.status==='blocked')&&obj(m.metadata)&&
   Buffer.byteLength(canonical(m.metadata))<=c.maxMetadataBytes,'FRAME_SEAL_MODE_INVALID');
  demand(Array.isArray(m.frames)&&m.frames.length<=c.maxFrames&&obj(m.counts)&&m.counts.frames===m.frames.length,'FRAME_MANIFEST_COUNT_INVALID');
  let raw=0,compressed=0,committedLedger=E.budget();
@@ -217,4 +230,6 @@ async function verifyStore(root,onFrame=()=>{}){
  return {prototypeOnly:true,manifestDigest:reader.manifest.manifestDigest,frameChainDigest:reader.manifest.frameChainDigest,
   counts:reader.manifest.counts,estimatedCommittedFrameLedger:reader.manifest.estimatedCommittedFrameLedger,maxSingleFrameRawBytes:maxRawBytes,integrityVerified:true,liveCaptureAccepted:false};
 }
-module.exports={P,CAP,PLAN_SHA,canonical,digest,createWriter,openReader,verifyStore};
+const createGuardedWriter=(root,options={})=>createWriter(root,{...options,format:'guarded'});
+const openGuardedReader=root=>openReader(root,{format:'guarded'});
+module.exports={P,CAP,PLAN_SHA,canonical,digest,createWriter,openReader,verifyStore,createGuardedWriter,openGuardedReader};

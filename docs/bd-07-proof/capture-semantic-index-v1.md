@@ -9,7 +9,7 @@ frozen PEPE research remain blocked/unchanged. No provider calls.
 Plan SHA256
 5c06780e2844a70879b99bf25b2dc4d51fc9e03079eed7c689be281a5280cfcd
 binds exact E4a frame-store plan, chain1 leading fixed 1,000 blocks
-20,000,000–20,009,999, 2,000 logical requests, 510,000 estimated
+20,000,000–20,000,999, 2,000 logical requests, 510,000 estimated
 Infura credits, 40,000 Alchemy billing and 1,000,000 throughput CU,
 $0 paid. Existing lossless 16MiB result/1GiB raw/256MiB physical
 compressed frame-store limits remain. New disk index is explicitly

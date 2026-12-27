@@ -122,7 +122,7 @@ function openIndex(file,options={}){
 }
 const frameOutcome=(a)=>['QUERY_DURATION_LIMIT','QUERY_RESULT_LIMIT','QUERY_RESULT_CAP'].includes(a.outcome);
 const rangeParams=s=>[{address:s.scalar?s.addresses[0]:s.addresses,fromBlock:tag(s.lo),toBlock:tag(s.hi),topics:[s.topic]}];
-async function semanticRun({source,indexFile,prior=false,interruptAt=null,onBoundary=()=>{},indexOptions={}}){
+async function semanticRun({source,indexFile,prior=false,interruptAt=null,onBoundary=()=>{},indexOptions={},guarded=false}){
  const db=openIndex(indexFile,indexOptions),pools=new Map();let ledger=E.budget(),last=null,position=0,rootsDone=0,lastAdmission=null,partitions=0,coverage=null;
  const weights={primary:[],independent:[]},known=prior?Live.P.priorKnownMinimum:{rootLogQueries:0,primaryHeaders:0,independentBulkReceipts:0};
  function metrics(){
@@ -140,7 +140,7 @@ async function semanticRun({source,indexFile,prior=false,interruptAt=null,onBoun
   // restart can reverify this prefix in a new index and continue.
   if(position===interruptAt)await onBoundary(state());
   reserve([logical(role,method),...remaining]);ledger=E.debit(ledger,role,[method]);
-  const expected={seq:++position,role,method,params},a=await source(expected);
+  const expected={seq:++position,role,method,params,estimatedLedgerAfterIssue:ledger,prospectiveAdmission:lastAdmission},a=await source(expected);
   need(a&&a.seq===position&&a.role===role&&a.method===method&&eq(a.params,params),'SEMANTIC_REQUEST_SEQUENCE_MISMATCH');
   need(Number.isSafeInteger(a.issuedAtMs)&&a.issuedAtMs>=0&&(last===null||a.issuedAtMs-last>=(role==='primary'?1500:2000)),'SEMANTIC_PACING_MISMATCH');
   const window=role==='primary'?1000:10000,w=E.PLAN[role].methods[method],cost=role==='primary'?w:w[1],cap=role==='primary'?500:3000;
@@ -190,10 +190,10 @@ async function semanticRun({source,indexFile,prior=false,interruptAt=null,onBoun
   const counts=db.counts();need(counts.bulkBlocks===m.b.length&&counts.primaryHeaders===m.h.length&&counts.matchedSwaps===counts.v2+counts.v3&&counts.selectedVerified===2,'SEMANTIC_COVERAGE_INCOMPLETE');
   coverage=[...['v2','v3'].map(v=>({scopeType:'factory',scopeId:E.PLAN.factories[v],topic:E.TOPIC[v+'Created'],from:P.scope.fromBlock,to:P.scope.toBlock,status:'COMPLETE'})),
    ...E.coverageFor([...pools.values()],shards)].sort((a,b)=>a.scopeType.localeCompare(b.scopeType)||a.scopeId.localeCompare(b.scopeId));
-  status='semantic-fixture-complete';
+  status=guarded?'semantic-transport-complete':'semantic-fixture-complete';
  }catch(error){failure=typeof error?.code==='string'?error.code:'SEMANTIC_FIXTURE_FAILURE';}
  const counts=db.counts(),digests=db.digests(),peakIndexScratchBytes=db.peakScratch();db.close();
- return {schema:'weaver-bd07-semantic-adapter/v1',offlineOnly:true,liveCaptureAccepted:false,originalFullProofAccepted:false,originalStageAccepted:false,independentLiveMultiReplayVerified:false,
+ return {schema:'weaver-bd07-semantic-adapter/v1',...(guarded?{semanticReducerOnly:true}:{offlineOnly:true}),liveCaptureAccepted:false,originalFullProofAccepted:false,originalStageAccepted:false,independentLiveMultiReplayVerified:false,
   status,failure,scope:P.scope,positions:position,rootsCompleted:rootsDone,partitions,estimatedAttemptLedger:ledger,lastAdmission,counts,...digests,
   canonicalCoverageDigest:coverage?F.digest(coverage):null,coverageComplete:coverage!==null,peakIndexScratchBytes};
 }
