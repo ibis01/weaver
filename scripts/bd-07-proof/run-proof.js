@@ -667,7 +667,7 @@ function checkAdmission(pools,events=[]){
   atomicWrite(path.join(ROOT,'budget-admission-latest.json'),bound);
   if(!bound.feasibleLowerBound){
     const error=rpcError('BUDGET_ADMISSION_BLOCKED');
-    error.coverage=[makeCoverage('budget','original-proof',null,CONFIG.fromBlock,CONFIG.toBlock,'UNKNOWN',error.code)];
+    error.coverage=[makeCoverage('budget',AMENDMENT.stage?'stage-leading-prefix-v1':'original-proof',null,CONFIG.fromBlock,CONFIG.toBlock,'UNKNOWN',error.code)];
     throw error;
   }
 }
@@ -878,13 +878,18 @@ async function runMode(mode) {
     if(a.observedHeaderDigest!==b.observedHeaderDigest || a.observedHeaderDigest!==r.observedHeaderDigest) throw new Error('HEADER_DIGEST_MISMATCH');
     atomicWrite(path.join(ROOT,'dataset-manifest.json'),{
       config:CONFIG,
+      ...(AMENDMENT?.stage?{stageProof:{
+        ...AMENDMENT.stage,scope:'first-1000-contiguous-blocks-only',
+        stageAssertionsPassed:true,ownerAcceptance:'pending-review',
+        originalFullProofAccepted:false
+      }}:{}),
       ...(AMENDMENT?{providerAmendment:{
         schema:'weaver-bd07-full-proof-provider-amendment/v1',amendmentSha256:AMENDMENT.amendmentSha256,
         originalProofConfigSha256:AMENDMENT.policy.EXPECTED.originalProofConfigSha256,
         capabilityReceiptSha256:AMENDMENT.policy.EXPECTED.capabilityReceiptSha256,
         crosscheckScope:AMENDMENT.policy.EXPECTED.crosscheckScope,
         freeTierOwnerConfirmed:true,billingIndependentlyVerified:false,paidBudgetUsd:0,
-        proofAssertionsPassed:true,ownerAcceptance:'pending-review'
+        ...(AMENDMENT.stage?{proofAssertionsPassedInScope:true,originalFullProofAccepted:false}:{proofAssertionsPassed:true}),ownerAcceptance:'pending-review'
       }}:{}),
       paths:{
         clean1:a.requestCounts,
@@ -933,6 +938,7 @@ async function main() {
       const paths=newRunPaths(mode);
       atomicWrite(path.join(ROOT,'failure-'+mode+'.json'),{
         mode,completed:false,code:AMENDMENT?safeFailureCode(error):error.code||error.message,
+        ...(AMENDMENT?.stage?{stageProof:{...AMENDMENT.stage,stageAssertionsPassed:false,originalFullProofAccepted:false}}:{}),
         unknownCoverage:(error.coverage||[]).filter(c=>c.status!=='COMPLETE'),
         requestCounts:read(paths.budget,{requests:0,failures:0}),
         cumulativeRequestCounts:read(path.join(ROOT,'budget-state-total.json'),{requests:0,failures:0})
@@ -947,12 +953,12 @@ function safeFailureCode(error){
   // Fixed internal tokens only, never exception text, URLs or response data.
   return typeof code==='string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(code)?code:'AMENDED_PROOF_FAILURE';
 }
-async function amendedMain(){
+async function amendedMain(stage=false){
   try{
     const policy=require('./full-proof-amendment.js');
-    const authorization=policy.authorize(process.env,CONFIG);
+    const authorization=stage?policy.authorizeStage(process.env,CONFIG):policy.authorize(process.env,CONFIG);
     AMENDMENT={...authorization,policy};CONFIG=authorization.config;CONFIG_DIGEST=authorization.digest;
-    ROOT=process.env.BD07_RESULTS_ROOT?path.resolve(process.env.BD07_RESULTS_ROOT):path.resolve(__dirname,'../../docs/bd-07-proof/results-infura-alchemy-v1');
+    ROOT=process.env.BD07_RESULTS_ROOT?path.resolve(process.env.BD07_RESULTS_ROOT):path.resolve(__dirname,stage?'../../docs/bd-07-proof/results-stage-leading-prefix-v1':'../../docs/bd-07-proof/results-infura-alchemy-v1');
     fs.mkdirSync(ROOT,{recursive:true});
     await main();
   }catch(error){
@@ -968,7 +974,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  amendedMain, CONFIG, TOPIC, word, decodeSwap, decodePool, signed256, signed24,
+  amendedMain, stagedMain:()=>amendedMain(true), CONFIG, TOPIC, word, decodeSwap, decodePool, signed256, signed24,
   canonicalDigest, canonicalPoolDigest, canonicalCoverageDigest, eventId, counts, requirePositive, assertCompleteCoverage,
   validateReceipt, atomicCheckpoint, readCheckpoint, makeCoverage, upsertRows
 };

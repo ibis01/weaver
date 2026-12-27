@@ -32,7 +32,54 @@ function endpoint(value,role){
 function authorize(env,original){
   demand(env.GITHUB_EVENT_NAME==='workflow_dispatch' && env.GITHUB_REF==='refs/heads/docs/bd-00-reference-architecture' &&
     /^[0-9a-f]{40}$/.test(env.GITHUB_SHA||'') && env.BD07_FULL_APPROVED_SHA===env.GITHUB_SHA &&
-    env.BD07_FULL_FREE_TIER_CONFIRMED==='true' && env.BD07_FULL_PROOF_VERSION==='v1','MANUAL_FULL_PROOF_APPROVAL_REQUIRED');
+    env.BD07_FULL_FREE_TIER_CONFIRMED==='true' && env.BD07_FULL_PROOF_VERSION==='v1' &&
+    env.BD07_STAGE_VERSION===undefined,'MANUAL_FULL_PROOF_APPROVAL_REQUIRED');
+  return validatedBase(env,original);
+}
+const STAGE={
+  schema:'weaver-bd07-staged-proof-leading-prefix/v1',status:'proposed-stage-only',
+  selectionRule:'first-1000-contiguous-blocks-from-original-start',
+  originalProofConfigSha256:EXPECTED.originalProofConfigSha256,
+  fullProofProviderAmendmentSha256:'4a4b7754ddaa4edc70e72f8e0fc5de5d3634a11d0e158050ba3d7f2cf7e31867',
+  blockedFullProofSourceSha:'85770ea68a4813b7e2acf1d5da50eec876ab1c55',
+  blockedFullProofRunId:52144713072,
+  blockedFullProofArtifactSha256:'69f00a79ccb12c5b43318af129dea3a32c07546b6ffc7ecb1a3dd833abdd32c9',
+  blockedFullProofAdmissionSha256:'181c21f1e5e52320191ee6c361d4f36f6d57ad3bca802971bae66f48e3622f71',
+  blockedFullProofFailureSha256:'e4ec52954e9f68f38b4cffc0d54460cdecd67cf0ddcfbdef0c0784add819b8ff',
+  chainId:1,fromBlock:20000000,toBlock:20000999,requestCeiling:2000,paidBudgetUsd:0,
+  crosscheckScope:EXPECTED.crosscheckScope,originalFullProofAccepted:false
+};
+function authorizeStage(env,original){
+  demand(env.GITHUB_EVENT_NAME==='workflow_dispatch' && env.GITHUB_REF==='refs/heads/docs/bd-00-reference-architecture' &&
+    /^[0-9a-f]{40}$/.test(env.GITHUB_SHA||'') && env.BD07_STAGE_APPROVED_SHA===env.GITHUB_SHA &&
+    env.BD07_STAGE_FREE_TIER_CONFIRMED==='true' && env.BD07_STAGE_VERSION==='leading-prefix-v1' &&
+    env.BD07_FULL_PROOF_VERSION===undefined,'MANUAL_STAGE_PROOF_APPROVAL_REQUIRED');
+  const bytes=fs.readFileSync(path.join(BASE,'staged-proof-leading-prefix-v1.json'));
+  demand(JSON.stringify(JSON.parse(bytes))===JSON.stringify(STAGE) &&
+    original.chainId===STAGE.chainId && original.fromBlock===STAGE.fromBlock &&
+    original.toBlock===20009999 && STAGE.toBlock===original.fromBlock+999 &&
+    original.requestBudget===STAGE.requestCeiling,'STAGE_PROOF_CONFIG_MISMATCH');
+  const dir=path.join(BASE,'full-proof-evidence/run-52144713072');
+  const archive=fs.readFileSync(path.join(dir,'diagnostics.zip'));
+  const admission=fs.readFileSync(path.join(dir,'budget-admission-latest.json'));
+  const failure=fs.readFileSync(path.join(dir,'failure-clean-1.json'));
+  demand(hash(archive)===STAGE.blockedFullProofArtifactSha256 &&
+    hash(admission)===STAGE.blockedFullProofAdmissionSha256 && hash(failure)===STAGE.blockedFullProofFailureSha256,
+    'BLOCKED_FULL_PROOF_LINEAGE_MISMATCH');
+  const receipt=JSON.parse(failure),bound=JSON.parse(admission);
+  demand(receipt.completed===false && receipt.code==='BUDGET_ADMISSION_BLOCKED' &&
+    bound.discoveredPools===605 && bound.knownDistinctObservedBlocks===593 &&
+    bound.minimumCumulativeRequests===3614 && bound.feasibleLowerBound===false,
+    'BLOCKED_FULL_PROOF_LINEAGE_MISMATCH');
+  const base=validatedBase(env,original);
+  demand(base.amendmentSha256===STAGE.fullProofProviderAmendmentSha256,'STAGE_PROOF_CONFIG_MISMATCH');
+  const stageSha256=hash(bytes);
+  // No caller-selected range. The only allowed stage is the predeclared
+  // leading contiguous prefix; preserve original public host labels.
+  return {...base,config:{...base.config,toBlock:STAGE.toBlock},
+    digest:hash(Buffer.from(base.digest+stageSha256)),stage:{...STAGE,stageSha256}};
+}
+function validatedBase(env,original){
   const amendmentBytes=fs.readFileSync(path.join(BASE,'full-proof-provider-amendment-v1.json'));
   const amendment=JSON.parse(amendmentBytes);
   demand(JSON.stringify(amendment)===JSON.stringify(EXPECTED),'FULL_PROOF_AMENDMENT_MISMATCH');
@@ -104,4 +151,4 @@ async function pace({clock=()=>performance.now(),pause=ms=>new Promise(r=>setTim
     now=clock();demand(Number.isFinite(now)&&now>before,'PACING_FAILED');
   }
 }
-module.exports={authorize,initialTotal,validateTotal,consume,lowerBound,pace,EXPECTED};
+module.exports={authorize,authorizeStage,STAGE,initialTotal,validateTotal,consume,lowerBound,pace,EXPECTED};

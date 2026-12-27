@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T17:01:19Z'
+verifiedAt: '2026-12-27T17:32:08Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # News snapshot maintenance: one review branch, no forced or direct main pushes.
@@ -58,6 +58,33 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07LeadingPrefixStageCandidate:
+    at: '2026-12-27T17:32:08Z'
+    claimClass: built
+    source: 'Separate fixed leading 1000-block staged proof candidate'
+    evidenceRef:
+      - docs/bd-07-proof/run-52144713072-full-proof-diagnostic.md
+      - docs/bd-07-proof/staged-proof-leading-prefix-v1.md
+    note: >-
+      Original 10000-block proof stopped after four successful requests:
+      605 pools and 593 creation blocks yield lower bound 3614.
+      Original proof remains BLOCKED. Proposed fixed leading prefix
+      uses unchanged evidence gates and 2000 cap, isolated scope,
+      authorization, checkpoints and artifacts. No live stage executed.
+
+  bd07FullProofAmendmentWorkflowRegistration:
+    at: '2026-12-27T17:06:49Z'
+    claimClass: built
+    source: '.github/workflows/bd-07-full-proof-infura-alchemy-v1.yml'
+    note: >-
+      Register only the separately reviewed manual-only full-proof
+      provider amendment workflow, identical to the proof branch workflow.
+      Main and ordinary pushes cannot execute it; exact proof branch, SHA,
+      explicit full-proof approval and free-tier confirmation required.
+      Original workflow, all frozen evidence and proof parameters remain
+      unchanged. No proof executed or accepted.
+
 
   bd07FullProofProviderAmendment:
     at: '2026-12-27T17:01:19Z'
