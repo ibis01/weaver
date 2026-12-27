@@ -2076,7 +2076,7 @@ async function handleRequest(request, env, ctx) {
   return jsonResponse({ error: "Not found" }, 404, headers);
 }
 
-export { handleRequest };
+export { handleRequest, fetchWithCoalesce };
 
 export default {
   fetch: (request, env, ctx) => handleRequest(request, env, ctx),
