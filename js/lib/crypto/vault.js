@@ -57,6 +57,7 @@ W.vault = (() => {
     "portfolio_holdings",     // portfolio.js:9  PORTFOLIO_KEY
     "portfolio_transactions", // portfolio.js:314 TX_KEY
     "watchlist",              // watchlist.js:8  KEY
+    "watchlist.identity.v1",   // watchlist.js canonical identity sidecar
     "investment_theses",      // theses.js:15   THESES_KEY
     "alerts_v2",              // alerts.js:11   KEY
     "token-unlocks",          // unlocks.js:12  KEY

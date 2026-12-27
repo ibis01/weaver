@@ -19,4 +19,3 @@ Baseline: Weaver main at 9b9e25f7bbad8d518358a2fe3ba21d040d5a2d3a, 2026-12-20.
 ## Verification boundary
 
 No reference is treated as proving checkpointing, reorg recovery, economic attribution or historical pricing unless that behavior was directly verified in source. Ponder template behavior proves factory-to-pool registration; framework infrastructure remains delegated and must not be assumed. Dune standardized trade rows are analytical normalization, not proof of the final economic buyer. Uniswap V3 active liquidity is not total reserves or USD TVL.
-

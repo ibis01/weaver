@@ -863,6 +863,7 @@ W.vault = (() => {
     "portfolio_holdings",     // portfolio.js:9  PORTFOLIO_KEY
     "portfolio_transactions", // portfolio.js:314 TX_KEY
     "watchlist",              // watchlist.js:8  KEY
+    "watchlist.identity.v1",   // watchlist.js canonical identity sidecar
     "investment_theses",      // theses.js:15   THESES_KEY
     "alerts_v2",              // alerts.js:11   KEY
     "token-unlocks",          // unlocks.js:12  KEY
@@ -1639,11 +1640,38 @@ W.fmt = W.fmt || {};
       }
     }
     try {
+      if (options.compact) {
+        const abs = Math.abs(convertedAmount);
+        let suffix = "";
+        let scaled = convertedAmount;
+        if (abs >= 1e12) {
+          scaled = convertedAmount / 1e12;
+          suffix = "T";
+        } else if (abs >= 1e9) {
+          scaled = convertedAmount / 1e9;
+          suffix = "B";
+        } else if (abs >= 1e6) {
+          scaled = convertedAmount / 1e6;
+          suffix = "M";
+        } else if (abs >= 1e5) {
+          scaled = convertedAmount / 1e3;
+          suffix = "K";
+        }
+        return (
+          new Intl.NumberFormat(config.locale, {
+            style: "currency",
+            currency: code,
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2,
+          }).format(scaled) + suffix
+        );
+      }
+
       return new Intl.NumberFormat(config.locale, {
         style: "currency",
         currency: code,
-        minimumFractionDigits: options.compact ? 0 : 2,
-        maximumFractionDigits: options.compact ? 0 : 2,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
       }).format(convertedAmount);
     } catch (e) {
       return `${config.symbol}${convertedAmount.toFixed(2)}`;
@@ -2533,9 +2561,14 @@ W.formatCurrency = function (value, options = {}) {
   const decimals = options.decimals ?? 2;
 
   if (options.compact) {
-    if (abs >= 1e9) return neg + sym + (abs / 1e9).toFixed(2) + "B";
-    if (abs >= 1e6) return neg + sym + (abs / 1e6).toFixed(2) + "M";
-    if (abs >= 1e5) return neg + sym + (abs / 1e3).toFixed(1) + "K";
+    const compactNumber = (scaled) =>
+      scaled >= 100 || Number.isInteger(scaled)
+        ? String(Number(scaled.toFixed(0)))
+        : String(Number(scaled.toFixed(2)));
+    if (abs >= 1e12) return neg + sym + compactNumber(abs / 1e12) + "T";
+    if (abs >= 1e9) return neg + sym + compactNumber(abs / 1e9) + "B";
+    if (abs >= 1e6) return neg + sym + compactNumber(abs / 1e6) + "M";
+    if (abs >= 1e5) return neg + sym + compactNumber(abs / 1e3) + "K";
   }
 
   return (
@@ -2599,6 +2632,143 @@ if (typeof document !== "undefined") {
 }
 
 console.log("[Theme] Module loaded.");
+// ---- js/ui/research-workspace.js ----
+// EriTrace Research Workspace — presentation-only composition layer.
+window.W = window.W || {};
+W.researchWorkspace = (() => {
+  let renderGeneration = 0;
+  const esc = (v) => W.fmt && typeof W.fmt.escapeHTML === "function"
+    ? W.fmt.escapeHTML(String(v == null ? "" : v))
+    : String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;" }[c]));
+
+  function currentRoute() { return (location.hash || "#/dashboard").slice(2).split("/")[0] || "dashboard"; }
+  function statusLabel(kind, label) {
+    return `<span class="eritrace-status status-${esc(String(kind || "unknown").toLowerCase())}">${esc(label || kind || "Unknown")}</span>`;
+  }
+  function actionCard({ key, eyebrow, title, description, route, icon }) {
+    return `<a class="eritrace-action eritrace-action-${esc(key)}" href="#${esc(route)}" data-eritrace-action>` +
+      `<span class="eritrace-action-icon" aria-hidden="true">${icon}</span>` +
+      `<span class="eritrace-action-copy"><span class="eritrace-eyebrow">${esc(eyebrow)}</span><strong>${esc(title)}</strong><span>${esc(description)}</span></span>` +
+      `<span class="eritrace-action-arrow" aria-hidden="true">↗</span></a>`;
+  }
+  function freshnessState() {
+    const fixtureState = window.__ERITRACE_UI_FIXTURE__?.globalState;
+    if (fixtureState && typeof fixtureState === "object") {
+      return {
+        state: fixtureState.state || "unknown",
+        label: fixtureState.label || (fixtureState.state === "stale" ? "Stale" : fixtureState.state === "available" ? "Reported" : "Unavailable"),
+      };
+    }
+    const health = W.dataHealth?.get?.("global-market");
+    const source = W.api?.source || "unknown";
+    if (source === "unavailable") return { state: "unknown", label: "Unavailable" };
+    if (health?.state === "stale" || /stale/i.test(source)) return { state: "stale", label: "Stale" };
+    if (source === "cache") return { state: "cached", label: "Cached" };
+    if (health?.state === "fresh" && source && source !== "unknown") return { state: "available", label: "Reported" };
+    return { state: "unknown", label: "Unknown" };
+  }
+  function renderDiscoverySnapshot() {
+    const fixtureSaved = window.__ERITRACE_UI_FIXTURE__?.savedResearch;
+    const saved = Array.isArray(fixtureSaved)
+      ? fixtureSaved
+      : (Array.isArray(W.theses?.all?.()) ? W.theses.all() : []);
+    const recent = saved.filter((t) => t && t.createdAt).sort((a,b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 4);
+    if (!recent.length) return `<div class="eritrace-panel eritrace-panel-muted"><div class="eritrace-panel-head"><span>Saved research</span>${statusLabel("unknown","No saved research")}</div><p class="muted small">No saved research records are present yet.</p></div>`;
+    const latest = recent[0];
+    const latestAt = Number.isFinite(Date.parse(latest.createdAt)) ? new Date(latest.createdAt).toLocaleString() : "Unknown";
+    return `<div class="eritrace-panel"><div class="eritrace-panel-head"><span>Saved research</span>${statusLabel("available", String(recent.length) + " records")}</div>` +
+      `<div class="eritrace-snapshot-grid"><div><span class="eritrace-metric-label">Saved research count</span><strong>${recent.length}</strong></div><div><span class="eritrace-metric-label">Latest saved update</span><strong class="eritrace-value-small">${esc(latestAt)}</strong></div></div>` +
+      `<div class="eritrace-recent-list">${recent.map((t) => `<a href="#/theses" class="eritrace-recent-row"><span><strong>${esc(t.asset || "Unknown asset")}</strong><small>${esc(t.signals || "Saved research record")}</small></span><span aria-hidden="true">›</span></a>`).join("")}</div></div>`;
+  }
+  async function renderOverview(root) {
+    const generation = ++renderGeneration;
+    const fixture = window.__ERITRACE_UI_FIXTURE__ || null;
+    const delayed = (value, ms) => ms > 0 ? new Promise((resolve) => setTimeout(() => resolve(value), ms)) : Promise.resolve(value);
+    const hasFixtureGlobal = !!fixture && Object.prototype.hasOwnProperty.call(fixture, "global");
+    const globalPromise = hasFixtureGlobal
+      ? delayed({ data: fixture.global }, Number(fixture.globalDelayMs) || 0)
+      : (W.api?.global ? W.api.global().catch(() => null) : Promise.resolve(null));
+    const researchPromise = fixture && Array.isArray(fixture.provenance)
+      ? delayed(fixture.provenance, Number(fixture.provenanceDelayMs) || 0)
+      : (W.evidenceCard?.fetchProvenance ? W.evidenceCard.fetchProvenance(4).catch(() => null) : Promise.resolve(null));
+    const [globalData, research] = await Promise.all([globalPromise, researchPromise]);
+    if (!root.isConnected || generation !== renderGeneration || currentRoute() !== "dashboard") return;
+    const g = globalData?.data || null;
+    const health = freshnessState();
+    const hasValidMarket = g && Number.isFinite(g.total_market_cap?.usd) && Number.isFinite(g.total_volume?.usd);
+    const watchList = W.watchlist?.list?.();
+    const watchCount = Array.isArray(watchList) ? watchList.length : null;
+    const checkedAt = new Date().toLocaleString();
+    const marketPanel = hasValidMarket ? `<div class="eritrace-panel"><div class="eritrace-panel-head"><span>Market overview</span>${statusLabel(health.state, health.label)}</div><div class="eritrace-metric-grid">` +
+      `<div><span class="eritrace-metric-label">Total market cap</span><strong aria-label="${esc(W.fmt?.money ? W.fmt.money(g.total_market_cap.usd,{compact:false}) : "Unknown")}" title="${esc(W.fmt?.money ? W.fmt.money(g.total_market_cap.usd,{compact:false}) : "Unknown")}">${esc(W.fmt?.money ? W.fmt.money(g.total_market_cap.usd,{compact:true}) : "—")}</strong></div>` +
+      `<div><span class="eritrace-metric-label">24h volume</span><strong aria-label="${esc(W.fmt?.money ? W.fmt.money(g.total_volume.usd,{compact:false}) : "Unknown")}" title="${esc(W.fmt?.money ? W.fmt.money(g.total_volume.usd,{compact:false}) : "Unknown")}">${esc(W.fmt?.money ? W.fmt.money(g.total_volume.usd,{compact:true}) : "—")}</strong></div>` +
+      `<div><span class="eritrace-metric-label">BTC dominance</span><strong>${Number.isFinite(g.market_cap_percentage?.btc) ? g.market_cap_percentage.btc.toFixed(1)+"%" : "Unknown"}</strong></div>` +
+      `<div><span class="eritrace-metric-label">Provider status</span><strong class="eritrace-value-small">${esc(W.api?.source || "Unknown")}</strong></div></div></div>` :
+      `<div class="eritrace-panel eritrace-panel-muted"><div class="eritrace-panel-head"><span>Market overview</span>${statusLabel(health.state, health.label)}</div><p class="muted small">The market source did not provide complete current fields. Missing information is shown as unknown rather than zero or safe.</p><p class="muted small">Checked ${esc(checkedAt)}</p></div>`;
+    const watchPanel = `<a class="eritrace-panel eritrace-link-panel" href="#/watchlist"><div class="eritrace-panel-head"><span>Monitor</span>${statusLabel(watchCount == null ? "unknown":"available",watchCount == null ? "Unknown" : String(watchCount)+" tracked")}</div><div class="eritrace-watch-big">${watchCount == null ? "—" : watchCount}</div><p class="muted small">Saved assets you are monitoring.</p></a>`;
+    let researchPanel;
+    if (research === null) researchPanel = `<div class="eritrace-panel eritrace-panel-muted"><div class="eritrace-panel-head"><span>Recent research</span>${statusLabel("unknown","Unavailable")}</div><p class="muted small">The research evidence service did not respond. No conclusion is inferred.</p></div>`;
+    else if (!research.length) researchPanel = `<div class="eritrace-panel eritrace-panel-muted"><div class="eritrace-panel-head"><span>Recent research</span>${statusLabel("unknown","No records")}</div><p class="muted small">No investigation records are available yet.</p></div>`;
+    else researchPanel = `<div class="eritrace-panel"><div class="eritrace-panel-head"><span>Recent research</span>${statusLabel("available","Evidence trail")}</div><div class="eritrace-recent-list">${research.slice(0,4).map((e) => `<a href="#/investigate" class="eritrace-recent-row"><span><strong>${esc(e.symbol || "Unknown asset")}</strong><small>${esc(e.status === "SIGNAL" ? "Signal recorded" : e.status === "REFUSED_ANALYSIS" ? "No signal" : e.status === "REFUSED_PIPELINE" ? "Analysis incomplete" : "Unknown result")}</small></span><span>›</span></a>`).join("")}</div></div>`;
+    root.innerHTML = `<section class="eritrace-workspace" aria-labelledby="eritrace-workspace-title"><div class="eritrace-workspace-head"><div><div class="eritrace-kicker">Research workspace <span class="eritrace-beta">${fixture ? "Fixture preview" : "Research Beta"}</span></div><h2 id="eritrace-workspace-title">Follow the evidence.</h2><p>Discover assets. Investigate what the data actually supports. Monitor what changes.</p></div><div class="eritrace-updated" aria-live="polite">Checked ${esc(checkedAt)}</div></div><div class="eritrace-action-grid">` +
+      actionCard({key:"discover",eyebrow:"01",title:"Discover",description:"Find new research candidates.",route:"/gems",icon:"⌕"}) +
+      actionCard({key:"investigate",eyebrow:"02",title:"Investigate",description:"Trace sources, contradictions and unknowns.",route:"/investigate",icon:"◎"}) +
+      actionCard({key:"monitor",eyebrow:"03",title:"Monitor",description:"Keep selected assets visible over time.",route:"/watchlist",icon:"◌"}) +
+      `</div><div class="eritrace-overview-grid">${marketPanel}${renderDiscoverySnapshot()}${watchPanel}${researchPanel}</div></section>`;
+  }
+  function mount(root) {
+    if (!root) return;
+    root.dataset.route = "dashboard";
+
+    // Keep the accepted EriTrace overview as the first, always-present
+    // surface, but restore functional compatibility with the established
+    // Dashboard renderer below it. This deliberately reuses the production
+    // decision-engine consumption, renderSignals/renderEvidencePreview and
+    // openSignalDrawer wiring instead of cloning intelligence logic here.
+    root.innerHTML = `<section class="eritrace-workspace eritrace-loading" aria-labelledby="eritrace-workspace-title">
+      <div class="eritrace-workspace-head">
+        <div>
+          <div class="eritrace-kicker">Research workspace <span class="eritrace-beta">Research Beta</span></div>
+          <h2 id="eritrace-workspace-title">Follow the evidence.</h2>
+          <p>Discover assets. Investigate what the data actually supports. Monitor what changes.</p>
+        </div>
+        <div class="eritrace-updated" aria-live="polite">Loading current research context…</div>
+      </div>
+    </section>
+    <section class="eritrace-functional-section" aria-labelledby="eritrace-functional-title">
+      <div class="eritrace-functional-head">
+        <div>
+          <div class="eritrace-kicker">Decision intelligence</div>
+          <h3 id="eritrace-functional-title">Recent signals &amp; evidence</h3>
+          <p class="muted small">Live dashboard decisions, supporting/contradicting/unknown evidence, and the existing market and portfolio panels.</p>
+        </div>
+      </div>
+      <div id="eritrace-legacy-dashboard" class="eritrace-legacy-dashboard card" aria-label="Dashboard intelligence"></div>
+    </section>`;
+
+    const legacy = root.querySelector("#eritrace-legacy-dashboard");
+    const dashboardRender = W.dashboard?.render;
+    if (legacy && typeof dashboardRender === "function") {
+      Promise.resolve(dashboardRender(legacy)).catch((e) => {
+        if (!root.isConnected || currentRoute() !== "dashboard") return;
+        console.warn("[EriTrace] functional dashboard render failed:", e?.message);
+        legacy.innerHTML = `<div class="card"><p class="muted">The decision dashboard could not load. Existing routes remain available.</p></div>`;
+      });
+    }
+
+    renderOverview(root.querySelector(".eritrace-workspace")).catch((e) => {
+      if (!root.isConnected || currentRoute() !== "dashboard") return;
+      console.warn("[EriTrace] workspace overview failed:", e?.message);
+      const overview = root.querySelector(".eritrace-workspace");
+      if (overview) {
+        overview.classList.remove("eritrace-loading");
+        overview.innerHTML += `<p class="muted small">The summary could not be refreshed; the decision intelligence panels below remain available.</p>`;
+      }
+    });
+  }
+  return Object.freeze({ mount, renderOverview });
+})();
+console.log("[EriTrace] Research workspace UI loaded.");
 // ---- js/ui/ui.js ----
 // ================================================================
 //  Weaver UI Utilities
@@ -22434,6 +22604,7 @@ window.W = window.W || {};
 
 W.watchlist = (() => {
   const KEY = "watchlist";
+  const IDENTITY_KEY = "watchlist.identity.v1";
 
   // ── Internal state ─────────────────────────────────
   function getList() {
@@ -22457,6 +22628,7 @@ W.watchlist = (() => {
     const l = getList();
     if (l.includes(id)) {
       saveList(l.filter((x) => x !== id));
+      clearIdentity(id);
       return false;
     }
     saveList([...l, id]);
@@ -22472,8 +22644,50 @@ W.watchlist = (() => {
     return false;
   }
 
+  function clearIdentity(id) {
+    try {
+      const map = W.store.get(IDENTITY_KEY, {}) || {};
+      delete map[id];
+      W.store.set(IDENTITY_KEY, map);
+    } catch (_) {}
+  }
+
   function remove(id) {
     saveList(getList().filter((x) => x !== id));
+    clearIdentity(id);
+  }
+
+  // Optional canonical identity metadata for research continuity. The
+  // existing watchlist id remains the persistence key; this sidecar never
+  // changes list semantics and is only populated with an already-verified
+  // identity supplied by EriTrace.
+  function setIdentity(id, identity) {
+    if (!id || !identity || typeof identity !== "object") return false;
+    try {
+      const canonical = W.assetIdentity?.parseAssetIdentity?.(String(identity.assetId));
+      if (!canonical || canonical.assetId !== identity.assetId) return false;
+      const map = W.store.get(IDENTITY_KEY, {}) || {};
+      map[id] = {
+        assetId: canonical.assetId,
+        chainId: canonical.chainId,
+        assetNamespace: canonical.assetNamespace,
+        assetReference: canonical.assetReference,
+        kind: canonical.kind,
+      };
+      W.store.set(IDENTITY_KEY, map);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getIdentity(id) {
+    try {
+      const map = W.store.get(IDENTITY_KEY, {}) || {};
+      return map[id] || null;
+    } catch (_) {
+      return null;
+    }
   }
 
   // ── Render ──────────────────────────────────────────
@@ -22618,6 +22832,8 @@ W.watchlist = (() => {
     toggle,
     add,
     remove,
+    setIdentity,
+    getIdentity,
   };
 })();
 
@@ -22860,110 +23076,283 @@ W.explorer = (() => {
   }
 
   // ── Render Search ─────────────────────────────────────
+  // ── Render Discovery Search ─────────────────────────────
+  function looksLikeEvmAddress(value) {
+    return /^0x[0-9a-fA-F]{40}$/.test(String(value || "").trim());
+  }
+
+  function identityFromProviderRecord(record) {
+    const A = W.assetIdentity;
+    if (!A || typeof A.createAssetIdentity !== "function") {
+      return { identity: null, status: "identity-unavailable", chainLabel: "Unknown chain" };
+    }
+    const platforms = record && record.platforms && typeof record.platforms === "object"
+      ? record.platforms
+      : {};
+
+    const explicitChain = record?.chainId ?? record?.chain_id ?? record?.chain ?? null;
+    const explicitAddress = record?.contractAddress ?? record?.contract_address ?? null;
+    if (explicitChain && explicitAddress) {
+      const id = A.createAssetIdentity({
+        chainId: explicitChain,
+        address: explicitAddress,
+        symbol: record.symbol || null,
+      });
+      if (id) {
+        return {
+          identity: id,
+          status: id.chainId === "eip155:1" ? "verified-ethereum" : "verified-non-ethereum",
+          chainLabel: id.chainId === "eip155:1" ? "🔷 Ethereum" : id.chainId,
+        };
+      }
+    }
+
+    const ordered = Object.keys(platforms);
+    if (String(record.id || "").toLowerCase() === "ethereum" && !ordered.length) {
+      const id = A.createAssetIdentity({
+        chainId: "ethereum",
+        native: "ETH",
+        symbol: record.symbol || "ETH",
+      });
+      return id
+        ? { identity: id, status: "verified-native", chainLabel: "🔷 Ethereum · native" }
+        : { identity: null, status: "unknown-chain", chainLabel: "Unknown chain" };
+    }
+
+    for (const chainKey of ordered) {
+      const addr = platforms[chainKey];
+      if (typeof addr !== "string" || !addr.trim()) continue;
+      const id = A.createAssetIdentity({
+        chainId: chainKey,
+        address: addr,
+        symbol: record.symbol || null,
+      });
+      if (!id) continue;
+      return {
+        identity: id,
+        status: id.chainId === "eip155:1" ? "verified-ethereum" : "verified-non-ethereum",
+        chainLabel: id.chainId === "eip155:1" ? "🔷 Ethereum" : id.chainId,
+      };
+    }
+
+    return { identity: null, status: "unknown-chain", chainLabel: "Unknown chain" };
+  }
+
+  function discoveryFreshness(resource) {
+    const health = W.dataHealth?.get?.(resource);
+    if (!health || health.state === "unknown") {
+      return { key: "unknown", label: "Unknown", health };
+    }
+    if (health.state === "stale") return { key: "stale", label: "Stale", health };
+    return {
+      key: "fresh",
+      label: "Fresh",
+      health,
+    };
+  }
+
   async function render(view) {
     if (!view) return;
+    const generation = (Number(view.dataset.explorerGeneration || 0) || 0) + 1;
+    view.dataset.explorerGeneration = String(generation);
+    const isCurrent = () => view.isConnected && view.dataset.explorerGeneration === String(generation) && location.hash.slice(2).split("/")[0] === "explorer";
 
     view.innerHTML = `
-      <div class="card">
-        <h3>🔍 Coin Explorer</h3>
-        <input id="x-search" class="input big" maxlength="${MAX_SEARCH_QUERY_LEN}" placeholder="Search any cryptocurrency…" autocomplete="off">
-        <div id="x-results"></div>
-      </div>
+      <section class="eritrace-discovery">
+        <div class="eritrace-discovery-head">
+          <div>
+            <div class="eritrace-kicker">Discover</div>
+            <h2>Search tokens worth researching.</h2>
+            <p class="muted small">Ethereum is the initial research focus. Only provider-verified chain/contract identities enter the default Ethereum view.</p>
+          </div>
+          <div class="qa eritrace-discovery-filters">
+            <label class="small m-0">Chain
+              <select id="x-chain" aria-label="Filter discovery by chain">
+                <option value="ethereum">Verified Ethereum</option>
+                <option value="all">All provider-identified</option>
+              </select>
+            </label>
+            <label class="small m-0">Sort
+              <select id="x-sort" aria-label="Sort discovery results">
+                <option value="rank">Market-cap rank</option>
+                <option value="volume">24h volume</option>
+                <option value="change">24h change</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="card">
+          <label class="sr-only" for="x-search">Search token or address</label>
+          <input id="x-search" class="input big" maxlength="${MAX_SEARCH_QUERY_LEN}" placeholder="Search by token, symbol or contract…" autocomplete="off">
+        </div>
+        <div id="x-status" class="muted small" aria-live="polite"></div>
+        <div id="x-results" class="eritrace-discovery-results"></div>
+      </section>
     `;
 
     const input = view.querySelector("#x-search");
     const results = view.querySelector("#x-results");
+    const chain = view.querySelector("#x-chain");
+    const sort = view.querySelector("#x-sort");
     if (!input || !results) return;
 
     let requestSeq = 0;
+    let lastResults = [];
 
-    input.addEventListener(
-      "input",
-      W.debounce(async () => {
-        const q = safeStr(input.value, MAX_SEARCH_QUERY_LEN).trim();
-        if (q.length < 2) {
-          results.innerHTML = "";
-          return;
+    const renderResults = (rows, query) => {
+      lastResults = rows.slice();
+      view.querySelector("#x-status").innerHTML = rows.length
+        ? `${esc("Showing " + rows.length + " result" + (rows.length === 1 ? "" : "s"))}${query ? ` · “${esc(query)}”` : ""}`
+        : (query ? "No matching provider-verified tokens in the current source." : "Search to discover tokens.");
+
+      if (!rows.length) {
+        results.innerHTML = query
+          ? W.ui.empty("🔍", "No verified results", "Try a provider-supported token name or symbol.")
+          : "";
+        return;
+      }
+
+      results.innerHTML = rows.map((item) => {
+        const c = item.identity;
+        const chainText = item.identityStatus === "verified-ethereum"
+          ? "🔷 Ethereum"
+          : item.identityStatus === "verified-native"
+            ? "🔷 Ethereum · native"
+            : item.identityStatus === "verified-non-ethereum"
+              ? item.chainLabel
+              : "Unknown chain";
+        const chainCls = item.identityStatus === "verified-ethereum" || item.identityStatus === "verified-native"
+          ? "status-available"
+          : item.identityStatus === "verified-non-ethereum"
+            ? "status-cached"
+            : "status-unknown";
+        return `
+          <article class="card eritrace-discovery-card" data-id="${esc(item.id)}" data-identity="${esc(c?.assetId || "")}">
+            <div class="eritrace-discovery-card-head">
+              <div class="eritrace-token-id">
+                <img class="coin-img" src="${esc(item.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">
+                <div><strong>${esc(item.name || "Unknown")}</strong><span class="muted small">${esc(item.symbol || "—")}</span></div>
+              </div>
+              <span class="eritrace-status ${chainCls}">${esc(chainText)}</span>
+            </div>
+            <div class="eritrace-discovery-metrics">
+              <div><span>Contract</span><strong>${esc(c?.assetNamespace === "erc20" || c?.assetNamespace === "spl" ? c.assetReference : "Unknown")}</strong></div>
+              <div><span>Price</span><strong>${esc(Number.isFinite(item.price) ? W.fmt.price(item.price) : "—")}</strong></div>
+              <div><span>Liquidity</span><strong>${esc(Number.isFinite(item.liquidity) ? W.fmt.money(item.liquidity, {compact:true}) : "—")}</strong></div>
+              <div><span>24h volume</span><strong>${esc(Number.isFinite(item.volume) ? W.fmt.money(item.volume, {compact:true}) : "—")}</strong></div>
+              <div><span>Age</span><strong>${esc(item.age || "—")}</strong></div>
+              <div><span>Source</span><strong>${esc(item.freshness)}</strong></div>
+            </div>
+            <p class="muted text-2xs">${esc(item.identityStatus === "unknown-chain" ? "Provider did not supply a verifiable chain + contract identity; kept out of the default Ethereum view." : "Identity verified from provider chain/contract metadata.")}</p>
+            <button type="button" class="btn tiny primary eritrace-discovery-open" data-id="${esc(item.id)}">Open research</button>
+          </article>`;
+      }).join("");
+
+      results.querySelectorAll(".eritrace-discovery-open").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.id;
+          if (id) location.hash = "#/coin/" + encodeURIComponent(id);
+        });
+      });
+    };
+
+    const normalizeMarket = (m, search) => {
+      if (!m || typeof m !== "object") return null;
+      const id = safeStr(m.id, 128);
+      if (!id) return null;
+      const identityInfo = identityFromProviderRecord(m);
+      const health = discoveryFreshness("markets");
+      return {
+        id,
+        name: safeStr(m.name, MAX_COIN_NAME_LEN),
+        symbol: safeStr(m.symbol, MAX_SYMBOL_LEN).toUpperCase(),
+        thumb: safeImageUrl(m.image || m.thumb),
+        marketCapRank: safeInt(m.market_cap_rank, null),
+        contract: identityInfo.identity?.assetReference || null,
+        identity: identityInfo.identity,
+        identityStatus: identityInfo.status,
+        chainLabel: identityInfo.chainLabel,
+        price: safeNum(m.current_price, null),
+        liquidity: safeNum(m.liquidity?.usd ?? m.liquidity, null),
+        volume: safeNum(m.total_volume ?? m.volume?.h24, null),
+        age: "—",
+        freshness: health.label,
+        query: search,
+        priceChange24h: safeNum(m.price_change_percentage_24h_in_currency ?? m.price_change_percentage_24h, null),
+      };
+    };
+
+    const addressLookupMessage = () => {
+      if (!looksLikeEvmAddress(input.value)) return false;
+      results.innerHTML = W.ui.empty(
+        "⌖",
+        "Exact contract lookup unsupported",
+        "The current market adapter exposes token-name/ID search, not contract-address lookup. No ticker substitution is attempted.",
+      );
+      view.querySelector("#x-status").textContent = "Unsupported exact address lookup";
+      return true;
+    };
+
+    const search = async () => {
+      const q = safeStr(input.value, MAX_SEARCH_QUERY_LEN).trim();
+      const mySeq = ++requestSeq;
+      if (q.length < 2) {
+        renderResults([], "");
+        return;
+      }
+      if (addressLookupMessage()) return;
+
+      view.querySelector("#x-status").textContent = "Searching provider…";
+      try {
+        const data = await W.api.search(q);
+        if (mySeq !== requestSeq || !isCurrent()) return;
+        const base = Array.isArray(data?.coins) ? data.coins.slice(0, 10) : [];
+        const ids = base.map((x) => x?.id).filter(Boolean);
+        let markets = [];
+        if (ids.length && typeof W.api.markets === "function") {
+          try { markets = await W.api.markets(ids.join(",")); } catch (_) { markets = []; }
         }
+        if (mySeq !== requestSeq || !isCurrent()) return;
+        const byId = new Map((Array.isArray(markets) ? markets : []).map((m) => [m.id, m]));
+        const rows = base.map((x) => normalizeMarket(byId.get(x.id) || x, q)).filter(Boolean);
+        const ordered = [...rows].sort((a, b) => {
+          const rank = (item) => {
+            if (item.identityStatus === "verified-ethereum" || item.identityStatus === "verified-native") return 0;
+            if (item.identityStatus === "verified-non-ethereum") return 1;
+            return 2;
+          };
+          const groupDelta = rank(a) - rank(b);
+          if (groupDelta) return groupDelta;
+          return (a.marketCapRank ?? 999999) - (b.marketCapRank ?? 999999);
+        });
+        const filtered = chain?.value === "all"
+          ? ordered
+          : ordered.filter((x) => x.identityStatus === "verified-ethereum" || x.identityStatus === "verified-native");
+        const mode = sort?.value || "rank";
+        filtered.sort((a,b) => mode === "volume"
+          ? (b.volume ?? -Infinity) - (a.volume ?? -Infinity)
+          : mode === "change"
+            ? ((b.priceChange24h ?? -Infinity) - (a.priceChange24h ?? -Infinity))
+            : (a.marketCapRank ?? 999999) - (b.marketCapRank ?? 999999));
 
-        const mySeq = ++requestSeq;
+        if (!isCurrent()) return;
+        renderResults(filtered, q);
+      } catch (e) {
+        if (mySeq !== requestSeq || !isCurrent()) return;
+        results.innerHTML = W.ui.empty("⚠️", "Discovery unavailable", "The token search provider did not respond. No fallback ticker attribution was attempted.");
+        view.querySelector("#x-status").textContent = "Provider failure";
+      }
+    };
 
-        try {
-          const data = await W.api.search(q);
-          if (mySeq !== requestSeq) return;
-
-          const coins = Array.isArray(data && data.coins) ? data.coins : [];
-          const normalized = coins
-            .slice(0, 10)
-            .map(normalizeSearchResult)
-            .filter(Boolean);
-
-          if (!normalized.length) {
-            results.innerHTML = W.ui.empty(
-              "🔍",
-              "No results",
-              "Try a different search term",
-            );
-            return;
-          }
-
-          const wrap = document.createElement("div");
-          wrap.className = "table-wrap";
-          const table = document.createElement("table");
-          const tbody = document.createElement("tbody");
-
-          for (const c of normalized) {
-            const tr = document.createElement("tr");
-            tr.className = "clickable";
-            tr.setAttribute("data-id", c.id);
-
-            const tdImg = document.createElement("td");
-            tdImg.className = "w-40";
-            const img = document.createElement("img");
-            img.className = "coin-img";
-            img.src = c.thumb;
-            img.alt = c.name;
-            img.loading = "lazy";
-            img.referrerPolicy = "no-referrer";
-            tdImg.appendChild(img);
-
-            const tdName = document.createElement("td");
-            const nameB = document.createElement("b");
-            nameB.textContent = c.name;
-            const symSpan = document.createElement("span");
-            symSpan.className = "muted small";
-            symSpan.textContent = " " + c.symbol;
-            tdName.appendChild(nameB);
-            tdName.appendChild(symSpan);
-
-            const tdRank = document.createElement("td");
-            tdRank.className = "muted";
-            tdRank.textContent = c.marketCapRank
-              ? "Rank #" + c.marketCapRank
-              : "";
-
-            tr.appendChild(tdImg);
-            tr.appendChild(tdName);
-            tr.appendChild(tdRank); // ← once, not twice
-            tbody.appendChild(tr);
-
-            tr.onclick = () => {
-              location.hash = "#/coin/" + encodeURIComponent(c.id);
-            };
-          }
-
-          table.appendChild(tbody);
-          wrap.appendChild(table);
-          results.innerHTML = "";
-          results.appendChild(wrap);
-        } catch (e) {
-          if (mySeq !== requestSeq) return;
-          const msg =
-            e && e.message ? String(e.message).slice(0, 200) : "Search failed";
-          W.ui.toast(msg, "warn");
-        }
-      }, 350),
-    );
+    input.addEventListener("input", W.debounce(search, 350));
+    chain?.addEventListener("change", () => {
+      if (looksLikeEvmAddress(input.value)) {
+        addressLookupMessage();
+        return;
+      }
+      search();
+    });
+    sort?.addEventListener("change", () => search());
   }
 
   // ── Render Coin Detail ────────────────────────────────
@@ -38143,6 +38532,386 @@ console.log(
   };
   console.log("[EvidenceCard] Module loaded (phase-2-block-1: detail modal, reason explainers)");
 })();
+// ---- js/ui/eritrace-research.js ----
+// EriTrace UX-02R — canonical token research composition.
+// Reuses Explorer, Watchlist, Shield, Evidence Card and dataHealth.
+// No intelligence scoring/methodology is implemented here.
+
+window.W = window.W || {};
+
+W.eritraceResearch = (() => {
+  const esc = (v) =>
+    W.fmt?.escapeHTML
+      ? W.fmt.escapeHTML(String(v == null ? "" : v))
+      : String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+        }[c]));
+
+  function finite(v) { return typeof v === "number" && Number.isFinite(v); }
+
+  function money(v) { return finite(v) ? W.fmt.money(v, { compact: true }) : "—"; }
+  function price(v) { return finite(v) ? W.fmt.price(v) : "—"; }
+
+  function identityForCoin(raw) {
+    const A = W.assetIdentity;
+    if (!A || typeof A.createAssetIdentity !== "function") {
+      return { identity: null, status: "unknown", chainLabel: "Unknown chain" };
+    }
+    const platforms = raw?.platforms && typeof raw.platforms === "object" ? raw.platforms : {};
+    const entries = Object.keys(platforms);
+
+    const ethAddress = platforms.ethereum;
+    if (typeof ethAddress === "string" && ethAddress.trim()) {
+      const id = A.createAssetIdentity({ chainId: "ethereum", address: ethAddress, symbol: raw?.symbol || null });
+      if (id) return { identity: id, status: "verified-ethereum", chainLabel: "🔷 Ethereum" };
+    }
+
+    if (String(raw?.id || "").toLowerCase() === "ethereum" && !entries.length) {
+      const id = A.createAssetIdentity({ chainId: "ethereum", native: "ETH", symbol: raw?.symbol || "ETH" });
+      if (id) return { identity: id, status: "verified-native", chainLabel: "🔷 Ethereum · native" };
+    }
+
+    for (const chainKey of entries) {
+      const address = platforms[chainKey];
+      if (typeof address !== "string" || !address.trim()) continue;
+      const id = A.createAssetIdentity({ chainId: chainKey, address, symbol: raw?.symbol || null });
+      if (id) {
+        return {
+          identity: id,
+          status: id.chainId === "eip155:1" ? "verified-ethereum" : "verified-non-ethereum",
+          chainLabel: id.chainId === "eip155:1" ? "🔷 Ethereum" : id.chainId,
+        };
+      }
+    }
+
+    return { identity: null, status: "unknown", chainLabel: "Unknown chain" };
+  }
+
+  function healthFor(resource) {
+    const h = W.dataHealth?.get?.(resource);
+    const source = String(W.api?.source || "").toLowerCase();
+    if (source.includes("unavailable") || source.includes("provider failure")) {
+      return { key: "unknown", label: "Unavailable", health: h };
+    }
+    if (!h || h.state === "unknown") return { key: "unknown", label: "Unknown", health: h };
+    return h.state === "stale"
+      ? { key: "stale", label: "Stale", health: h }
+      : { key: "fresh", label: "Fresh", health: h };
+  }
+
+  function badge(state) {
+    const cls = state.key === "fresh"
+      ? "status-available"
+      : state.key === "stale"
+        ? "status-stale"
+        : "status-unknown";
+    return `<span class="eritrace-status ${cls}">${esc(state.label)}</span>`;
+  }
+
+  function ageText(genesis) {
+    if (!genesis || !/^\d{4}-\d{2}-\d{2}$/.test(String(genesis))) return "—";
+    const ts = Date.parse(genesis + "T00:00:00Z");
+    if (!Number.isFinite(ts)) return "—";
+    const days = Math.max(0, Math.floor((Date.now() - ts) / 864e5));
+    return days < 30 ? days + "d" : Math.floor(days / 30) + "mo";
+  }
+
+  function canonicalFromEvidence(entry) {
+    const A = W.assetIdentity;
+    if (!A) return null;
+    const signal = entry?.result?.signal || entry?.signal || {};
+    const candidate = signal.assetId || entry?.assetId || entry?.result?.assetId || null;
+    if (!candidate) return null;
+
+    if (typeof candidate === "string" && typeof A.parseAssetIdentity === "function") {
+      return A.parseAssetIdentity(candidate);
+    }
+    if (typeof candidate === "object") {
+      const chainId = candidate.chainId || candidate.chain || null;
+      const address = candidate.contractAddress || candidate.address || null;
+      if (chainId && address) {
+        return A.createAssetIdentity({ chainId, address, symbol: candidate.symbol || entry?.symbol || null });
+      }
+      const native = candidate.native || candidate.nativeAsset || null;
+      if (chainId && native) {
+        return A.createAssetIdentity({ chainId, native, symbol: candidate.symbol || entry?.symbol || null });
+      }
+    }
+    return null;
+  }
+
+  function evidenceGroups(entries, targetIdentity) {
+    const supporting = [], contradicting = [], unknown = [];
+    let matchedCount = 0, quarantinedCount = 0;
+
+    if (!Array.isArray(entries)) {
+      return {
+        supporting, contradicting,
+        unknown: ["Evidence provider failed or returned no usable response."],
+        matchedCount: 0, quarantinedCount: 0,
+      };
+    }
+
+    for (const entry of entries) {
+      const entryIdentity = canonicalFromEvidence(entry);
+      if (!entryIdentity || !targetIdentity || !W.assetIdentity?.sameAsset?.(entryIdentity, targetIdentity)) {
+        if (entry?.symbol || entry?.result?.signal?.assetId?.symbol) quarantinedCount++;
+        continue;
+      }
+      matchedCount++;
+      const ev = entry?.result?.signal?.evidence;
+      if (Array.isArray(ev?.supporting)) supporting.push(...ev.supporting.map(String));
+      if (Array.isArray(ev?.contradicting)) contradicting.push(...ev.contradicting.map(String));
+      if (Array.isArray(ev?.unknowns)) unknown.push(...ev.unknowns.map(String));
+      if (!ev) unknown.push(entry?.reason || "The canonical evidence record contains no evidence buckets.");
+    }
+
+    if (!matchedCount) {
+      unknown.push(
+        quarantinedCount
+          ? "No canonical evidence record matched this token. Symbol-only or differently-identified records were quarantined as unknown."
+          : "No canonical evidence record exists for this token.",
+      );
+    }
+
+    return { supporting, contradicting, unknown, matchedCount, quarantinedCount };
+  }
+
+  function evidenceSection(title, items, icon, empty) {
+    const content = items.length
+      ? `<ul>${items.slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`
+      : `<p class="muted small">${esc(empty)}</p>`;
+    return `<section class="eritrace-research-evidence"><h4>${icon} ${esc(title)}</h4>${content}</section>`;
+  }
+
+  function renderSecurityPanel(panel, result) {
+    if (!panel) return;
+    const rawScore = result?.riskScore;
+    const score = typeof rawScore === "number" ? rawScore : NaN;
+    const complete =
+      result &&
+      Array.isArray(result.riskLevel) &&
+      result.riskLevel.length >= 2 &&
+      typeof result.scoreVersion === "string" &&
+      finite(score) &&
+      score >= 0 &&
+      score <= 100;
+
+    if (!complete || typeof W.shield?.isHighRisk !== "function") {
+      panel.innerHTML = `
+        <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status status-unknown">Unknown</span></div>
+        <p class="muted small">The Shield assessment is incomplete or its authoritative risk predicate is unavailable. No numeric safety conclusion is shown.</p>`;
+      return;
+    }
+
+    const highRisk = W.shield.isHighRisk(result);
+    const riskClass = highRisk ? "status-stale" : "status-available";
+    const riskLevel = String(result.riskLevel[0] || (highRisk ? "High identified risk" : "No identified high risk"));
+    const risks = Array.isArray(result.risks) ? result.risks : [];
+
+    panel.innerHTML = `
+      <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status ${riskClass}">${esc(riskLevel)}</span></div>
+      <div class="eritrace-research-kv"><span>Risk score</span><strong>${esc(score + "/100")}</strong></div>
+      <div class="eritrace-research-findings">${risks.length ? risks.slice(0, 8).map((x) => `<div>• ${esc(x)}</div>`).join("") : "<div class=\"muted small\">No specific risk findings were returned.</div>"}</div>
+      <p class="muted text-2xs">Shield methodology: ${esc(result.scoreVersion)} · authoritative threshold: 40 via W.shield.isHighRisk()</p>`;
+  }
+
+  function renderResearchPanel(view, coin) {
+    const md = coin?.marketData || {};
+    const currentUsd = md.current_price?.usd;
+    const marketCap = md.market_cap?.usd;
+    const volume = md.total_volume?.usd;
+    const change24h = md.price_change_percentage_24h;
+    const health = healthFor("coin");
+    const identityInfo = coin.identityInfo;
+    const identity = identityInfo.identity;
+    const watched = W.watchlist?.has?.(coin.id) === true;
+
+    const panel = document.createElement("section");
+    panel.className = "eritrace-research-detail";
+    panel.setAttribute("aria-labelledby", "eritrace-research-title");
+    panel.innerHTML = `
+      <div class="eritrace-research-head">
+        <div>
+          <div class="eritrace-kicker">EriTrace token research</div>
+          <h2 id="eritrace-research-title">${esc(coin.name || "Unknown token")} <span class="muted">${esc(String(coin.symbol || "").toUpperCase())}</span></h2>
+          <p class="muted small">Canonical research identity only. Symbol alone never establishes attribution or chain.</p>
+        </div>
+        <div class="qa">
+          <button type="button" class="btn primary" id="eritrace-watch-toggle" aria-pressed="${watched ? "true" : "false"}">${watched ? "★ Watching" : "☆ Watch"}</button>
+          ${identity?.assetNamespace === "erc20" && identity?.chainId === "eip155:1" ? '<button type="button" class="btn ghost" id="eritrace-security-rerun">Refresh security</button>' : ""}
+        </div>
+      </div>
+
+      <div class="eritrace-research-grid">
+        <div class="eritrace-panel">
+          <div class="eritrace-panel-head"><span>Identity</span>${badge({ key: identityInfo.status.startsWith("verified") ? "fresh" : "unknown", label: identityInfo.status.startsWith("verified") ? "Verified" : "Unknown" })}</div>
+          <div class="eritrace-research-kv"><span>Chain</span><strong>${esc(identityInfo.chainLabel)}</strong></div>
+          <div class="eritrace-research-kv"><span>Contract</span><code>${esc(identity?.assetReference || "Unknown")}</code></div>
+          <div class="eritrace-research-kv"><span>Canonical asset</span><code>${esc(identity?.assetId || "Unresolved")}</code></div>
+          <div class="eritrace-research-kv"><span>Token age</span><strong>${esc(ageText(coin.genesisDate))}</strong></div>
+          <div class="eritrace-research-kv"><span>Market provider health</span><strong>${esc(health.label)}</strong> ${badge(health)}</div>
+        </div>
+
+        <div class="eritrace-panel">
+          <div class="eritrace-panel-head"><span>Market snapshot</span>${badge(health)}</div>
+          <div class="eritrace-research-metrics">
+            <div><span>Price</span><strong>${esc(price(currentUsd))}</strong></div>
+            <div><span>Market cap</span><strong>${esc(money(marketCap))}</strong></div>
+            <div><span>24h volume</span><strong>${esc(money(volume))}</strong></div>
+            <div><span>24h change</span><strong>${esc(finite(change24h) ? W.fmt.pct(change24h) : "—")}</strong></div>
+          </div>
+          <p class="muted text-2xs">Fresh/stale state comes from the existing per-resource health record. Missing observation timestamps remain unknown; retrieval time is never presented as observation time.</p>
+        </div>
+      </div>
+
+      <div class="eritrace-panel" id="eritrace-security-panel">
+        <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status status-unknown">Loading</span></div>
+        <p class="muted small">No security conclusion is inferred until the verified Ethereum contract is checked.</p>
+      </div>
+
+      <div class="eritrace-panel" id="eritrace-evidence-panel">
+        <div class="eritrace-panel-head"><span>Evidence</span><span class="eritrace-status status-unknown">Loading</span></div>
+        <p class="muted small">Loading canonical provenance…</p>
+      </div>
+    `;
+
+    view.appendChild(panel);
+
+    const watchBtn = panel.querySelector("#eritrace-watch-toggle");
+    if (watchBtn) {
+      watchBtn.addEventListener("click", () => {
+        const next = W.watchlist.toggle(coin.id);
+        if (next && typeof W.watchlist.setIdentity === "function") W.watchlist.setIdentity(coin.id, identity);
+        watchBtn.textContent = next ? "★ Watching" : "☆ Watch";
+        watchBtn.setAttribute("aria-pressed", String(next));
+        W.ui?.toast?.(next ? "Saved to Watchlist" : "Removed from Watchlist", next ? "ok" : "info");
+      });
+    }
+
+    const securityPanel = panel.querySelector("#eritrace-security-panel");
+    const runSecurity = async () => {
+      if (!securityPanel) return;
+      if (!identity || identity.chainId !== "eip155:1" || identity.assetNamespace !== "erc20") {
+        securityPanel.innerHTML = `
+          <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status status-unknown">Unknown</span></div>
+          <p class="muted small">No verified Ethereum contract identity is available, so Shield security cannot be attributed to this token.</p>`;
+        return;
+      }
+
+      securityPanel.innerHTML = `
+        <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status status-unknown">Checking</span></div>
+        <p class="muted small">Checking the existing Token Shield provider…</p>`;
+
+      try {
+        const result = await W.shield.check(identity.assetReference, "ethereum");
+        renderSecurityPanel(securityPanel, result);
+      } catch (e) {
+        securityPanel.innerHTML = `
+          <div class="eritrace-panel-head"><span>Risk &amp; security findings</span><span class="eritrace-status status-unknown">Unavailable</span></div>
+          <p class="muted small">Shield data could not be retrieved. ${esc(String(e?.message || "Provider error").slice(0, 160))}</p>`;
+      }
+    };
+
+    const evidencePanel = panel.querySelector("#eritrace-evidence-panel");
+    const loadEvidence = async () => {
+      if (!evidencePanel) return;
+      const entries = await W.evidenceCard?.fetchProvenance?.(50);
+      if (entries === null) {
+        evidencePanel.innerHTML = `
+          <div class="eritrace-panel-head"><span>Evidence</span><span class="eritrace-status status-unknown">Provider failure</span></div>
+          <p class="muted small">The evidence provider could not be reached. This is distinct from a token with no evidence records.</p>`;
+        return;
+      }
+
+      const groups = evidenceGroups(entries, identity);
+      evidencePanel.innerHTML = `
+        <div class="eritrace-panel-head"><span>Evidence</span><span class="eritrace-status ${groups.matchedCount ? "status-available" : "status-unknown"}">${esc(String(groups.matchedCount))} canonical match${groups.matchedCount === 1 ? "" : "es"}</span></div>
+        <div class="eritrace-evidence-grid">
+          ${evidenceSection("Supporting", groups.supporting, "🟢", "None recorded.")}
+          ${evidenceSection("Contradicting", groups.contradicting, "🔴", "None recorded.")}
+          ${evidenceSection("Unknown", groups.unknown, "❓", "No unknowns recorded.")}
+        </div>
+        ${groups.quarantinedCount ? `<p class="muted text-2xs">${esc(groups.quarantinedCount)} non-canonical/symbol-only record(s) were quarantined and not attributed.</p>` : ""}
+      `;
+    };
+
+    panel.querySelector("#eritrace-security-rerun")?.addEventListener("click", runSecurity);
+    runSecurity();
+    loadEvidence();
+  }
+
+  async function renderCoin(view, id) {
+    if (!view) return;
+    const generation = (Number(view.dataset.eritraceGeneration || 0) || 0) + 1;
+    view.dataset.eritraceGeneration = String(generation);
+    const isCurrent = () =>
+      view.isConnected &&
+      view.dataset.eritraceGeneration === String(generation) &&
+      location.hash.slice(2).split('/')[0] === 'coin';
+
+    const legacyMarket = document.createElement('div');
+    legacyMarket.className = 'eritrace-legacy-market-detail';
+
+    try {
+      await W.explorer.renderCoin(legacyMarket, id);
+      if (!isCurrent()) return;
+
+      const raw = await W.api.coin(id);
+      if (!raw) throw new Error('Coin not found');
+      const identityInfo = identityForCoin(raw);
+      const coin = {
+        id: String(raw.id || id),
+        symbol: String(raw.symbol || '').toUpperCase(),
+        name: String(raw.name || id),
+        genesisDate: raw.genesis_date || null,
+        platforms: raw.platforms || {},
+        marketData: raw.market_data || {},
+        identityInfo,
+      };
+
+      view.innerHTML = '';
+      renderResearchPanel(view, coin);
+      if (!isCurrent()) return;
+
+      const details = document.createElement('section');
+      details.className = 'eritrace-panel eritrace-detailed-market';
+      details.setAttribute('aria-labelledby', 'eritrace-detailed-market-title');
+      const heading = document.createElement('h3');
+      heading.id = 'eritrace-detailed-market-title';
+      heading.textContent = 'Detailed market data';
+      details.appendChild(heading);
+      const intro = document.createElement('p');
+      intro.className = 'muted small';
+      intro.textContent = 'Existing Explorer market/chart functionality is retained below the research hierarchy.';
+      details.appendChild(intro);
+      details.appendChild(legacyMarket);
+      view.appendChild(details);
+    } catch (e) {
+      if (!isCurrent()) return;
+      view.innerHTML = '';
+      const fallback = document.createElement('section');
+      fallback.className = 'eritrace-research-detail';
+      const card = document.createElement('div');
+      card.className = 'eritrace-panel eritrace-panel-muted';
+      const head = document.createElement('div');
+      head.className = 'eritrace-panel-head';
+      head.innerHTML = '<span>EriTrace research</span><span class="eritrace-status status-unknown">Unavailable</span>';
+      const msg = document.createElement('p');
+      msg.className = 'muted small';
+      msg.textContent = String(e?.message || 'The token detail provider did not respond.').slice(0, 180);
+      card.appendChild(head);
+      card.appendChild(msg);
+      fallback.appendChild(card);
+      view.appendChild(fallback);
+    }
+  }
+
+  return Object.freeze({
+    renderCoin,
+    _internal: Object.freeze({ identityForCoin, canonicalFromEvidence, evidenceGroups }),
+  });
+})();
 // ---- js/features/unlocks.js ----
 // ================================================================
 // js/features/unlocks.js – Token Unlock Calendar
@@ -45576,8 +46345,8 @@ window.W = window.W || {};
     {
       label: "RESEARCH",
       items: [
-        { id: "gems", icon: "🔍", label: "Discover", route: "#/gems" },
-        { id: "token", icon: "📈", label: "Analyze", route: "#/token" },
+        { id: "gems", icon: "⌕", label: "Discover", route: "#/gems" },
+        { id: "token", icon: "◎", label: "Research detail", route: "#/token" },
         {
           id: "shield",
           icon: "🛡️",
@@ -45604,7 +46373,7 @@ window.W = window.W || {};
           route: "#/whales",
         },
         { id: "smart", icon: "🧠", label: "Smart Money", route: "#/smart" },
-        { id: "investigate", icon: "🔎", label: "Investigate", route: "#/investigate" },
+        { id: "investigate", icon: "⊙", label: "Investigate", route: "#/investigate" },
       ],
     },
     {
@@ -45668,7 +46437,7 @@ window.W = window.W || {};
   }
 
   const routes = {
-    dashboard: (v) => safeRender(v, "dashboard", () => W.dashboard?.render),
+    dashboard: (v) => W.researchWorkspace?.mount ? W.researchWorkspace.mount(v) : safeRender(v, "dashboard", () => W.dashboard?.render),
     portfolio: (v) =>
       safeRender(v, "portfolio", () => W.dashboard?.renderPortfolio),
     walletsync: (v) => safeRender(v, "walletsync", () => W.walletSync?.render),
@@ -45715,6 +46484,11 @@ window.W = window.W || {};
       }),
     coin: (v) =>
       safeRender(v, "coin", () => {
+        if (typeof W.eritraceResearch?.renderCoin === "function") {
+          const param = getPageParam();
+          if (!param) return null;
+          return (view) => W.eritraceResearch.renderCoin(view, param);
+        }
         if (typeof W.explorer?.renderCoin !== "function") return null;
         const param = getPageParam();
         if (!param) return null;
@@ -45963,20 +46737,44 @@ window.W = window.W || {};
     const hamburger = document.getElementById("btn-hamburger");
     const backdrop = document.getElementById("sidebar-backdrop");
     const sidebarEl = document.querySelector(".sidebar");
+    let returnFocusEl = null;
 
-    function closeDrawer() {
+    function isMobileDrawerMode() {
+      return window.matchMedia?.("(max-width: 860px)")?.matches ?? window.innerWidth <= 860;
+    }
+
+    function closeDrawer({ returnFocus = true } = {}) {
       if (!sidebarEl) return;
+      const wasOpen = sidebarEl.classList.contains("open");
       sidebarEl.classList.remove("open");
+      sidebarEl.setAttribute("aria-hidden", isMobileDrawerMode() ? "true" : "false");
       if (backdrop) backdrop.hidden = true;
       if (hamburger) hamburger.setAttribute("aria-expanded", "false");
+      if (returnFocus && wasOpen) {
+        const target =
+          returnFocusEl && returnFocusEl.isConnected
+            ? returnFocusEl
+            : hamburger;
+        if (target && typeof target.focus === "function") {
+          requestAnimationFrame(() => target.focus());
+        }
+      }
+      returnFocusEl = null;
     }
 
     function openDrawer() {
-      if (!sidebarEl) return;
+      if (!sidebarEl || !isMobileDrawerMode()) return;
+      returnFocusEl = document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : hamburger;
       sidebarEl.classList.add("open");
+      sidebarEl.setAttribute("aria-hidden", "false");
       if (backdrop) backdrop.hidden = false;
       if (hamburger) hamburger.setAttribute("aria-expanded", "true");
     }
+
+    // Establish a deterministic initial state before the first screenshot.
+    closeDrawer({ returnFocus: false });
 
     if (hamburger && sidebarEl) {
       hamburger.addEventListener("click", () => {
@@ -45985,19 +46783,17 @@ window.W = window.W || {};
       });
     }
 
-    if (backdrop) backdrop.addEventListener("click", closeDrawer);
+    if (backdrop) backdrop.addEventListener("click", () => closeDrawer());
 
-    // Inject a mobile-only close button into the sidebar header.
-    // Hidden on desktop via CSS; visible and wired on mobile.
     try {
-      const brand = sidebarEl.querySelector(".brand");
+      const brand = sidebarEl?.querySelector(".brand");
       if (brand && !brand.querySelector(".sidebar-close-btn")) {
         const closeBtn = document.createElement("button");
         closeBtn.type = "button";
         closeBtn.className = "sidebar-close-btn";
         closeBtn.setAttribute("aria-label", "Close menu");
         closeBtn.textContent = "✕";
-        closeBtn.addEventListener("click", closeDrawer);
+        closeBtn.addEventListener("click", () => closeDrawer());
         brand.appendChild(closeBtn);
       }
     } catch (e) {
@@ -46010,12 +46806,31 @@ window.W = window.W || {};
     const navEl = document.getElementById("nav");
     if (navEl) {
       navEl.querySelectorAll("a").forEach((a) => {
-        a.addEventListener("click", closeDrawer);
+        a.addEventListener("click", () => closeDrawer());
       });
     }
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeDrawer();
+      if (e.key === "Escape" && sidebarEl?.classList.contains("open")) {
+        e.preventDefault();
+        closeDrawer();
+      }
+    });
+
+    let resizeFrame = 0;
+    window.addEventListener("resize", () => {
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(() => {
+        if (!isMobileDrawerMode() || sidebarEl?.classList.contains("open")) {
+          closeDrawer({ returnFocus: false });
+        } else {
+          closeDrawer({ returnFocus: false });
+        }
+      });
+    }, { passive: true });
+
+    window.addEventListener("hashchange", () => {
+      if (sidebarEl?.classList.contains("open")) closeDrawer({ returnFocus: false });
     });
   }
 

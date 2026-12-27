@@ -23,7 +23,21 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-26T07:05:00Z'
+verifiedAt: '2026-12-27T13:56:00Z'
+
+# News snapshot maintenance: one review branch, no forced or direct main pushes.
+# Branch-reconciliation maintenance: see docs/audits/branch-reconciliation-2026-12-27.md.
+# --- WA-01 research lineage recovery ----------------------------------
+wa01ResearchLineage:
+  claimClass: built
+  source: docs/audits/wa01-frozen-lineage-recovery-2026-12-27.md
+  note: >-
+    Recovered exact freeze-era profiler and original verifier in an
+    isolated research checkout. Offline replay passed original chain
+    12/12 and verifier 416/416; all original Gate 0d hashes matched.
+    Proposed collection workflow has not run live; no experimental
+    parameter, frozen record, results, application runtime or phase
+    verdict changed.
 
 # --- Deployment -------------------------------------------------------
 deployment:
@@ -44,14 +58,6 @@ deployment:
 # --- Evidence streams ---------------------------------------------------
 evidence:
 
-  gitleaks-exact-pr-head:
-    at: '2026-12-26T07:05:00Z'
-    claimClass: built
-    source: 'PR #83 security scan checkout correction'
-    note: >-
-      The Gitleaks policy, tool version, config and thresholds are unchanged;
-      the pull-request scan now checks out the exact PR head SHA rather than
-      the GitHub-generated merge ref, preventing stale-head evidence.
   bd07ProofIntegrityHardening:
     at: '2026-12-26T06:52:30Z'
     claimClass: built
@@ -86,6 +92,21 @@ evidence:
       ordered-pool registry. GitHub branch pushes run only offline fixtures;
       any live historical proof requires separate authorized manual dispatch.
       Passing offline fixtures do not establish historical mainnet results.
+
+  bd07Reconciliation:
+    at: '2026-12-27T13:56:00Z'
+    claimClass: built
+    source: 'PR #83 reconciliation with main aecf0d076b111b7a7016b74bbd7ae45c0c41b92c'
+    evidenceRef:
+      - 'https://github.com/ibis01/weaver/pull/83'
+    liveHistoricalProof: not-executed
+    paidProviderUse: false
+    note: >-
+      Preserves main's frozen-lineage repair, current application, ledger and
+      Gitleaks workflow. Both scan lineages are preserved with a fresh exact-byte
+      receipt. BD-07 manual proof requires the reviewed branch and exact approved
+      SHA; read-only checkout and artifact-only outputs prevent automatic code
+      or result publication. No frozen configuration or proof program changed.
 
   wp01SecurityRemediation:
     at: '2026-12-15T19:49:13+01:00'
@@ -169,6 +190,32 @@ evidence:
     at: '2026-11-24T21:27:11Z'
     source: test-and-build npm audit --audit-level=high gate green at ad3d223 (root + cf-worker)
     runtimeResult: 0 known high/critical runtime advisories
+  dependencyMaintenance202612:
+    at: '2026-12-27T10:30:00+01:00'
+    source: >-
+      Consolidated dependency maintenance superseding PRs #81, #82, #79,
+      #69, #68 and #67. CodeQL is aligned to 4.39.7, setup-node to 7.2.0,
+      root minor/patch dependencies to the reviewed versions, and the
+      Cloudflare worker plugin/Wrangler update is validated with the
+      proxy-cache concurrent-GET contract (200 responses and one upstream
+      fetch). Vitest 5 remains separately staged for compatibility validation and is not yet claimed accepted. S5 uses exact SHA-256 coverage for the current maintenance receipt while preserving historical byte-manifest lineage.
+    claimClass: built
+    supersedes: [81, 82, 79, 69, 68, 67]
+    evidenceRef:
+      - .github/dependabot.yml
+      - .github/workflows/codeql.yml
+      - cf-worker/package.json
+      - cf-worker/package-lock.json
+      - cf-worker/test/proxy-cache.test.js
+      - package.json
+      - package-lock.json
+    note: >-
+      No EriTrace UX-02, BD-07 or frozen PEPE evidence changes are part of
+      this maintenance scope. Vitest 5 validation is isolated on the merged
+      dependency baseline. The concurrency-sensitive proxy contract is tested
+      through Wrangler createTestHarness with MSW to exercise a real Worker
+      process and module cache.
+
   workerDependencyRemediation:
     at: '2026-12-15T14:09:51+01:00'
     source: >-
@@ -187,9 +234,9 @@ evidence:
     remoteTestAndBuild: passed
     deploymentStatus: not-deployed
     note: >-
-      Dependency-only security remediation. No runtime source,
-      discovery methodology, trial configuration or production
-      reliability acceptance changes.
+      Generated dist, the security receipt and screenshot evidence must be rebuilt
+      after UX-02R source changes. Acceptance remains pending until the final
+      owner-authored exact head is green.
   lastRestoreDrill:
     at: null
     source: >-
@@ -1524,6 +1571,123 @@ evidence:
       age + latest probe conclusion, and the rollback path (90-day artifacts)
     claimClass: built
     note: evidence accrues each time the workflow runs; operator runs it per the release checklist
+
+  eritraceUX01ResearchWorkspace:
+    at: '2026-12-26T22:28:00+01:00'
+    source: >-
+      PR #84 UX-01R functional compatibility repair on branch
+      ux01-eritrace-research-workspace. The accepted EriTrace overview is
+      preserved, and the real production Dashboard renderer is mounted
+      beneath it so Recent Signals, Why / Evidence, the evidence drawer,
+      market panels, portfolio holdings and Add Holding / wallet actions
+      remain reachable through the real user-facing route. Mobile drawer
+      closure uses the existing accessible Close menu control, and the
+      global search input now exposes an explicit accessible name. No
+      intelligence logic, BD-07 parameters, frozen PEPE evidence, storage
+      keys, API paths or research IDs changed.
+    claimClass: built
+    pullRequest: 84
+    evidenceRef:
+      - js/ui/research-workspace.js
+      - js/ui/dashboard.js
+      - js/app.js
+      - index.html
+      - style.css
+      - test/e2e/critical-path.spec.js
+      - test/e2e/dashboard-acceptance.spec.js
+      - test/e2e/weaver.spec.js
+      - test/e2e/ux01-eritrace-workspace.spec.js
+      - .github/workflows/ux01-eritrace.yml
+      - .github/workflows/test-and-build.yml
+      - dist/bundle.js
+      - dist/bundle.min.js
+    finalBytesStatus: verified-source-built
+    sourceBuildVerification:
+      sourceHead: 'b61d542d04d137f5b371007c1e81eff7f12f914d'
+      sourceBuildWorkflowRun: 52017142084
+      generatedDistStatus: current
+      note: 'The UX-01 workflow ran npm run build && npm run minify in the source checkout and confirmed the generated dist was already current. No bot-generated dist commit is part of the owner-authored head.'
+    ciVerification:
+      verifiedHead: 'b61d542d04d137f5b371007c1e81eff7f12f914d'
+      fullSuiteWorkflowRun: 52017426078
+      playwright: '78 passed / 0 failed'
+      criticalPathIncluded: true
+      dashboardAcceptanceIncluded: true
+      weaverE2EIncluded: true
+      uxScreenshotWorkflowRun: 52017421135
+      uxScreenshots: 'PASS — 320/390/768/1440, both themes'
+      note: 'These acceptance results were verified before the ledger-only publication commit; no source, test, or dist bytes changed after this verified head.'
+    gitleaksVerification:
+      verifiedHead: 'b61d542d04d137f5b371007c1e81eff7f12f914d'
+      standardWorkflowRun: 52017426140
+      scopedUxWorkflowRun: 52017421135
+      findings: 0
+      tool: 'Gitleaks 8.30.1 for the scoped UX receipt; repository-configured Gitleaks workflow also passed on the same head.'
+      note: 'A receipt-only final publication remains after this ledger bump; it changes only the receipt JSON and triggers a final exact-head check rerun.'
+    finalReceiptStatus: pending-receipt-only-publication
+    note: >-
+      Final acceptance is complete on the verified owner head. The next commit
+      will change only docs/security/evidence/gitleaks-changeset-scan.json to
+      supersede the current-byte receipt after this ledger bump. That receipt
+      is excluded from the scan scope, and no source/dist changes are permitted.
+      No merge or UX-02 work is authorized.
+
+  # UX-02R acceptance ledger bump: current owner-authored system-path changes are synchronized to this commit.
+  eritraceUX02TokenResearch:
+    at: '2026-12-27T06:10:00+00:00'
+    source: >-
+      PR UX-02 token discovery and research composition on branch
+      ux02-eritrace-token-research. Scope is presentation and routing:
+      Ethereum-first Discovery, existing Explorer coin details,
+      evidence provenance, Token Shield findings and canonical Watchlist
+      persistence. No intelligence scoring, methodology, BD-07 parameters,
+      frozen PEPE evidence or predictive trading changed.
+    claimClass: built
+    evidenceRef:
+      - js/features/explorer.js
+      - js/ui/eritrace-research.js
+      - js/features/watchlist.js
+      - js/features/evidence-card.js
+      - test/e2e/ux02-eritrace-research.spec.js
+      - .github/workflows/ux02-eritrace.yml
+    finalBytesStatus: source-built-finalizing
+    ciVerification: pending-owner-authored-head
+    gitleaksVerification: pending-final-byte-scan
+    screenshots: pending
+    note: >-
+      Generated dist is rebuilt from source by the UX-02 workflow. Final
+      acceptance remains pending until the owner-authored generated-bundle
+      and receipt commit has green exact-head CI and screenshot evidence.
+
+  dependencyMaintenance20261227:
+    at: '2026-12-27T07:35:00+00:00'
+    source: >-
+      PR #87 consolidates dependency maintenance from PRs #81, #82, #79,
+      #69, #68 and #67 on current main after UX-02 merge. CodeQL init/analyze
+      are pinned together at 4.39.7 with grouped Dependabot updates; setup-node
+      7.2.0 is validated separately; root minor/patch updates are applied;
+      cf-worker plugin/Wrangler updates are validated with a supported MSW
+      outbound-mock migration preserving the 200-response and single-upstream-
+      fetch proxy cache contract. Vitest 5 major validation remains a separate
+      acceptance phase after #67 compatibility is green. No EriTrace UX-02,
+      BD-07 or frozen PEPE evidence changed.
+    claimClass: built
+    evidenceRef:
+      - .github/dependabot.yml
+      - .github/workflows/codeql.yml
+      - package.json
+      - package-lock.json
+      - cf-worker/package.json
+      - cf-worker/package-lock.json
+      - cf-worker/test/proxy-cache.test.js
+      - docs/status-ledger.yml
+    finalBytesStatus: pending-final-byte-receipt
+    ciVerification: pending
+    gitleaksVerification: executed-clean
+    note: >-
+      Root unit, integration and security suites remain green on the current
+      maintenance tree. Worker acceptance is blocked only by the ledger/receipt
+      byte pin and will resume immediately after final receipt publication.
 
 # --- Gates and phases (claim class per entry) ----------------------------
 gates:

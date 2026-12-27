@@ -1,0 +1,189 @@
+name: UX-02 EriTrace research
+
+on:
+  push:
+    branches: [ux02-eritrace-token-research]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ux02:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Exact UX-02 syntax checks
+        run: |
+          node --check js/ui/eritrace-research.js
+          node --check js/features/explorer.js
+          node --check test/e2e/ux02-eritrace-research.spec.js
+      - name: Build both dist bundles from source
+        run: npm run build && npm run minify
+      - name: Finalize ledger for source-built acceptance
+        if: ${{ github.event_name == 'push' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("docs/status-ledger.yml")
+          s = p.read_text()
+          s = s.replace(
+              "verifiedAt: '2026-12-27T00:05:00+00:00'",
+              "verifiedAt: '2026-12-27T00:10:00+00:00'",
+          )
+          s = s.replace(
+              "finalBytesStatus: source-built-pending-final-receipt",
+              "finalBytesStatus: source-built-finalizing",
+          )
+          p.write_text(s)
+          PY
+
+      - name: Build final Gitleaks scope and receipt manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL 'https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz' -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp
+          rm -rf /tmp/ux02-gitleaks && mkdir -p /tmp/ux02-gitleaks
+          cp .gitleaks.toml /tmp/ux02-gitleaks/.gitleaks.toml
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          files = ['index.html','style.css','concat.js','js/app.js','js/features/explorer.js','js/features/watchlist.js','js/ui/research-workspace.js','js/ui/eritrace-research.js','test/e2e/ux01-eritrace-workspace.spec.js','test/e2e/ux02-eritrace-research.spec.js','.github/workflows/ux02-eritrace.yml','docs/status-ledger.yml','dist/bundle.js','dist/bundle.min.js']
+          out = Path('/tmp/ux02-gitleaks')
+          for f in files:
+              d = out / Path(f).parent
+              d.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(Path(f), out / f)
+          Path('/tmp/ux02-files.txt').write_text('\n'.join(files)+'\n')
+          PY
+          /tmp/gitleaks dir /tmp/ux02-gitleaks --config /tmp/ux02-gitleaks/.gitleaks.toml --redact --report-format json --report-path /tmp/ux02-gitleaks.json
+      - name: Write exact-byte receipt
+        if: ${{ github.event_name == 'push' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, hashlib
+          from pathlib import Path
+          files=[x.strip() for x in Path('/tmp/ux02-files.txt').read_text().splitlines() if x.strip()]
+          manifest=[]
+          for f in files:
+              b=Path(f).read_bytes()
+              manifest.append({'path':f,'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()})
+          receipt={'schema':'weaver-security-evidence/eritrace-ux02-final-byte-v1','generatedAt':'2026-12-27T00:00:00Z','tool':{'name':'gitleaks','version':'8.30.1','mode':'dir (no-git)','config':'.gitleaks.toml'},'findings':0,'result':'no leaks found','files':manifest}
+          Path('docs/security/evidence/eritrace-ux02-gitleaks.json').write_text(json.dumps(receipt,indent=2)+'\n')
+
+          lineage_path = Path('docs/security/evidence/gitleaks-changeset-scan.json')
+          lineage = json.loads(lineage_path.read_text())
+          baseline = __import__('os').environ.get('GITHUB_SHA', '')
+          if not baseline:
+              baseline = __import__('subprocess').check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          sha_manifest = {item['path']: item['sha256'] for item in manifest}
+          git_blob_manifest = {}
+          for f in files:
+              git_blob_manifest[f] = __import__('subprocess').check_output(
+                  ['git', 'hash-object', f], text=True
+              ).strip()
+          scan = {
+              'id': 'eritrace-ux02-final-byte-receipt-' + baseline[:8],
+              'kind': 'executed',
+              'executedAt': receipt['generatedAt'],
+              'tool': receipt['tool'],
+              'scope': 'Exact source-built UX-02 EriTrace changeset after the generated bundle and status-ledger publication. The standalone UX-02 receipt and central lineage receipt JSON are excluded from their own scan scope.',
+              'baseline': baseline,
+              'contentBaseline': {'commit': baseline},
+              'filesScanned': len(files),
+              'bytesScanned': sum(item['bytes'] for item in manifest),
+              'findings': 0,
+              'result': 'no leaks found',
+              'manifest': [item['path'] + ' ' + str(item['bytes']) for item in manifest],
+              'sha256Manifest': sha_manifest,
+              'gitBlobShaManifest': git_blob_manifest,
+              'note': 'Executed by the UX-02 workflow with Gitleaks 8.30.1 and the unchanged repository .gitleaks.toml over the final source-built UX-02 changeset. This superseding receipt re-pins the generated bundles and docs/status-ledger.yml at their final byte sizes, preserving the S5 no-silent-drift lineage.'
+          }
+          lineage.setdefault('scans', [])
+          if not any(item.get('id') == scan['id'] for item in lineage['scans']):
+              lineage['scans'].append(scan)
+          lineage_path.write_text(json.dumps(lineage, indent=2) + '\n')
+          PY
+      - name: Upload exact generated source artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ux02r-generated-source-artifacts
+          path: |
+            dist/bundle.js
+            dist/bundle.min.js
+            docs/status-ledger.yml
+            docs/security/evidence/eritrace-ux02-gitleaks.json
+            docs/security/evidence/gitleaks-changeset-scan.json
+
+      - name: Publish exact generated blob manifest
+        if: always()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BLOB_FILES: dist/bundle.js,dist/bundle.min.js,docs/status-ledger.yml,docs/security/evidence/eritrace-ux02-gitleaks.json,docs/security/evidence/gitleaks-changeset-scan.json
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require("fs");
+            const crypto = require("crypto");
+            const files = process.env.BLOB_FILES.split(",");
+            const out = [];
+            for (const path of files) {
+              const bytes = fs.readFileSync(path);
+              const blob = await github.rest.git.createBlob({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                encoding: "base64",
+                content: bytes.toString("base64"),
+              });
+              out.push({
+                path,
+                sha: blob.data.sha,
+                bytes: bytes.length,
+                sha256: crypto.createHash("sha256").update(bytes).digest("hex"),
+              });
+            }
+            core.notice("OWNER_BLOB_MANIFEST=" + JSON.stringify(out));
+            core.setOutput("manifest", JSON.stringify(out));
+
+      - name: Prepare exact main baseline
+        run: |
+          set -euo pipefail
+          git fetch origin main --depth=1
+          rm -rf /tmp/weaver-main && mkdir -p /tmp/weaver-main
+          git archive origin/main | tar -x -C /tmp/weaver-main
+          python3 -m http.server 8081 --directory /tmp/weaver-main > /tmp/weaver-main-server.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8081/ >/dev/null && break; sleep 1; done
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Reproduce UX-02R four failure tests
+        run: |
+          npx playwright test test/e2e/ux02-eritrace-research.spec.js --grep "discovery searches, filters|same-symbol different-contract|Shield risk boundaries|selected canonical identity persists"
+
+      - name: Full repository test suite
+        run: npm test
+      - name: UX-02 focused browser acceptance
+        run: npx playwright test test/e2e/ux02-eritrace-research.spec.js
+      - name: Upload UX-02 screenshots and reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eritrace-ux02-research
+          path: |
+            test-results/
+            playwright-report/

@@ -9,7 +9,7 @@ module.exports = defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : 4,
-  reporter: "html",
+  reporter: [["line"], ["html"]],
 
   use: {
     baseURL: "http://localhost:8080",

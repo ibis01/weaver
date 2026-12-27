@@ -5,8 +5,13 @@ on:
     - cron: '0 0 * * 0'  # Sundays 00:00 UTC
   workflow_dispatch:      # manual trigger
 
+concurrency:
+  group: gate-0d-prospective-main
+  cancel-in-progress: false
+
 jobs:
   collect:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -14,10 +19,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ssh-key: ${{ secrets.DEPLOY_KEY }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
+      - name: Verify historical lineage and stage frozen research checkout
+        run: |
+          bash scripts/oneoff/prepare-frozen-research.sh --verify
+          bash scripts/oneoff/prepare-frozen-research.sh --prepare "$RUNNER_TEMP/gate0d-research"
       - name: Refresh price history
+        working-directory: ${{ runner.temp }}/gate0d-research
         # The scorer cannot resolve outcomes without a price series that
         # extends past each buy + 14d. A failed refresh must never block
         # collection; scoring will mark uncovered outcomes unresolved
@@ -27,6 +38,7 @@ jobs:
         continue-on-error: true
         run: node scripts/oneoff/fetch-pepe-prices.js
       - name: Collect + score
+        working-directory: ${{ runner.temp }}/gate0d-research
         env:
           BLOCKSCOUT_API_KEY: ${{ secrets.BLOCKSCOUT_API_KEY }}
         run: |
@@ -34,8 +46,16 @@ jobs:
           node scripts/oneoff/prospective-score.js
       - name: Commit new buys
         run: |
+          # Publish only after both collection and scoring succeed. The
+          # frozen record and application source remain unchanged.
+          research="$RUNNER_TEMP/gate0d-research/data/prospective"
+          cmp data/prospective/freeze-hashes.txt "$research/freeze-hashes.txt"
+          for file in buys.jsonl outcomes.jsonl state.json; do
+            test -f "$research/$file" && test ! -L "$research/$file"
+            cp -- "$research/$file" "data/prospective/$file"
+          done
           git config user.name "weaver-bot"
           git config user.email "bot@weaver.local"
-          git add data/prospective/
+          git add data/prospective/buys.jsonl data/prospective/outcomes.jsonl data/prospective/state.json
           git diff --cached --quiet || git commit -m "data(gate-0d): weekly collection $(date -u +%Y-%m-%d) [skip ci]"
           git push

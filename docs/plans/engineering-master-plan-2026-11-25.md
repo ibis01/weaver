@@ -1,6 +1,6 @@
-# CURRENT STATUS — December 20, 2026 baseline
+# CURRENT STATUS — December 27, 2026 reconciliation baseline
 
-> **Current repository baseline:** `main@9b9e25f7bbad8d518358a2fe3ba21d040d5a2d3a` (merged December 20, 2026).
+> **Current repository baseline:** `main@aecf0d076b111b7a7016b74bbd7ae45c0c41b92c` (reconciled December 27, 2026).
 >
 > **BD-00R review status:** PR #83 is the active review vehicle; the BD-00R documentation is under review and has not been accepted yet.
 >
@@ -8,7 +8,7 @@
 >
 > **Frozen evidence:** Gate 0c, Gate 0d and the frozen PEPE experiment remain unchanged.
 >
-> **Scope:** documentation/reference-study correction only. This section is a current-status pointer; the dated 2026-11-25 review below remains historical and is not overwritten.
+> **Scope:** reference study, offline proof harness and guarded manual dispatch preparation; live proof not executed. This section is a current-status pointer; the dated 2026-11-25 review below remains historical and is not overwritten.
 
 # Weaver Engineering Improvement Master Plan
 
