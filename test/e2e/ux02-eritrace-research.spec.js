@@ -21,17 +21,18 @@ function installUX02(page, options = {}) {
 
     window.__setUX02Fixture = (next) => Object.assign(window.__UX02_FIXTURE__, next || {});
 
-    let installed = false;
     const install = () => {
       const f = window.__UX02_FIXTURE__;
-      if (!window.W?.api || installed) return !!installed;
+      if (!window.W?.api) return false;
+      const apiAlreadyPatched = window.W.api.__ux02Fixture === true;
+      if (!apiAlreadyPatched) {
       const realApi = window.W.api;
       const delay = (value) => f.searchDelayMs
         ? new Promise((resolve) => setTimeout(() => resolve(value), f.searchDelayMs))
         : Promise.resolve(value);
 
-      window.W.api = {
-        ...realApi,
+        window.W.api = {
+          ...realApi,
         source: f.source,
         global: async () => ({ data: { total_market_cap: { usd: 1230000000000 }, total_volume: { usd: 50000000000 }, market_cap_percentage: { btc: 55.1 } } }),
         fearGreed: async () => ({ value: 52, value_classification: "Neutral" }),
@@ -46,8 +47,10 @@ function installUX02(page, options = {}) {
           return delay({ coins: matches });
         },
         markets: async () => f.coins,
-        coin: async (id) => f.coinUnavailable ? null : (f.details[id] || null),
-      };
+          coin: async (id) => f.coinUnavailable ? null : (f.details[id] || null),
+        };
+        Object.defineProperty(window.W.api, "__ux02Fixture", { value: true, enumerable: false, configurable: true });
+      }
 
       if (window.W.dataHealth?.mark) {
         window.W.dataHealth.mark("coin", {
@@ -62,7 +65,7 @@ function installUX02(page, options = {}) {
         });
       }
 
-      if (window.W.shield) {
+      if (window.W.shield && !window.W.shield.__ux02Fixture) {
         window.W.shield.check = async () => f.securityUnavailable ? null : {
           riskScore: f.riskScore === undefined ? 18 : f.riskScore,
           risks: ["Measured contract security result"],
@@ -72,9 +75,10 @@ function installUX02(page, options = {}) {
           observedAt: null,
           observedAtKnown: false,
         };
+        Object.defineProperty(window.W.shield, "__ux02Fixture", { value: true, enumerable: false, configurable: true });
       }
 
-      if (window.W.evidenceCard) {
+      if (window.W.evidenceCard && !window.W.evidenceCard.__ux02Fixture) {
         window.W.evidenceCard.fetchProvenance = async () => {
           if (f.evidenceFailure) return null;
           if (f.noEvidence) return [];
@@ -84,14 +88,31 @@ function installUX02(page, options = {}) {
             { symbol: "UNI", status: "SIGNAL", result: { signal: { evidence: { supporting: ["Symbol-only evidence must remain unverified."] } } } },
           ];
         };
+        Object.defineProperty(window.W.evidenceCard, "__ux02Fixture", { value: true, enumerable: false, configurable: true });
       }
 
-      installed = true;
-      return true;
+      if (window.W.api.__ux02Fixture) {
+        if (window.W.dataHealth?.mark) {
+          window.W.dataHealth.mark("coin", {
+            source: f.source || "unknown",
+            observedAt: f.source === "unavailable" ? null : Date.now(),
+            staleAfter: 300000,
+          });
+          window.W.dataHealth.mark("markets", {
+            source: f.source || "unknown",
+            observedAt: f.source === "unavailable" ? null : Date.now(),
+            staleAfter: 300000,
+          });
+        }
+        return true;
+      }
+      return false;
     };
 
+    let attempts = 0;
     const timer = setInterval(() => {
-      if (install()) clearInterval(timer);
+      attempts += 1;
+      if (install() || attempts >= 400) clearInterval(timer);
     }, 25);
     if (document.readyState !== "loading") install();
     window.addEventListener("DOMContentLoaded", install, { once: true });
@@ -109,8 +130,8 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
     await openDiscovery(page);
     const search = page.locator(".eritrace-discovery").getByLabel("Search token or address");
     await search.fill("usdc");
-    await expect(page.locator(".eritrace-discovery-card")).toHaveCount(2);
-    await page.selectOption("#x-chain", "ethereum");
+    await expect(page.locator(".eritrace-discovery-card")).toHaveCount(1);
+    await page.selectOption("#x-chain", "all");
     await expect(page.locator(".eritrace-discovery-card")).toHaveCount(2);
     await expect(page.getByText("Unknown", { exact: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "Open research" }).first().click();
@@ -234,7 +255,7 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
     await expect(page.locator("#eritrace-watch-toggle")).toHaveText("★ Watching");
     await page.goto("/#/watchlist");
     await expect(page.getByText("Uniswap", { exact: true })).toBeVisible();
-    await page.getByTitle("Remove from watchlist").click();
+    await page.locator('tr[data-coin="uniswap"]').getByTitle("Remove from watchlist").click();
   });
 
   test("rapid search and navigation cannot let stale responses overwrite the current route", async ({ page }) => {
