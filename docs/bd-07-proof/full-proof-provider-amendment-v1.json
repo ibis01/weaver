@@ -1,0 +1,17 @@
+{
+  "schema": "weaver-bd07-full-proof-provider-amendment/v1",
+  "status": "proposed-full-proof",
+  "originalProofConfigSha256": "7940d782a2a80e125a94bd01cd10196afccfa268643fca28c4cf99762ad63f61",
+  "capabilityAmendmentSha256": "a33458d8bec16c4bddea1a774f6ab38eb986a1bfa0ad13a73f18b7872283e988",
+  "capabilityReceiptSha256": "9ce6a4bf14ff06093e2046ab3cde0019625156a7971f181706b29b81e423c1ab",
+  "capabilitySourceSha": "4b8c62af07bab863280ade06d704ccd8a625c1ec",
+  "primary": {"provider":"Infura","host":"mainnet.infura.io","secret":"BD07_PRIMARY_RPC_URL"},
+  "crosscheck": {"provider":"Alchemy","host":"eth-mainnet.g.alchemy.com","secret":"BD07_ALCHEMY_RPC_URL"},
+  "requestCeiling": 2000,
+  "paidBudgetUsd": 0,
+  "minResponseIntervalMs": 1500,
+  "estimatedInfuraCreditCeiling": 510000,
+  "estimatedAlchemyBillingCuCeiling": 240,
+  "estimatedAlchemyThroughputCuCeiling": 240,
+  "crosscheckScope": "one-v2-and-one-v3-receipt-per-completed-replay"
+}

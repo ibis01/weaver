@@ -1,0 +1,155 @@
+{
+  "schema": "weaver-bd07-capability-receipt/v2",
+  "status": "capability-passed",
+  "completed": true,
+  "fullProofAccepted": false,
+  "sourceSha": "4b8c62af07bab863280ade06d704ccd8a625c1ec",
+  "amendmentSha256": "a33458d8bec16c4bddea1a774f6ab38eb986a1bfa0ad13a73f18b7872283e988",
+  "originalProofConfigSha256": "7940d782a2a80e125a94bd01cd10196afccfa268643fca28c4cf99762ad63f61",
+  "scope": {
+    "chainId": 1,
+    "block": 20000000,
+    "address": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+    "topic": "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+  },
+  "requestCeiling": 10,
+  "requests": 10,
+  "providerCounts": {
+    "primary": 5,
+    "crosscheck": 5
+  },
+  "estimatedInfuraCredits": 500,
+  "paidBudgetUsd": 0,
+  "freeTierOwnerConfirmed": true,
+  "billingIndependentlyVerified": false,
+  "calls": [
+    {
+      "provider": "primary",
+      "method": "eth_chainId",
+      "requestNumber": 1,
+      "status": "verified",
+      "httpStatus": 200,
+      "monotonicSpacingMs": null
+    },
+    {
+      "provider": "crosscheck",
+      "method": "eth_chainId",
+      "requestNumber": 2,
+      "status": "verified",
+      "httpStatus": 200,
+      "monotonicSpacingMs": 1502
+    },
+    {
+      "provider": "primary",
+      "method": "eth_getBlockByNumber",
+      "requestNumber": 3,
+      "status": "verified",
+      "httpStatus": 200,
+      "monotonicSpacingMs": 1501
+    },
+    {
+      "provider": "crosscheck",
+      "method": "eth_getBlockByNumber",
+      "requestNumber": 4,
+      "status": "verified",
+      "httpStatus": 200,
+      "monotonicSpacingMs": 1501
+    },
+    {
+      "provider": "primary",
+      "method": "eth_getBlockByNumber",
+      "requestNumber": 5,
+      "status": "verified",
+      "httpStatus": 200,
+      "monotonicSpacingMs": 1503
+    },
+    {
+      "provider": "crosscheck",
+      "method": "eth_getBlockByNumber",
+      "requestNumber": 6,
+      "status": "verified",
+      "httpStatus": 200,
+      "monotonicSpacingMs": 1501
+    },
+    {
+      "provider": "primary",
+      "method": "eth_getLogs",
+      "requestNumber": 7,
+      "status": "verified",
+      "httpStatus": 200,
+      "monotonicSpacingMs": 1502
+    },
+    {
+      "provider": "crosscheck",
+      "method": "eth_getLogs",
+      "requestNumber": 8,
+      "status": "verified",
+      "httpStatus": 200,
+      "monotonicSpacingMs": 1502
+    },
+    {
+      "provider": "primary",
+      "method": "eth_getTransactionReceipt",
+      "requestNumber": 9,
+      "status": "verified",
+      "httpStatus": 200,
+      "monotonicSpacingMs": 1502
+    },
+    {
+      "provider": "crosscheck",
+      "method": "eth_getTransactionReceipt",
+      "requestNumber": 10,
+      "status": "verified",
+      "httpStatus": 200,
+      "monotonicSpacingMs": 1502
+    }
+  ],
+  "observations": {
+    "primary": {
+      "provider": "Infura",
+      "chainId": 1,
+      "finalized": {
+        "number": 26722893,
+        "hash": "0xbac970d77a327aec4d4d5759ff9a08f5d987fea5b476531c2aabe386a3f3c97d",
+        "parentHash": "0xb0b802b573fec2be6c21eb9d02cbbd9b0c6078ef9b2ad83922f014e91ddb52f6",
+        "timestamp": 1798389335
+      },
+      "historical": {
+        "number": 20000000,
+        "hash": "0xd24fd73f794058a3807db926d8898c6481e902b7edb91ce0d479d6760f276183",
+        "parentHash": "0xb390d63aac03bbef75de888d16bd56b91c9291c2a7e38d36ac24731351522bd1",
+        "timestamp": 1717281407
+      },
+      "logCount": 36,
+      "logDigest": "67db9827116f95b7fc90d2967be1f0254a2da4714bef73ca49ed1511d95a15ca",
+      "receiptVerified": true
+    },
+    "crosscheck": {
+      "provider": "Alchemy",
+      "chainId": 1,
+      "finalized": {
+        "number": 26722893,
+        "hash": "0xbac970d77a327aec4d4d5759ff9a08f5d987fea5b476531c2aabe386a3f3c97d",
+        "parentHash": "0xb0b802b573fec2be6c21eb9d02cbbd9b0c6078ef9b2ad83922f014e91ddb52f6",
+        "timestamp": 1798389335
+      },
+      "historical": {
+        "number": 20000000,
+        "hash": "0xd24fd73f794058a3807db926d8898c6481e902b7edb91ce0d479d6760f276183",
+        "parentHash": "0xb390d63aac03bbef75de888d16bd56b91c9291c2a7e38d36ac24731351522bd1",
+        "timestamp": 1717281407
+      },
+      "logCount": 36,
+      "logDigest": "67db9827116f95b7fc90d2967be1f0254a2da4714bef73ca49ed1511d95a15ca",
+      "receiptVerified": true
+    }
+  },
+  "previousAmendmentSha256": "721b0a7ee6c04c5dab7795950174c3a4df2c475adf409fe48e3397a0b6e1972a",
+  "estimatedAlchemyBillingCu": 120,
+  "estimatedAlchemyThroughputCu": 125,
+  "selectedLog": {
+    "transactionHash": "0xbb4b3fc2b746877dce70862850602f1d19bd890ab4db47e6b7ee1da1fe578a0d",
+    "logIndex": 0,
+    "logDigest": "d954ec0fbe7473975bf5dde66d2c2c724c23de72997e45291a50e50ee343d12c"
+  }
+}

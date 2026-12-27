@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const CONFIG = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../docs/bd-07-proof/proof-config.json'), 'utf8'));
-const ROOT = process.env.BD07_RESULTS_ROOT ? path.resolve(process.env.BD07_RESULTS_ROOT) : path.resolve(__dirname, '../../docs/bd-07-proof/results');
+let CONFIG = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../docs/bd-07-proof/proof-config.json'), 'utf8'));
+let ROOT = process.env.BD07_RESULTS_ROOT ? path.resolve(process.env.BD07_RESULTS_ROOT) : path.resolve(__dirname, '../../docs/bd-07-proof/results');
 fs.mkdirSync(ROOT, {recursive:true});
 
 const TOPIC = Object.freeze({
@@ -49,7 +49,8 @@ function digest(rows) {
 function canonicalJsonDigest(value) {
   return crypto.createHash('sha256').update(JSON.stringify(value, Object.keys(value).sort()), 'utf8').digest('hex');
 }
-const CONFIG_DIGEST = canonicalJsonDigest(CONFIG);
+let CONFIG_DIGEST = canonicalJsonDigest(CONFIG);
+let AMENDMENT=null;
 function read(p, fallback) {
   return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : fallback;
 }
@@ -114,7 +115,12 @@ function classifyRpcError(method, error) {
   const blockRange=/block range|block interval|fromblock.{0,80}toblock|toblock.{0,80}fromblock/i.test(message);
   const exceeded=/exceed|too (?:wide|large|long)|maximum|max(?:imum)? allowed|limit|at most|less than|more than|limited to/i.test(message);
   const resultCap=/query returned more than [0-9,. ]+ (?:results|logs)|(?:too many|more than [0-9,. ]+) (?:log results|logs|results)|(?:result|response|log) (?:size|count|limit).{0,60}(?:exceed|too large|maximum)|(?:maximum|max) (?:number of )?(?:logs|results)/i.test(message);
-  if (method==='eth_getLogs' && rangeCode && ((blockRange && exceeded) || resultCap)) {
+  // Infura documents this exact JSON-RPC duration-limit message as a
+  // query constraint remediated by reducing the block interval. It is
+  // allowed only under the authenticated Infura amendment, not generic
+  // HTTP/network timeout or arbitrary provider error.
+  const infuraDuration=AMENDMENT && error.code===-32005 && message==='query timeout exceeded';
+  if (method==='eth_getLogs' && rangeCode && ((blockRange && exceeded) || resultCap || infuraDuration)) {
     return rpcError('RANGE_OVER_LIMIT',details);
   }
   return rpcError('PROVIDER_FAILURE', {...details,retryable:error.code===-32603});
@@ -160,32 +166,48 @@ class Rpc {
     this.openCircuits = new Set();
     this.state = read(paths.budget, {requests: 0, failures: 0});
     this.totalBudgetPath=path.join(ROOT,'budget-state-total.json');
-    this.total=read(this.totalBudgetPath,{requests:0,failures:0});
+    this.total=read(this.totalBudgetPath,AMENDMENT?AMENDMENT.policy.initialTotal(CONFIG_DIGEST):{requests:0,failures:0});
+    if(AMENDMENT){
+      AMENDMENT.policy.validateTotal(this.total,CONFIG_DIGEST);
+      if(!Number.isSafeInteger(this.state.requests)||this.state.requests<0||!Number.isSafeInteger(this.state.failures)||
+        this.state.failures<0||this.state.failures>this.state.requests||this.state.requests>this.total.requests)
+        throw rpcError('BUDGET_STATE_INVALID');
+    }
     if (this.state.requests > CONFIG.requestBudget || this.total.requests > CONFIG.requestBudget) {
       throw new Error('BUDGET_STATE_INVALID');
     }
   }
-  consumeBudget(method) {
+  consumeBudget(method,endpoint) {
     if (this.total.requests >= CONFIG.requestBudget) {
       atomicWrite(this.paths.budget, this.state);
       const err = new Error('BUDGET_EXHAUSTED');
       err.code = 'BUDGET_EXHAUSTED';
       throw err;
     }
+    if(AMENDMENT){
+      const role=endpoint===CONFIG.rpc.url?'primary':'crosscheck';
+      this.total=AMENDMENT.policy.consume(this.total,CONFIG_DIGEST,method,role);
+    }else this.total.requests += 1;
     this.state.requests += 1;
-    this.total.requests += 1;
     atomicWrite(this.totalBudgetPath,this.total);
     atomicWrite(this.paths.budget, this.state);
     return this.state.requests;
   }
   async attempt(method, params, endpoint, attemptNumber) {
-    const requestNumber = this.consumeBudget(method);
+    // Each amended call waits at least 1.5s from entry, including the first
+    // call of each process. Workflow modes run serially, so a process
+    // boundary cannot shorten the response-to-next-start minimum.
+    if(AMENDMENT){
+      if(this.total.requests>=CONFIG.requestBudget)throw rpcError('BUDGET_EXHAUSTED');
+      await AMENDMENT.policy.pace();
+    }
+    const requestNumber = this.consumeBudget(method,endpoint);
     const started = Date.now();
     let httpStatus=null;
     try {
       let res;
       try {
-        res=await fetch(endpoint, {
+        res=await fetch(AMENDMENT?AMENDMENT.resolveEndpoint(endpoint):endpoint, {
           method:'POST',
           signal:AbortSignal.timeout(15000),
           redirect:'error',
@@ -228,7 +250,13 @@ class Rpc {
         }
         throw classifyRpcError(method,body.error);
       }
-      return validatedRpcResult(method,params,body.result);
+      const result=validatedRpcResult(method,params,body.result);
+      if(AMENDMENT)logTelemetry(this.paths.telemetry,{
+        type:'rpc',method,requestNumber,cumulativeRequestNumber:this.total.requests,
+        endpoint:endpoint===CONFIG.rpc.url?'primary':'independent',code:'VERIFIED_TRANSPORT',
+        httpStatus,elapsedMs:Date.now()-started
+      });
+      return result;
     } catch (error) {
       this.state.failures += 1;
       this.total.failures += 1;
@@ -633,12 +661,23 @@ async function discoverPools(rpc) {
   return {pools:[...byPool.values()].sort((a,b)=>a.creationBlock-b.creationBlock||a.logIndex-b.logIndex),coverage};
 }
 
+function checkAdmission(pools,events=[]){
+  if(!AMENDMENT)return;
+  const bound=AMENDMENT.policy.lowerBound(pools,events);
+  atomicWrite(path.join(ROOT,'budget-admission-latest.json'),bound);
+  if(!bound.feasibleLowerBound){
+    const error=rpcError('BUDGET_ADMISSION_BLOCKED');
+    error.coverage=[makeCoverage('budget','original-proof',null,CONFIG.fromBlock,CONFIG.toBlock,'UNKNOWN',error.code)];
+    throw error;
+  }
+}
 function assertDiscoveryCoverage(discovery) {
   assertNoCoverageUnknown(discovery.coverage);
   assertCompleteCoverage(discovery.coverage,[
     {scopeType:'factory',scopeId:CONFIG.factories.v2,topic:TOPIC.v2Created,from:CONFIG.fromBlock,to:CONFIG.toBlock},
     {scopeType:'factory',scopeId:CONFIG.factories.v3,topic:TOPIC.v3Created,from:CONFIG.fromBlock,to:CONFIG.toBlock}
   ]);
+  checkAdmission(discovery.pools);
 }
 
 async function scanPools(rpc, pools, checkpointState, checkpointPath, stopAfterPools = null) {
@@ -658,6 +697,7 @@ async function scanPools(rpc, pools, checkpointState, checkpointPath, stopAfterP
     const logs=await adaptiveLogs(rpc,{scopeType:'pool',scopeId:pool.poolAddress,topic,from,to:CONFIG.toBlock},state.coverage);
     assertNoCoverageUnknown(state.coverage);
     assertCompleteCoverage(state.coverage,[{scopeType:'pool',scopeId:pool.poolAddress,topic,from,to:CONFIG.toBlock}]);
+    checkAdmission(pools,[...state.rows,...logs]);
     const newRows=[];
     for(const log of logs) {
       try {
@@ -665,6 +705,10 @@ async function scanPools(rpc, pools, checkpointState, checkpointPath, stopAfterP
         newRows.push(decodeSwap(log,pool));
       } catch(error) {
         state.coverage.push(makeCoverage('pool',pool.poolAddress,topic,log.blockNumber,log.blockNumber,'UNKNOWN',error.code||'DECODE_FAILURE'));
+        if(AMENDMENT&&error.code==='BUDGET_EXHAUSTED'){
+          error.coverage=state.coverage.filter(x=>x.status!=='COMPLETE');
+          throw error;
+        }
       }
     }
     state.rows=upsertRows(state.rows,newRows);
@@ -683,8 +727,25 @@ async function scanPools(rpc, pools, checkpointState, checkpointPath, stopAfterP
   return {interrupted:false,state};
 }
 
+function assertAmendedSequence(mode){
+  if(!AMENDMENT)return;
+  const exists=name=>fs.existsSync(path.join(ROOT,name));
+  const total=exists('budget-state-total.json');
+  if(mode==='clean-1'){
+    if(total||exists('budget-state-clean-1.json')||exists('clean-1.json'))throw rpcError('BUDGET_STATE_INVALID');
+  }else if(!total)throw rpcError('BUDGET_STATE_INVALID');
+  if(mode==='clean-2' && (!exists('clean-1.json')||exists('budget-state-clean-2.json')||exists('clean-2.json')))
+    throw rpcError('AMENDED_SEQUENCE_INVALID');
+  if(mode==='interrupted' && (!exists('clean-1.json')||!exists('clean-2.json')||exists('budget-state-interrupted.json')||exists('recovery-checkpoint.json')))
+    throw rpcError('AMENDED_SEQUENCE_INVALID');
+  if(mode==='resume' && (!exists('interrupted.json')||!exists('budget-state-interrupted.json')||!exists('recovery-checkpoint.json')||exists('resumed.json')||exists('failure-resume.json')))
+    throw rpcError('AMENDED_SEQUENCE_INVALID');
+  if(mode==='finalize' && (!exists('clean-1.json')||!exists('clean-2.json')||!exists('resumed.json')||!exists('interrupted.json')))
+    throw rpcError('AMENDED_SEQUENCE_INVALID');
+}
 async function runMode(mode) {
   if(!MODES.has(mode)) throw new Error('UNKNOWN_MODE');
+  assertAmendedSequence(mode);
   const paths=newRunPaths(mode);
   if(mode==='resume' || mode==='interrupted') {
     // shared durable budget/checkpoint
@@ -790,6 +851,17 @@ async function runMode(mode) {
     }
     const total=read(path.join(ROOT,'budget-state-total.json'),null);
     if(!total || total.requests>CONFIG.requestBudget) throw new Error('CUMULATIVE_BUDGET_INVALID');
+    if(AMENDMENT){
+      AMENDMENT.policy.validateTotal(total,CONFIG_DIGEST);
+      if(total.crosscheck.requests<6||total.crosscheck.requests>12)throw rpcError('PROOF_EVIDENCE_INCOMPLETE');
+      const modeRequests=[a,b,r].map(x=>x.requestCounts);
+      if(modeRequests.some(x=>!Number.isSafeInteger(x?.requests)||!Number.isSafeInteger(x?.failures)) ||
+        modeRequests.reduce((sum,x)=>sum+x.requests,0)!==total.requests ||
+        modeRequests.reduce((sum,x)=>sum+x.failures,0)!==total.failures ||
+        r.requestCounts.cumulativeRequests!==total.requests ||
+        r.requestCounts.cumulativeFailures!==total.failures)
+        throw rpcError('CUMULATIVE_BUDGET_INVALID');
+    }
     const pairs={
       clean1_vs_clean2_event:[a.canonicalEventDigest,b.canonicalEventDigest],
       clean1_vs_resumed_event:[a.canonicalEventDigest,r.canonicalEventDigest],
@@ -806,6 +878,14 @@ async function runMode(mode) {
     if(a.observedHeaderDigest!==b.observedHeaderDigest || a.observedHeaderDigest!==r.observedHeaderDigest) throw new Error('HEADER_DIGEST_MISMATCH');
     atomicWrite(path.join(ROOT,'dataset-manifest.json'),{
       config:CONFIG,
+      ...(AMENDMENT?{providerAmendment:{
+        schema:'weaver-bd07-full-proof-provider-amendment/v1',amendmentSha256:AMENDMENT.amendmentSha256,
+        originalProofConfigSha256:AMENDMENT.policy.EXPECTED.originalProofConfigSha256,
+        capabilityReceiptSha256:AMENDMENT.policy.EXPECTED.capabilityReceiptSha256,
+        crosscheckScope:AMENDMENT.policy.EXPECTED.crosscheckScope,
+        freeTierOwnerConfirmed:true,billingIndependentlyVerified:false,paidBudgetUsd:0,
+        proofAssertionsPassed:true,ownerAcceptance:'pending-review'
+      }}:{}),
       paths:{
         clean1:a.requestCounts,
         clean2:b.requestCounts,
@@ -831,7 +911,7 @@ async function runMode(mode) {
       },
       cumulativeRequestCounts:total,
       crossChecks:{clean1:a.crossChecks,clean2:b.crossChecks,resumed:r.crossChecks},
-      costUsd:0,
+      ...(AMENDMENT?{paidBudgetUsd:0,billingIndependentlyVerified:false}:{costUsd:0}),
       economicBuyerClassification:false
     });
     return true;
@@ -852,7 +932,7 @@ async function main() {
     if(MODES.has(mode)) {
       const paths=newRunPaths(mode);
       atomicWrite(path.join(ROOT,'failure-'+mode+'.json'),{
-        mode,completed:false,code:error.code||error.message,
+        mode,completed:false,code:AMENDMENT?safeFailureCode(error):error.code||error.message,
         unknownCoverage:(error.coverage||[]).filter(c=>c.status!=='COMPLETE'),
         requestCounts:read(paths.budget,{requests:0,failures:0}),
         cumulativeRequestCounts:read(path.join(ROOT,'budget-state-total.json'),{requests:0,failures:0})
@@ -862,6 +942,24 @@ async function main() {
   }
 }
 
+function safeFailureCode(error){
+  const code=error?.code||error?.message;
+  // Fixed internal tokens only, never exception text, URLs or response data.
+  return typeof code==='string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(code)?code:'AMENDED_PROOF_FAILURE';
+}
+async function amendedMain(){
+  try{
+    const policy=require('./full-proof-amendment.js');
+    const authorization=policy.authorize(process.env,CONFIG);
+    AMENDMENT={...authorization,policy};CONFIG=authorization.config;CONFIG_DIGEST=authorization.digest;
+    ROOT=process.env.BD07_RESULTS_ROOT?path.resolve(process.env.BD07_RESULTS_ROOT):path.resolve(__dirname,'../../docs/bd-07-proof/results-infura-alchemy-v1');
+    fs.mkdirSync(ROOT,{recursive:true});
+    await main();
+  }catch(error){
+    console.error(safeFailureCode(error));
+    process.exitCode=1;
+  }
+}
 if (require.main === module) {
   main().catch(error => {
     console.error(error.stack || String(error));
@@ -870,7 +968,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  CONFIG, TOPIC, word, decodeSwap, decodePool, signed256, signed24,
+  amendedMain, CONFIG, TOPIC, word, decodeSwap, decodePool, signed256, signed24,
   canonicalDigest, canonicalPoolDigest, canonicalCoverageDigest, eventId, counts, requirePositive, assertCompleteCoverage,
   validateReceipt, atomicCheckpoint, readCheckpoint, makeCoverage, upsertRows
 };

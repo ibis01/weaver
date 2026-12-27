@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T16:36:33Z'
+verifiedAt: '2026-12-27T17:01:19Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # News snapshot maintenance: one review branch, no forced or direct main pushes.
@@ -58,6 +58,33 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07FullProofProviderAmendment:
+    at: '2026-12-27T17:01:19Z'
+    claimClass: built
+    source: 'Proposed separate Infura/Alchemy full-proof amendment'
+    evidenceRef:
+      - docs/bd-07-proof/full-proof-provider-amendment-v1.md
+      - docs/bd-07-proof/capability-evidence/run-52140439811-provider-capability-v2.json
+    note: >-
+      V2 capability run 52140439811 passed ten requests and both receipts.
+      The distinct full-proof amendment preserves original scope and
+      independent V2/V3 receipt acceptance, adds a hard cumulative cap
+      and optimistic admission check, and remains unexecuted. Actual
+      data volume and billing are unverified. No full proof pass claimed.
+
+  bd07CapabilityV2WorkflowRegistration:
+    at: '2026-12-27T16:39:48Z'
+    claimClass: built
+    source: '.github/workflows/bd-07-capability-v2.yml'
+    note: >-
+      Register only the separately reviewed manual-only v2 workflow,
+      identical to the capability branch workflow. Exact reviewed proof
+      branch and SHA plus free-plan confirmation are required; main and
+      ordinary pushes cannot execute the probe. V1 registration, frozen
+      evidence and proof parameters remain unchanged. No probe executed
+      and no capability or full-proof pass claimed.
+
 
   bd07ProviderAmendmentV2:
     at: '2026-12-27T16:36:33Z'
