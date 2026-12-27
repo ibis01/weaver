@@ -1,0 +1,86 @@
+{
+  "schema": "weaver-bd07-group-width-capability/v1",
+  "sourceSha": "0dafa51debe7bde3f0b93f209afb3c100d3a2945",
+  "sampleManifestSha256": "0e32027c2f6bc0597a03a6b3ce49b40eff116bb312c075847561855754938cb8",
+  "sourceStageZipSha256": "ab836219f5cd6accd1afc89f9e5ee397af8e490e4828cbd769b466acc784f60b",
+  "sourceCheckpointSha256": "f27ccd9c3ed97e59d3ab226fd606fdf63abebb1060c3106b40c6dadf9b91cda9",
+  "status": "group-width-capability-passed",
+  "completed": true,
+  "originalFullProofAccepted": false,
+  "originalStageAccepted": false,
+  "captureReplayAccepted": false,
+  "scope": {
+    "chainId": 1,
+    "fromBlock": 20000750,
+    "toBlock": 20000999,
+    "poolCount": 44,
+    "halfCounts": [
+      22,
+      22
+    ],
+    "topic": "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822"
+  },
+  "limits": {
+    "requests": 4,
+    "estimatedInfuraCredits": 770,
+    "paidBudgetUsd": 0,
+    "minSpacingMs": 2500,
+    "timeoutMs": 30000,
+    "maxBodyBytes": 16777216
+  },
+  "requests": 4,
+  "httpEnvelopes": 4,
+  "estimatedInfuraCredits": 770,
+  "freeTierOwnerConfirmed": true,
+  "billingIndependentlyVerified": false,
+  "calls": [
+    {
+      "id": 1,
+      "method": "eth_chainId",
+      "status": "verified",
+      "httpStatus": 200,
+      "spacingMs": null,
+      "filterAddressCount": null
+    },
+    {
+      "id": 2,
+      "method": "eth_getLogs",
+      "status": "verified",
+      "httpStatus": 200,
+      "spacingMs": 2503,
+      "filterAddressCount": 44
+    },
+    {
+      "id": 3,
+      "method": "eth_getLogs",
+      "status": "verified",
+      "httpStatus": 200,
+      "spacingMs": 2503,
+      "filterAddressCount": 22
+    },
+    {
+      "id": 4,
+      "method": "eth_getLogs",
+      "status": "verified",
+      "httpStatus": 200,
+      "spacingMs": 2502,
+      "filterAddressCount": 22
+    }
+  ],
+  "observations": {
+    "groupedCount": 1914,
+    "groupedDigest": "e153d2af8a8d41290e46717e59c74bda8d109213e22c44d3bbe2ad8bb0187c92",
+    "halfCounts": [
+      1766,
+      148
+    ],
+    "halfDigests": [
+      "006494ac226e5c93e385017ac04f2672e710788c5835b148c9f34234d7d204bd",
+      "0445655a682606d0fd5a412aba73b8ea8a4c3e447fb1f177a32139adaa159f71"
+    ],
+    "unionCount": 1914,
+    "unionDigest": "e153d2af8a8d41290e46717e59c74bda8d109213e22c44d3bbe2ad8bb0187c92",
+    "uniqueSwapBlocks": 240,
+    "uniqueSwapTransactions": 1805
+  }
+}

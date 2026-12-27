@@ -78,11 +78,14 @@ function projection(records){
   at++;return record;
  }));
 }
-async function acquireFixture({transport,clock,pause}={}){
+async function acquireCore({transport,clock,pause,knownMinimum=null,registryCheck=null,inventoryCheck=null}={},kind='fixture'){
+ const fixture=kind==='fixture';requireThat(fixture||kind==='guarded-transcript','ACQUISITION_MODE_INVALID');
+ requireThat(!fixture||(!knownMinimum&&!registryCheck&&!inventoryCheck),'ACQUISITION_MODE_INVALID');
+ if(knownMinimum)requireThat(['rootLogQueries','primaryHeaders','independentBulkReceipts'].every(k=>int(knownMinimum[k])),'PRIOR_ADMISSION_INVALID');
  requireThat(typeof transport==='function'&&typeof clock==='function'&&typeof pause==='function','OFFLINE_FIXTURE_TRANSPORT_REQUIRED');
  let ledger=E.budget(),lastCompleted=null,lastClock=null,origin=null,capturedResultBytes=0;
  const attempts=[],rootResults=[],partitions=[],admissions=[],pools=new Map(),factories=[],swaps=[],factoryIds=new Set(),swapIds=new Set();
- const state={schema:'weaver-bd07-fixture-acquisition/v1',fixtureOnly:true,liveCalls:0,planSha256:E.PLAN_SHA,e1ArchiveSha256:E1_ZIP,e1ReceiptSha256:E1_JSON,
+ const state={...(fixture?{schema:'weaver-bd07-fixture-acquisition/v1',fixtureOnly:true,liveCalls:0}:{schema:'weaver-bd07-guarded-transport-transcript/v1',transportTranscriptOnly:true}),planSha256:E.PLAN_SHA,e1ArchiveSha256:E1_ZIP,e1ReceiptSha256:E1_JSON,
   originalFullProofAccepted:false,originalStageAccepted:false,liveCaptureAccepted:false,completed:false,status:'blocked',scope:{chainId:1,fromBlock:P.fromBlock,toBlock:P.toBlock},
   caps:CAP,attempts,partitions,admissions};
  const weighted={primary:[],independent:[]};
@@ -116,10 +119,14 @@ async function acquireFixture({transport,clock,pause}={}){
   ledger=next;const a={seq:id,role,method,params,issuedAtMs,completedAtMs:null,httpStatus:null,outcome:'blocked'};attempts.push(a);
   let reply;
   try{reply=await transport({id,jsonrpc:'2.0',role,method,params:structuredClone(params)});}
-  catch{a.outcome='TRANSPORT_FAILURE';fail('TRANSPORT_FAILURE');}
+  catch(error){
+   const safe=['WALL_TIME_EXHAUSTED','RPC_TIMEOUT','NETWORK_OR_REDIRECT_FAILURE','RESPONSE_TOO_LARGE','NON_JSON_RESPONSE','RPC_ENVELOPE_INVALID','RPC_RESULT_INVALID','RPC_REQUEST_NOT_ALLOWED','ENDPOINT_INVALID','INVALID_RPC_ERROR'];
+   a.outcome=!fixture&&safe.includes(error?.code)?error.code:'TRANSPORT_FAILURE';fail(a.outcome);
+  }
   a.completedAtMs=now();lastCompleted=a.completedAtMs;
   a.httpStatus=Number.isInteger(reply?.httpStatus)&&reply.httpStatus>=100&&reply.httpStatus<=599?reply.httpStatus:null;
-  if(a.httpStatus!==200){a.outcome=a.httpStatus===429?'RATE_LIMITED':a.httpStatus===402?'PAYMENT_REQUIRED':'HTTP_PROVIDER_FAILURE';fail(a.outcome);}
+  if(a.httpStatus!==200){if(!fixture)a.retryAfterPresent=reply?.retryAfterPresent===true;
+   a.outcome=a.httpStatus===429?'RATE_LIMITED':a.httpStatus===402?'PAYMENT_REQUIRED':[401,403].includes(a.httpStatus)?'AUTH_REFUSED':'HTTP_PROVIDER_FAILURE';fail(a.outcome);}
   const b=reply.body;
   requireThat(obj(b)&&b.id===id&&b.jsonrpc==='2.0'&&Object.hasOwn(b,'result')!==Object.hasOwn(b,'error'),'RPC_ENVELOPE_INVALID');
   if(Object.hasOwn(b,'error')){
@@ -141,9 +148,18 @@ async function acquireFixture({transport,clock,pause}={}){
   a.outcome='success';a.result=structuredClone(result);
   return {split:false,result};
  }
- function knownWork(pendingLogs){
+ function knownWork(pendingLogs,currentRootAccounted=0){
   const metrics=planMetrics(pools,factories,swaps);
-  return [...Array.from({length:pendingLogs},()=>logical('primary','eth_getLogs')),...metrics.work];
+  // Before live reads, reserve previously proven disjoint-window block
+  // lower bounds; replace each by larger actually observed cardinality.
+  // The current root call is separately metered by issue().
+  const rootsDone=rootResults.filter(x=>x.method==='eth_getLogs').length;
+  const logs=Math.max(pendingLogs,(knownMinimum?.rootLogQueries??0)-rootsDone-currentRootAccounted);
+  const supplementHeaders=Math.max(0,(knownMinimum?.primaryHeaders??0)-metrics.blocks.length);
+  const supplementReceipts=Math.max(0,(knownMinimum?.independentBulkReceipts??0)-metrics.swapBlocks.length);
+  return [...Array.from({length:logs},()=>logical('primary','eth_getLogs')),...metrics.work,
+   ...Array.from({length:supplementHeaders},()=>logical('primary','eth_getBlockByNumber')),
+   ...Array.from({length:supplementReceipts},()=>logical('independent','eth_getBlockReceipts'))];
  }
  async function direct(role,method,params,reserved){
   const r=await issue(role,method,params,reserved);
@@ -167,7 +183,7 @@ async function acquireFixture({transport,clock,pause}={}){
    // discovery. Recompute after each successful leaf, never ignore pending
    // known validation simply because the second factory is not known yet.
    if(kind==='factory')pending+=E.planShards([...pools.values()]).length;
-   const result=await issue('primary','eth_getLogs',rangeParams(s),knownWork(pending));
+   const result=await issue('primary','eth_getLogs',rangeParams(s),knownWork(pending,1));
    if(result.split){
     const children=split(s);assertPartition(s,children);
     reserve(knownWork(pending+children.length),'split-admission');
@@ -183,7 +199,7 @@ async function acquireFixture({transport,clock,pause}={}){
    // Observed blocks create mandatory downstream work. Reserve immediately
    // at the newly known lower bound, before issuing any additional call.
    const updated=remainingRoots+queue.length+(kind==='factory'?E.planShards([...pools.values()]).length:0);
-   reserve(knownWork(updated),'post-leaf-admission');
+   reserve(knownWork(updated,queue.length===0?1:0),'post-leaf-admission');
   }
   // Each accepted root is an exhaustive terminal partition of time × address.
   // Derived aggregate is used only for offline semantic projection, not a
@@ -199,9 +215,12 @@ async function acquireFixture({transport,clock,pause}={}){
   }
   for(const [i,v] of ['v2','v3'].entries())await scanRoot(initRange(P.factories[v],T[v+'Created'],P.fromBlock,P.toBlock),'factory',v,1-i);
   requireThat(pools.size>0,'EMPTY_POOL_REGISTRY');
+  if(registryCheck)registryCheck([...pools.values()]);
   const roots=E.planShards([...pools.values()]);
   for(const [i,s] of roots.entries())await scanRoot(initRange(s.params[0].address,s.params[0].topics[0],s.lo,s.hi),'swap',s.version,roots.length-i-1);
   const metrics=planMetrics(pools,factories,swaps);
+  if(knownMinimum)requireThat(metrics.blocks.length>=knownMinimum.primaryHeaders&&metrics.swapBlocks.length>=knownMinimum.independentBulkReceipts,'PRIOR_OBSERVED_BLOCK_INVENTORY_MISMATCH');
+  if(inventoryCheck)inventoryCheck(rootResults,metrics);
   requireThat(metrics.chosen.every(Boolean),'EMPTY_OR_MISSING_PROTOCOL_RESULTS');
   // E0 v1 disallows duplicate request evidence. Refuse a shared first
   // transaction rather than altering its frozen deterministic selection.
@@ -233,15 +252,21 @@ async function acquireFixture({transport,clock,pause}={}){
   state.projectedFixture=projected;state.projectedFixtureDigest=E.digest(projected);
   state.canonicalEventDigest=E.digest(verified.rows);state.canonicalPoolDigest=E.digest(verified.pools);state.canonicalCoverageDigest=E.digest(verified.coverage);
   state.counts={pools:verified.pools.length,events:verified.rows.length,coverage:verified.coverage.length};
-  state.status='fixture-acquisition-passed';state.completed=true;
+  state.status=fixture?'fixture-acquisition-passed':'transport-acquisition-complete';state.completed=true;
  }catch(error){state.failure=typeof error?.code==='string'?error.code:'OFFLINE_ADAPTER_FAILURE';}
- state.estimatedFixtureLedger=ledger;state.capturedResultBytes=capturedResultBytes;
+ state[fixture?'estimatedFixtureLedger':'estimatedTransportLedger']=ledger;state.capturedResultBytes=capturedResultBytes;
  return {...state,manifestDigest:E.digest(state)};
 }
-function assertManifest(pack){
- requireThat(obj(pack)&&pack.fixtureOnly===true&&pack.liveCalls===0&&pack.schema==='weaver-bd07-fixture-acquisition/v1'&&pack.planSha256===E.PLAN_SHA,'ACQUISITION_MANIFEST_INVALID');
+const acquireFixture=options=>acquireCore(options,'fixture');
+// Transport transcript deliberately makes no live/fixture evidentiary claim.
+// Guarded E3 envelope separately records whether it used mock or authorized actual transport.
+const acquireGuardedTranscript=options=>acquireCore(options,'guarded-transcript');
+function assertManifest(pack,kind='fixture'){
+ const fixture=kind==='fixture';
+ const correct=fixture?pack?.fixtureOnly===true&&pack.liveCalls===0&&pack.schema==='weaver-bd07-fixture-acquisition/v1':pack?.transportTranscriptOnly===true&&pack.schema==='weaver-bd07-guarded-transport-transcript/v1';
+ requireThat(obj(pack)&&correct&&pack.planSha256===E.PLAN_SHA,'ACQUISITION_MANIFEST_INVALID');
  const {manifestDigest,...body}=pack;requireThat(E.digest(body)===manifestDigest&&eq(pack.caps,CAP)&&pack.e1ArchiveSha256===E1_ZIP&&pack.e1ReceiptSha256===E1_JSON,'ACQUISITION_MANIFEST_DIGEST_MISMATCH');
- requireThat(pack.completed&&pack.status==='fixture-acquisition-passed'&&pack.originalFullProofAccepted===false&&pack.originalStageAccepted===false&&pack.liveCaptureAccepted===false,'ACQUISITION_NOT_COMPLETE');
+ requireThat(pack.completed&&pack.status===(fixture?'fixture-acquisition-passed':'transport-acquisition-complete')&&pack.originalFullProofAccepted===false&&pack.originalStageAccepted===false&&pack.liveCaptureAccepted===false,'ACQUISITION_NOT_COMPLETE');
  requireThat(pack.projectedFixtureDigest===E.digest(pack.projectedFixture),'PROJECTION_DIGEST_MISMATCH');
  // Audit exact request/attempt ledger independently of the E0 projection.
  let ledger=E.budget(),bytes=0;for(const [i,a] of pack.attempts.entries()){
@@ -254,18 +279,23 @@ function assertManifest(pack){
   if(Object.hasOwn(a,'result')){const n=Buffer.byteLength(JSON.stringify(a.result));requireThat(n<=CAP.maxResponseBytes,'RESPONSE_TOO_LARGE');bytes+=n;}
   ledger=E.debit(ledger,a.role,[a.method]);
  }
- requireThat(eq(ledger,pack.estimatedFixtureLedger)&&bytes===pack.capturedResultBytes&&bytes<=CAP.maxCapturedResultBytes,'ATTEMPT_LEDGER_MISMATCH');
+ requireThat(eq(ledger,pack[fixture?'estimatedFixtureLedger':'estimatedTransportLedger'])&&bytes===pack.capturedResultBytes&&bytes<=CAP.maxCapturedResultBytes,'ATTEMPT_LEDGER_MISMATCH');
  const v=E.verifyCapture(pack.projectedFixture,{validatedLeafProjection:true});
  requireThat(pack.canonicalEventDigest===E.digest(v.rows)&&pack.canonicalPoolDigest===E.digest(v.pools)&&pack.canonicalCoverageDigest===E.digest(v.coverage),'PROJECTION_SEMANTIC_MISMATCH');
  return v;
 }
-async function verifyFixture(pack){
- assertManifest(pack);
+async function verifyCore(pack,kind='fixture',checks={}){
+ assertManifest(pack,kind);
  // Re-execute deterministic acquisition from immutable attempt transcript
  // using only its exact requested method/params, reconstructing classified
  // provider range errors. No network or mutable transport is accessed.
  let cursor=0,time=0;
- const rebuilt=await acquireFixture({clock:()=>time,pause:async ms=>{time+=ms;},transport:async req=>{
+ const rebuilt=await acquireCore({...checks,clock:()=>time,pause:async ms=>{
+  // Replay a real monotonic transcript's observed timer overshoot, not
+  // the minimum ideal interval. The immutable timing audit independently
+  // ensures this value satisfies all safety constraints.
+  time=kind==='fixture'?time+ms:Math.max(time+ms,pack.attempts[cursor]?.issuedAtMs??0);
+ },transport:async req=>{
   const a=pack.attempts[cursor++];requireThat(a&&a.seq===req.id&&a.role===req.role&&a.method===req.method&&eq(a.params,req.params),'TRANSCRIPT_REQUEST_MISMATCH');
   requireThat(time===a.issuedAtMs,'TRANSCRIPT_TIMING_MISMATCH');time=a.completedAtMs;
   if(a.outcome==='success')return {httpStatus:200,body:envelope(req.id,a.result)};
@@ -273,9 +303,11 @@ async function verifyFixture(pack){
    message:a.outcome==='QUERY_DURATION_LIMIT'?'query timeout exceeded':'query returned more than 10000 results'}}};
   if(a.outcome==='QUERY_RESULT_CAP')return {httpStatus:200,body:envelope(req.id,a.result)};
   fail('UNREPLAYABLE_CLASSIFIED_ATTEMPT');
- }});
+ }},kind);
  requireThat(cursor===pack.attempts.length&&eq(rebuilt,pack),'TRANSCRIPT_REPLAY_MISMATCH');return true;
 }
+const verifyFixture=pack=>verifyCore(pack,'fixture');
+const verifyGuardedTranscript=(pack,checks={})=>verifyCore(pack,'guarded-transcript',checks);
 async function replayFixture(pack,mode,checkpoint=null){
  await verifyFixture(pack);
  const result=E.offlineReplay(pack.projectedFixture,mode,mode==='resume'?checkpoint?.projectionCheckpoint:null,{validatedLeafProjection:true});
@@ -304,4 +336,4 @@ async function cli(){
  atomic(path.join(dir,mode+'.json'),await replayFixture(pack,mode,mode==='resume'?JSON.parse(fs.readFileSync(ck,'utf8')):null));
 }
 if(require.main===module)cli().catch(error=>{console.error(error.code||'E2_OFFLINE_REPLAY_FAILURE');process.exitCode=1;});
-module.exports={CAP,acquireFixture,verifyFixture,replayFixture,split,initRange,rangeError};
+module.exports={CAP,acquireFixture,verifyFixture,replayFixture,acquireGuardedTranscript,verifyGuardedTranscript,split,initRange,rangeError};
