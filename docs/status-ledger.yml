@@ -23,9 +23,10 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T17:32:08Z'
+verifiedAt: '2026-12-27T18:25:37Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
+# SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
 # News snapshot maintenance: one review branch, no forced or direct main pushes.
 # Branch-reconciliation maintenance: see docs/audits/branch-reconciliation-2026-12-27.md.
 # --- WA-01 research lineage recovery ----------------------------------
@@ -58,6 +59,34 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07StageBlockedEfficiencyStudy:
+    at: '2026-12-27T18:15:58Z'
+    claimClass: built
+    source: 'Exact stage failure archive and offline provider efficiency proposal'
+    evidenceRef:
+      - docs/bd-07-proof/run-52148439486-stage-diagnostic.md
+      - docs/bd-07-proof/efficiency-study-after-stage-v1.md
+      - docs/bd-07-proof/capture-replay-contract-v1.md
+    note: >-
+      Stage blocked at 371 successful requests and lower bound 2045;
+      445 partial V2 rows, no completed replay or independent receipts.
+      Both original and stage remain BLOCKED. Separate capture-once
+      offline replay fixture contract is implemented in isolation,
+      no live capture driver, production collector, provider/acceptance
+      change, new live run or scope shrink.
+
+  bd07LeadingPrefixStageWorkflowRegistration:
+    at: '2026-12-27T17:45:21Z'
+    claimClass: built
+    source: '.github/workflows/bd-07-stage-leading-prefix-v1.yml'
+    note: >-
+      Register only the separately reviewed manual-only workflow for
+      the fixed leading 1000-block stage. Main/push cannot execute it;
+      exact stage branch, approved SHA and free-plan confirmation
+      required. Original 10000-block proof remains blocked; no stage
+      or full proof executed or accepted by this registration.
+
 
   bd07LeadingPrefixStageCandidate:
     at: '2026-12-27T17:32:08Z'

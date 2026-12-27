@@ -1,0 +1,275 @@
+{
+  "schema": "sc-w01-offline/v1",
+  "mode": "--pilot",
+  "environment": {
+    "node": "v22.23.3",
+    "platform": "linux",
+    "arch": "x64",
+    "cpuCount": 9,
+    "totalMemoryBytes": 10451398656
+  },
+  "scope": "in-process handlers and fictional VM; not deployed capacity",
+  "cacheRuns": [
+    {
+      "iteration": 0,
+      "cold": {
+        "samples": 50,
+        "p50ms": 48.057,
+        "p95ms": 52.65,
+        "p99ms": 59.384,
+        "throughputPerSec": 830.3,
+        "statuses": {
+          "200": 50
+        },
+        "cacheStates": {
+          "MISS": 50
+        }
+      },
+      "warm": {
+        "samples": 50,
+        "p50ms": 16.444,
+        "p95ms": 18.133,
+        "p99ms": 18.239,
+        "throughputPerSec": 1967.9,
+        "statuses": {
+          "200": 50
+        },
+        "cacheStates": {
+          "HIT": 50
+        }
+      },
+      "upstreamCalls": 1,
+      "kvReads": 100,
+      "cacheWrites": 50
+    },
+    {
+      "iteration": 1,
+      "cold": {
+        "samples": 50,
+        "p50ms": 25.328,
+        "p95ms": 28.631,
+        "p99ms": 28.74,
+        "throughputPerSec": 1726.1,
+        "statuses": {
+          "200": 50
+        },
+        "cacheStates": {
+          "MISS": 50
+        }
+      },
+      "warm": {
+        "samples": 50,
+        "p50ms": 14.698,
+        "p95ms": 15.454,
+        "p99ms": 15.557,
+        "throughputPerSec": 2315.6,
+        "statuses": {
+          "200": 50
+        },
+        "cacheStates": {
+          "HIT": 50
+        }
+      },
+      "upstreamCalls": 1,
+      "kvReads": 100,
+      "cacheWrites": 50
+    },
+    {
+      "iteration": 2,
+      "cold": {
+        "samples": 50,
+        "p50ms": 24.432,
+        "p95ms": 25.195,
+        "p99ms": 25.448,
+        "throughputPerSec": 1947,
+        "statuses": {
+          "200": 50
+        },
+        "cacheStates": {
+          "MISS": 50
+        }
+      },
+      "warm": {
+        "samples": 50,
+        "p50ms": 18.085,
+        "p95ms": 18.82,
+        "p99ms": 18.834,
+        "throughputPerSec": 2374.8,
+        "statuses": {
+          "200": 50
+        },
+        "cacheStates": {
+          "HIT": 50
+        }
+      },
+      "upstreamCalls": 1,
+      "kvReads": 100,
+      "cacheWrites": 50
+    }
+  ],
+  "distinct": {
+    "samples": 10,
+    "p50ms": 9.883,
+    "p95ms": 11.507,
+    "p99ms": 11.507,
+    "throughputPerSec": 836.7,
+    "statuses": {
+      "200": 10
+    },
+    "cacheStates": {
+      "MISS": 10
+    }
+  },
+  "publicSnapshot": [
+    {
+      "iteration": 0,
+      "samples": 600,
+      "p50ms": 0.479,
+      "p95ms": 2.738,
+      "p99ms": 13.308,
+      "statuses": {
+        "200": 600
+      },
+      "achievedPerSec": 20
+    },
+    {
+      "iteration": 1,
+      "samples": 600,
+      "p50ms": 0.459,
+      "p95ms": 3.576,
+      "p99ms": 17.439,
+      "statuses": {
+        "200": 600
+      },
+      "achievedPerSec": 20
+    },
+    {
+      "iteration": 2,
+      "samples": 600,
+      "p50ms": 0.415,
+      "p95ms": 2.261,
+      "p99ms": 11.664,
+      "statuses": {
+        "200": 600
+      },
+      "achievedPerSec": 20
+    }
+  ],
+  "providerQueue": {
+    "samples": 100,
+    "p50ms": 38.309,
+    "p95ms": 63.646,
+    "p99ms": 64.749,
+    "elapsedMs": 68.8,
+    "peak": 4,
+    "providerCalls": 100,
+    "retryCalls": 2,
+    "retryWaitMs": [
+      30000
+    ]
+  },
+  "d1": [
+    {
+      "rows": 1001,
+      "samples": 50,
+      "p50ms": 0.158,
+      "p95ms": 0.975,
+      "p99ms": 1.018,
+      "queryPlan": [
+        "SEARCH price_snapshots USING INDEX idx_snap_lookup (chain=? AND address=? AND observed_at>? AND observed_at<?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ]
+    },
+    {
+      "rows": 10001,
+      "samples": 50,
+      "p50ms": 0.25,
+      "p95ms": 0.682,
+      "p99ms": 1.05,
+      "queryPlan": [
+        "SEARCH price_snapshots USING INDEX idx_snap_lookup (chain=? AND address=? AND observed_at>? AND observed_at<?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ]
+    },
+    {
+      "rows": 100001,
+      "samples": 50,
+      "p50ms": 0.186,
+      "p95ms": 0.789,
+      "p99ms": 1.684,
+      "queryPlan": [
+        "SEARCH price_snapshots USING INDEX idx_snap_lookup (chain=? AND address=? AND observed_at>? AND observed_at<?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ]
+    }
+  ],
+  "expected429": {
+    "sequential": 429,
+    "rateBurst": {
+      "200": 8
+    },
+    "budgetBurst": {
+      "200": 8
+    }
+  },
+  "observations": [
+    {
+      "contract": "singleflight-through-publication",
+      "expected": 1,
+      "actual": 2,
+      "status": "KNOWN-GAP"
+    },
+    {
+      "contract": "upstream-no-store-not-cached",
+      "expected": 0,
+      "actual": 1,
+      "status": "KNOWN-GAP"
+    },
+    {
+      "contract": "malformed-success-not-cached",
+      "expected": 0,
+      "actual": 1,
+      "status": "KNOWN-GAP"
+    },
+    {
+      "contract": "parallel-fixed-window-exact-last-slot",
+      "expected": 1,
+      "actual": 8,
+      "status": "KNOWN-GAP"
+    },
+    {
+      "contract": "parallel-provider-budget-exact-last-slot",
+      "expected": 1,
+      "actual": 8,
+      "status": "KNOWN-GAP"
+    },
+    {
+      "contract": "provider-budget-backend-outage-no-upstream",
+      "expected": 0,
+      "actual": 1,
+      "status": "KNOWN-GAP"
+    },
+    {
+      "contract": "browser-cache-preserves-observedAt",
+      "expected": 1700000000000,
+      "actual": 1699999980000,
+      "status": "KNOWN-GAP"
+    },
+    {
+      "contract": "browser-stale-fallback-retains-existing-data",
+      "expected": "37",
+      "actual": null,
+      "status": "KNOWN-GAP"
+    },
+    {
+      "contract": "service-worker-no-store-not-cached",
+      "expected": 0,
+      "actual": 1,
+      "status": "KNOWN-GAP"
+    }
+  ],
+  "network": {
+    "externalCalls": 0,
+    "unmatchedFixtures": 0
+  }
+}

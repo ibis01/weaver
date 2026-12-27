@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "configDigest": "3244ddf0360e154fa738c67b12a5f985d65a4de2c78c865aa08617f5ce839570",
+  "requests": 371,
+  "failures": 0,
+  "primary": {
+    "requests": 371,
+    "methods": {
+      "eth_chainId": 1,
+      "eth_getBlockByNumber": 1,
+      "eth_getLogs": 9,
+      "eth_getTransactionReceipt": 360
+    }
+  },
+  "crosscheck": {
+    "requests": 0,
+    "methods": {
+      "eth_getTransactionReceipt": 0
+    }
+  },
+  "estimatedInfuraCredits": 31180,
+  "estimatedAlchemyBillingCu": 0,
+  "estimatedAlchemyThroughputCu": 0
+}
