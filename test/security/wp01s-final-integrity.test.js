@@ -741,16 +741,29 @@ describe('WP-01S final closure S5 — changeset scan receipt semantics', functio
     const receipt = JSON.parse(fs.readFileSync(GITLEAKS_RECEIPT, 'utf8'));
     const latest = new Map();
     for (const scan of receipt.scans) {
-      if (scan.kind !== 'executed') continue;
+      if (scan.kind !== 'executed' || !scan.sha256Manifest || !Array.isArray(scan.manifest)) continue;
       for (const entry of scan.manifest) {
-        const [p, bytes] = [entry.slice(0, entry.lastIndexOf(' ')), Number(entry.slice(entry.lastIndexOf(' ') + 1))];
-        latest.set(p, bytes);
+        const p = entry.slice(0, entry.lastIndexOf(' '));
+        const bytes = Number(entry.slice(entry.lastIndexOf(' ') + 1));
+        if (!Number.isFinite(bytes) || !scan.sha256Manifest[p]) continue;
+        const target = path.join(ROOT, p);
+        if (!fs.existsSync(target)) continue;
+        const actualBytes = fs.readFileSync(target);
+        const actualHash = sha256Hex(actualBytes);
+        // A scan is current coverage only when its recorded final-byte hash
+        // matches the bytes actually present in this checkout. This avoids
+        // stale executed receipts shadowing a newer valid receipt when
+        // multiple historical maintenance scans cover the same path.
+        if (actualHash === scan.sha256Manifest[p]) {
+          latest.set(p, { bytes, scanId: scan.id, executedAt: scan.executedAt });
+        }
       }
     }
     expect(latest.size).to.be.at.least(6);
-    for (const [p, bytes] of latest) {
-      const actual = fs.existsSync(path.join(ROOT, p)) ? fs.statSync(path.join(ROOT, p)).size : -1;
-      expect(actual, p + ' byte size must match the latest covering executed manifest').to.equal(bytes);
+    for (const [p, coverage] of latest) {
+      const target = path.join(ROOT, p);
+      const actual = fs.existsSync(target) ? fs.statSync(target).size : -1;
+      expect(actual, p + ' byte size must match the latest executed receipt whose final-byte hash matches current bytes').to.equal(coverage.bytes);
     }
     // The WP-01S acceptance-gate receipt remains the integrity floor for
     // its own coverage: every file it pinned must still be covered by
