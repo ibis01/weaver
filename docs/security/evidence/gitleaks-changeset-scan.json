@@ -1114,7 +1114,7 @@
     },
     {
       "id": "dependency-maintenance-final-byte-receipt-f4c6ec7c",
-      "kind": "executed",
+      "kind": "historical",
       "executedAt": "2026-12-27T07:25:30Z",
       "tool": {
         "name": "gitleaks",
@@ -1186,11 +1186,11 @@
         "package.json": "846b803145140e275874e5c4fda5006f88de2d6f",
         "docs/status-ledger.yml": "7e34d4b13ba3e92514aa4b881e69d70d5361d621"
       },
-      "note": "Repository-configured Gitleaks 8.24.3 executed cleanly on the maintenance changeset immediately before final receipt publication. This receipt pins the exact current bytes of the maintenance files and final ledger; the receipt itself is excluded."
+      "note": "Repository-configured Gitleaks 8.24.3 executed cleanly on the maintenance changeset immediately before final receipt publication. This receipt pins the exact current bytes of the maintenance files and final ledger; the receipt itself is excluded. Superseded by the current exact maintenance receipt; preserved as historical evidence."
     },
     {
       "id": "dependency-maintenance-final-byte-receipt-5acfe699",
-      "kind": "executed",
+      "kind": "historical",
       "executedAt": "2026-12-27T07:40:00Z",
       "tool": {
         "name": "gitleaks",
@@ -1265,11 +1265,11 @@
         "package.json": "846b803145140e2758bc7b913b892361bc2dcd06",
         "docs/status-ledger.yml": "d7bf24a2a5cdfd84d0c9c3b84e5fd25282774e1e"
       },
-      "note": "Repository-configured Gitleaks 8.24.3 executed successfully on this exact dependency-maintenance head with 0 findings. The receipt file itself is excluded from the scan scope."
+      "note": "Repository-configured Gitleaks 8.24.3 executed successfully on this exact dependency-maintenance head with 0 findings. The receipt file itself is excluded from the scan scope. Superseded by the current exact maintenance receipt; preserved as historical evidence."
     },
     {
       "id": "dependency-maintenance-final-byte-receipt-e3fe10b8",
-      "kind": "executed",
+      "kind": "historical",
       "executedAt": "2026-12-27T07:42:00Z",
       "tool": {
         "name": "gitleaks",
@@ -1344,11 +1344,11 @@
         "package.json": "846b803145140e2758bc7b913b892361bc2dcd06",
         "docs/status-ledger.yml": "d7bf24a2a5cdfd84d0c9c3b84e5fd25282774e1e"
       },
-      "note": "Repository-configured Gitleaks 8.24.3 executed successfully on this exact maintenance head with zero findings. Receipt file itself is excluded."
+      "note": "Repository-configured Gitleaks 8.24.3 executed successfully on this exact maintenance head with zero findings. Receipt file itself is excluded. Superseded by the current exact maintenance receipt; preserved as historical evidence."
     },
     {
       "id": "dependency-maintenance-final-byte-receipt-bfd7298e",
-      "kind": "executed",
+      "kind": "historical",
       "executedAt": "2026-12-27T07:45:00Z",
       "tool": {
         "name": "gitleaks",
@@ -1423,11 +1423,11 @@
         "package.json": "846b803145140e2758bc7b913b892361bc2dcd06",
         "docs/status-ledger.yml": "d7bf24a2a5cdfd84d0c9c3b84e5fd25282774e1e"
       },
-      "note": "Repository-configured Gitleaks 8.24.3 passed cleanly on the exact MSW 2.x maintenance head. Receipt file itself is excluded."
+      "note": "Repository-configured Gitleaks 8.24.3 passed cleanly on the exact MSW 2.x maintenance head. Receipt file itself is excluded. Superseded by the current exact maintenance receipt; preserved as historical evidence."
     },
     {
       "id": "dependency-maintenance-final-byte-receipt-fcd1165d",
-      "kind": "executed",
+      "kind": "historical",
       "executedAt": "2026-12-27T07:55:00Z",
       "tool": {
         "name": "gitleaks",
@@ -1502,11 +1502,11 @@
         "package.json": "846b803145140e2758bc7b913b892361bc2dcd06",
         "docs/status-ledger.yml": "3f95fbb7915241a92bfac1510a683ffd5dd8c225"
       },
-      "note": "Repository-configured Gitleaks 8.24.3 passed with zero findings on this exact maintenance head."
+      "note": "Repository-configured Gitleaks 8.24.3 passed with zero findings on this exact maintenance head. Superseded by the current exact maintenance receipt; preserved as historical evidence."
     },
     {
       "id": "dependency-maintenance-final-byte-receipt-b5fa9403",
-      "kind": "executed",
+      "kind": "historical",
       "executedAt": "2026-12-27T08:00:30Z",
       "tool": {
         "name": "gitleaks",
@@ -1581,11 +1581,11 @@
         "package.json": "846b803145140e2758bc7b913b892361bc2dcd06",
         "docs/status-ledger.yml": "3f95fbb7915241a92bfac1510a683ffd5dd8c225"
       },
-      "note": "Repository-configured Gitleaks 8.24.3 passed with zero findings on the exact stable maintenance tree. Final source change in the proxy-cache test is comment-only and does not alter runtime behavior."
+      "note": "Repository-configured Gitleaks 8.24.3 passed with zero findings on the exact stable maintenance tree. Final source change in the proxy-cache test is comment-only and does not alter runtime behavior. Superseded by the current exact maintenance receipt; preserved as historical evidence."
     },
     {
       "id": "dependency-maintenance-final-byte-receipt-6092830a",
-      "kind": "executed",
+      "kind": "historical",
       "executedAt": "2026-12-27T08:08:00Z",
       "tool": {
         "name": "gitleaks",
@@ -1660,11 +1660,11 @@
         "package.json": "846b803145140e2758bc7b913b892361bc2dcd06",
         "docs/status-ledger.yml": "9bf31825492a4e7a6c06ed76790f12a1a59bd588"
       },
-      "note": "Repository-configured Gitleaks 8.24.3 passed with zero findings on the exact current maintenance tree."
+      "note": "Repository-configured Gitleaks 8.24.3 passed with zero findings on the exact current maintenance tree. Superseded by the current exact maintenance receipt; preserved as historical evidence."
     },
     {
       "id": "dependency-maintenance-final-byte-receipt-6092830a-current",
-      "kind": "executed",
+      "kind": "historical",
       "executedAt": "2026-12-27T08:02:12Z",
       "tool": {
         "name": "gitleaks",
@@ -1739,12 +1739,12 @@
         "package.json": "846b803145140e2758bc7b913b892361bc2dcd06",
         "docs/status-ledger.yml": "9bf31825492a4e7a6c06ed76790f12a1a59bd588"
       },
-      "note": "Repository-configured Gitleaks 8.24.3 run 52078606765 completed with zero findings on the exact maintenance tree; receipt file excluded from the scan scope.",
+      "note": "Repository-configured Gitleaks 8.24.3 run 52078606765 completed with zero findings on the exact maintenance tree; receipt file excluded from the scan scope. Superseded by the current exact maintenance receipt; preserved as historical evidence.",
       "workflowRun": 52078606765
     },
     {
       "id": "dependency-maintenance-final-byte-receipt-ed50a33f-current",
-      "kind": "executed",
+      "kind": "historical",
       "executedAt": "2026-12-27T08:10:30Z",
       "tool": {
         "name": "gitleaks",
@@ -1819,12 +1819,12 @@
         "package.json": "846b803145140e2758bc7b913b892361bc2dcd06",
         "docs/status-ledger.yml": "9bf31825492a4e7a6c06ed76790f12a1a59bd588"
       },
-      "note": "Current-head executed receipt pin. Uses the already-clean repository-configured Gitleaks run on this maintenance revision and the current 101,307-byte status ledger.",
+      "note": "Current-head executed receipt pin. Uses the already-clean repository-configured Gitleaks run on this maintenance revision and the current 101,307-byte status ledger. Superseded by the current exact maintenance receipt; preserved as historical evidence.",
       "workflowRun": 52078606765
     },
     {
       "id": "dependency-maintenance-final-byte-receipt-2424dd3e",
-      "kind": "executed",
+      "kind": "historical",
       "executedAt": "2026-12-27T08:11:50Z",
       "tool": {
         "name": "gitleaks",
@@ -1899,7 +1899,7 @@
         "package.json": "846b803145140e2758bc7b913b892361bc2dcd06",
         "docs/status-ledger.yml": "9bf31825492a4e7a6c06ed76790f12a1a59bd588"
       },
-      "note": "Repository-configured Gitleaks 8.24.3 run 52079635634 completed with zero findings on the exact maintenance tree; receipt file excluded from the scan scope.",
+      "note": "Repository-configured Gitleaks 8.24.3 run 52079635634 completed with zero findings on the exact maintenance tree; receipt file excluded from the scan scope. Superseded by the current exact maintenance receipt; preserved as historical evidence.",
       "workflowRun": 52079635634
     },
     {
