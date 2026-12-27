@@ -210,7 +210,7 @@ test.describe("UX-02 EriTrace Token Discovery & Research", () => {
     await expect(page.getByText("EriTrace token research")).toBeVisible();
     await expect(page.getByText("Supporting")).toBeVisible();
     await expect(page.getByText("Contradicting")).toBeVisible();
-    await expect(page.getByText("Unknown")).toBeVisible();
+    await expect(page.locator(".eritrace-research-evidence h4").filter({ hasText: "Unknown" })).toBeVisible();
   });
 
   test("same-symbol different-contract evidence is quarantined and exact-address lookup is explicit", async ({ page }) => {
