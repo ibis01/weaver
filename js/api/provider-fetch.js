@@ -27,8 +27,10 @@
 //   - HTTP 429/503 honor Retry-After (delta-seconds or HTTP-date),
 //     deterministically capped at RETRY_AFTER_CAP_MS so a hostile or
 //     broken header cannot stall the pipeline for minutes.
-//   - Per-origin in-flight cap (semaphore) — a scan cannot open an
-//     unbounded number of parallel sockets to one free-tier provider.
+//   - Per-origin in-flight and pending admission caps; queued work has
+//     a finite deadline and may be cancelled before any upstream call.
+//   - An optional caller AbortSignal and an overall deadline stop stale
+//     work, including retry waits, as unavailable (never confirmed-empty).
 //   - Free-tier awareness: all discovery providers are free-tier; the
 //     default attempt budget is small (2 attempts) and every retry is
 //     counted so quota burn is observable (run metrics).
@@ -71,6 +73,10 @@
     backoffBaseMs: 250,
     backoffMaxMs: 4000,
     maxInFlightPerOrigin: 4,
+    maxPendingPerOrigin: 128,
+    maxPendingTotal: 512,
+    queueTimeoutMs: 30000,
+    deadlineMs: 60000,
     retryAfterCapMs: 30000,
   });
 
@@ -98,10 +104,18 @@
     return null;
   }
 
-  // ── Per-origin in-flight semaphore ─────────────────────────
-  const inFlight = new Map(); // origin -> count
-  const waiters = new Map(); // origin -> [resolve]
-  const highWater = new Map(); // origin -> max observed in-flight
+  // ── Bounded per-origin FIFO admission ─────────────────────────
+  // Keep a lease until its actual I/O settles, even if an injected transport
+  // ignores abort. Never free capacity just because the caller stopped waiting.
+  const inFlight = new Map(); // origin -> Set<lease>
+  const waiters = new Map(); // origin -> pending entries
+  const highWater = new Map(); // bounded diagnostic history, not admission
+  let pendingTotal = 0;
+  const MAX_DIAGNOSTIC_ORIGINS = 256;
+  const monotonicNow = () =>
+    typeof performance !== "undefined" && typeof performance.now === "function"
+      ? performance.now()
+      : Date.now();
 
   function originKeyOf(url) {
     try {
@@ -111,40 +125,198 @@
     }
   }
 
-  function acquireSlot(origin, cap) {
-    const current = inFlight.get(origin) || 0;
-    if (current < cap) {
-      inFlight.set(origin, current + 1);
-      const hw = highWater.get(origin) || 0;
-      if (current + 1 > hw) highWater.set(origin, current + 1);
-      return Promise.resolve();
+  function activeCount(origin) {
+    return inFlight.get(origin)?.size || 0;
+  }
+  function canStart(origin, cap) {
+    const active = inFlight.get(origin);
+    // Honor every currently active caller's lower cap, not just that of
+    // the newest caller. A later caller cannot jump a waiting FIFO entry.
+    return !active || active.size < Math.min(cap, ...Array.from(active, (x) => x.cap));
+  }
+  function grant(origin, cap) {
+    const lease = { origin, cap, released: false };
+    const active = inFlight.get(origin) || new Set();
+    active.add(lease);
+    inFlight.set(origin, active);
+    if (!highWater.has(origin) && highWater.size >= MAX_DIAGNOSTIC_ORIGINS) {
+      highWater.delete(highWater.keys().next().value);
+    }
+    highWater.set(origin, Math.max(highWater.get(origin) || 0, active.size));
+    return lease;
+  }
+
+  function settleWaiter(entry, result) {
+    if (entry.settled) return;
+    entry.settled = true;
+    clearTimeout(entry.timer);
+    entry.lifecycle.signal.removeEventListener("abort", entry.onAbort);
+    const q = waiters.get(entry.origin);
+    const i = q ? q.indexOf(entry) : -1;
+    if (i >= 0) {
+      q.splice(i, 1);
+      pendingTotal--;
+      if (!q.length) waiters.delete(entry.origin);
+    }
+    entry.resolve(result);
+  }
+
+  function pump(origin) {
+    for (;;) {
+      const q = waiters.get(origin);
+      if (!q?.length) return;
+      const entry = q[0];
+      const reason = entry.lifecycle.reason();
+      if (reason || monotonicNow() >= entry.expiresAt) {
+        settleWaiter(entry, { reason: reason || "queue-timeout", waitedMs: Math.max(0, monotonicNow() - entry.queuedAt) });
+        continue;
+      }
+      if (!canStart(origin, entry.cap)) return;
+      settleWaiter(entry, { lease: grant(origin, entry.cap), waitedMs: Math.max(0, monotonicNow() - entry.queuedAt) });
+    }
+  }
+
+  function acquireSlot(origin, cfg, lifecycle) {
+    const reason = lifecycle.reason();
+    if (reason) return Promise.resolve({ reason, waitedMs: 0 });
+    const q = waiters.get(origin);
+    if (!q?.length && canStart(origin, cfg.maxInFlightPerOrigin)) {
+      return Promise.resolve({ lease: grant(origin, cfg.maxInFlightPerOrigin), waitedMs: 0 });
+    }
+    if ((q?.length || 0) >= cfg.maxPendingPerOrigin || pendingTotal >= DEFAULTS.maxPendingTotal) {
+      return Promise.resolve({ reason: "queue-overflow", waitedMs: 0 });
     }
     return new Promise((resolve) => {
-      const q = waiters.get(origin) || [];
-      q.push(resolve);
-      waiters.set(origin, q);
+      const queuedAt = monotonicNow();
+      const entry = {
+        origin, cap: cfg.maxInFlightPerOrigin, lifecycle, resolve, queuedAt,
+        expiresAt: queuedAt + cfg.queueTimeoutMs, settled: false, timer: null, onAbort: null,
+      };
+      entry.onAbort = () => {
+        settleWaiter(entry, { reason: lifecycle.reason() || "cancelled", waitedMs: Math.max(0, monotonicNow() - queuedAt) });
+        pump(origin);
+      };
+      const pending = waiters.get(origin) || [];
+      pending.push(entry);
+      waiters.set(origin, pending);
+      pendingTotal++;
+      entry.timer = setTimeout(() => {
+        settleWaiter(entry, { reason: lifecycle.reason() || "queue-timeout", waitedMs: Math.max(0, monotonicNow() - queuedAt) });
+        pump(origin);
+      }, cfg.queueTimeoutMs);
+      lifecycle.signal.addEventListener("abort", entry.onAbort, { once: true });
+      // Cover an abort between initial admission and listener installation.
+      if (lifecycle.reason()) entry.onAbort();
     });
   }
 
-  function releaseSlot(origin) {
-    const q = waiters.get(origin);
-    if (q && q.length) {
-      const next = q.shift();
-      if (!q.length) waiters.delete(origin);
-      next(); // hand the slot straight to the next waiter (count unchanged)
-      return;
+  function releaseSlot(lease) {
+    if (!lease || lease.released) return;
+    lease.released = true;
+    const active = inFlight.get(lease.origin);
+    if (active) {
+      active.delete(lease);
+      if (!active.size) inFlight.delete(lease.origin);
     }
-    const current = (inFlight.get(origin) || 0) - 1;
-    if (current <= 0) inFlight.delete(origin);
-    else inFlight.set(origin, current);
+    pump(lease.origin);
   }
 
   function inFlightSnapshot(origin) {
-    const o = origin || undefined;
-    if (o) return { origin: o, inFlight: inFlight.get(o) || 0, highWater: highWater.get(o) || 0 };
+    if (origin) return { origin, inFlight: activeCount(origin), highWater: highWater.get(origin) || 0 };
     const all = {};
-    for (const k of inFlight.keys()) all[k] = inFlight.get(k);
+    for (const [k, active] of inFlight) all[k] = active.size;
     return Object.freeze(all);
+  }
+
+  function queueSnapshot(origin) {
+    return Object.freeze({
+      origin: origin || null,
+      pending: origin ? waiters.get(origin)?.length || 0 : pendingTotal,
+      totalPending: pendingTotal,
+      perOriginLimit: DEFAULTS.maxPendingPerOrigin,
+      totalLimit: DEFAULTS.maxPendingTotal,
+    });
+  }
+
+  function lifecycleOf(caller, deadlineMs) {
+    const controller = new AbortController();
+    const expiresAt = monotonicNow() + deadlineMs;
+    let reason = null;
+    const abort = (why) => {
+      if (!reason) {
+        reason = why;
+        controller.abort();
+      }
+    };
+    const onCaller = () => abort("cancelled");
+    const timer = setTimeout(() => abort("deadline-exceeded"), deadlineMs);
+    if (caller) {
+      caller.addEventListener("abort", onCaller, { once: true });
+      if (caller.aborted) onCaller();
+    }
+    return {
+      signal: controller.signal,
+      reason() {
+        if (!reason && monotonicNow() >= expiresAt) abort("deadline-exceeded");
+        return reason;
+      },
+      dispose() {
+        clearTimeout(timer);
+        if (caller) caller.removeEventListener("abort", onCaller);
+      },
+    };
+  }
+
+  function attemptLifetime(parent, ms) {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    const timer = setTimeout(abort, ms);
+    parent.addEventListener("abort", abort, { once: true });
+    if (parent.aborted) abort();
+    return {
+      signal: controller.signal,
+      dispose() {
+        clearTimeout(timer);
+        parent.removeEventListener("abort", abort);
+      },
+    };
+  }
+
+  // Bound the public promise by the request lifecycle, while retaining the
+  // outstanding promise so the semaphore can wait for physical I/O to settle.
+  // A rejected late promise is consumed, never an unhandled rejection.
+  function waitWithinLifecycle(pending, lifecycle) {
+    const task = Promise.resolve(pending);
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        lifecycle.signal.removeEventListener("abort", onAbort);
+        resolve(result);
+      };
+      const onAbort = () => finish({ aborted: true, task });
+      lifecycle.signal.addEventListener("abort", onAbort, { once: true });
+      task.then((value) => finish({ value }), (error) => finish({ error, failed: true }));
+      if (lifecycle.reason()) onAbort();
+    });
+  }
+
+  // If an attempt timed out, a cooperative transport normally rejects
+  // before the next event-loop turn. Only retry once the previous I/O has
+  // actually settled; otherwise keep its lease and refuse promptly.
+  function settledAfterAbort(task) {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (settled) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(settled);
+      };
+      const timer = setTimeout(() => finish(false), 0);
+      task.then(() => finish(true), () => finish(true));
+    });
   }
 
   function _record(run, key, delta, gaugeVal) {
@@ -161,7 +333,8 @@
   // THE single ingestion entry point.
   // opts: {
   //   timeoutMs, attempts, backoffBaseMs, backoffMaxMs,
-  //   maxInFlightPerOrigin, retryAfterCapMs,
+  //   maxInFlightPerOrigin, maxPendingPerOrigin, queueTimeoutMs, deadlineMs,
+  //   signal (optional caller AbortSignal), retryAfterCapMs,
   //   schema        — W.schemas name for response validation,
   //   isEmpty(body) — explicit "provider says no data" predicate,
   //   guardKey      — requestGuard key (defaults to the origin),
@@ -173,8 +346,18 @@
     if (typeof url !== "string" || !url.trim()) {
       return _outcome({ ok: false, kind: KINDS.INVALID, url: String(url), attempts: 0, errors: ["url:required"] });
     }
+    function boundedInt(value, fallback, min, max) {
+      return Number.isInteger(value) && value >= min
+        ? Math.min(max, value)
+        : fallback;
+    }
+    const caller = opts.signal ?? null;
+    if (caller !== null && (typeof caller.aborted !== "boolean" ||
+      typeof caller.addEventListener !== "function" || typeof caller.removeEventListener !== "function")) {
+      return _outcome({ kind: KINDS.UNAVAILABLE, url, attempts: 0, errors: ["invalid-cancellation-signal"] });
+    }
     const cfg = {
-      timeoutMs: Number.isFinite(opts.timeoutMs) ? opts.timeoutMs : DEFAULTS.timeoutMs,
+      timeoutMs: boundedInt(opts.timeoutMs, DEFAULTS.timeoutMs, 1, 60000),
       attempts:
         Number.isInteger(opts.attempts) && opts.attempts >= 1
           ? opts.attempts
@@ -185,10 +368,10 @@
       backoffMaxMs: Number.isFinite(opts.backoffMaxMs)
         ? opts.backoffMaxMs
         : DEFAULTS.backoffMaxMs,
-      maxInFlightPerOrigin:
-        Number.isInteger(opts.maxInFlightPerOrigin) && opts.maxInFlightPerOrigin >= 1
-          ? opts.maxInFlightPerOrigin
-          : DEFAULTS.maxInFlightPerOrigin,
+      maxInFlightPerOrigin: boundedInt(opts.maxInFlightPerOrigin, DEFAULTS.maxInFlightPerOrigin, 1, DEFAULTS.maxInFlightPerOrigin),
+      maxPendingPerOrigin: boundedInt(opts.maxPendingPerOrigin, DEFAULTS.maxPendingPerOrigin, 0, DEFAULTS.maxPendingPerOrigin),
+      queueTimeoutMs: boundedInt(opts.queueTimeoutMs, DEFAULTS.queueTimeoutMs, 1, 60000),
+      deadlineMs: boundedInt(opts.deadlineMs, DEFAULTS.deadlineMs, 1, 120000),
       retryAfterCapMs: Number.isFinite(opts.retryAfterCapMs)
         ? opts.retryAfterCapMs
         : DEFAULTS.retryAfterCapMs,
@@ -216,9 +399,35 @@
     let lastStatus = null;
     let retryAfterMs = null;
 
-    await acquireSlot(origin, cfg.maxInFlightPerOrigin);
+    const lifecycle = lifecycleOf(caller, cfg.deadlineMs);
+    let lease = null;
+    let pendingIo = null;
+    function localUnavailable(reason) {
+      errors.push(reason);
+      _record(cfg.run, "provider-fetch:" + reason, 1);
+      _record(cfg.run, "provider-fetch:outcome:unavailable", 1);
+      return _outcome({ ok: false, kind: KINDS.UNAVAILABLE, url, attempts, lastStatus,
+        errors, delaysMs, retryAfterMs, durationMs: Date.now() - startedAt });
+    }
+    async function waitDelay(ms) {
+      if (lifecycle.reason()) return lifecycle.reason();
+      let delayed;
+      try {
+        delayed = cfg.delayFn(ms, lifecycle.signal);
+      } catch (e) {
+        return "retry-delay-failed";
+      }
+      const outcome = await waitWithinLifecycle(delayed, lifecycle);
+      if (outcome.aborted || lifecycle.reason()) return lifecycle.reason() || "cancelled";
+      return outcome.failed ? "retry-delay-failed" : null;
+    }
     try {
+      const admission = await acquireSlot(origin, cfg, lifecycle);
+      lease = admission.lease || null;
+      _record(cfg.run, "provider-fetch:queue-wait-ms", undefined, admission.waitedMs);
+      if (admission.reason || lifecycle.reason()) return localUnavailable(admission.reason || lifecycle.reason());
       for (let attempt = 1; attempt <= cfg.attempts; attempt++) {
+        if (lifecycle.reason()) return localUnavailable(lifecycle.reason());
         // Circuit breaker (when present) gates EVERY attempt: an open
         // circuit fails fast with zero network activity.
         if (guard) {
@@ -241,13 +450,43 @@
           }
         }
 
+        const attemptScope = attemptLifetime(lifecycle.signal, cfg.timeoutMs);
+        try {
         attempts += 1;
         _record(cfg.run, "provider-fetch:attempts", 1);
         const attemptStarted = Date.now();
         let resp = null;
         try {
-          resp = await cfg.fetchFn(url, { signal: _timeoutSignal(cfg.timeoutMs) });
+          const transport = cfg.fetchFn(url, { signal: attemptScope.signal });
+          const waited = await waitWithinLifecycle(transport, {
+            signal: attemptScope.signal,
+            reason: () => attemptScope.signal.aborted,
+          });
+          if (waited.aborted) {
+            if (lifecycle.reason()) {
+              pendingIo = waited.task;
+              return localUnavailable(lifecycle.reason());
+            }
+            if (!(await settledAfterAbort(waited.task))) {
+              pendingIo = waited.task;
+              _record(cfg.run, "provider-fetch:timeouts", 1);
+              _record(cfg.run, "provider-fetch:transport-failures", 1);
+              return localUnavailable("timeout:unsettled-attempt");
+            }
+            const error = new Error("attempt-timeout");
+            error.name = "AbortError";
+            throw error;
+          }
+          if (lifecycle.reason()) return localUnavailable(lifecycle.reason());
+          if (waited.failed) throw waited.error;
+          if (attemptScope.signal.aborted) {
+            const error = new Error("attempt-timeout");
+            error.name = "AbortError";
+            throw error;
+          }
+          resp = waited.value;
         } catch (e) {
+          if (lifecycle.reason()) return localUnavailable(lifecycle.reason());
           // Transport failure: timeout abort or network error — retryable.
           const isAbort =
             e && (e.name === "AbortError" || e.name === "TimeoutError");
@@ -264,7 +503,9 @@
             delaysMs.push(d);
             _record(cfg.run, "provider-fetch:backoff-delays", 1);
             _record(cfg.run, "provider-fetch:last-backoff-ms", undefined, d);
-            await cfg.delayFn(d);
+            attemptScope.dispose();
+            const refusal = await waitDelay(d);
+            if (refusal) return localUnavailable(refusal);
             continue;
           }
           _record(cfg.run, "provider-fetch:outcome:unavailable", 1);
@@ -299,7 +540,9 @@
             _record(cfg.run, "provider-fetch:backoff-delays", 1);
             _record(cfg.run, "provider-fetch:last-backoff-ms", undefined, d);
             if (ra !== null) _record(cfg.run, "provider-fetch:retry-after-honored", 1);
-            await cfg.delayFn(d);
+            attemptScope.dispose();
+            const refusal = await waitDelay(d);
+            if (refusal) return localUnavailable(refusal);
             continue;
           }
           _record(cfg.run, "provider-fetch:outcome:unavailable", 1);
@@ -343,7 +586,9 @@
             delaysMs.push(d);
             _record(cfg.run, "provider-fetch:backoff-delays", 1);
             _record(cfg.run, "provider-fetch:last-backoff-ms", undefined, d);
-            await cfg.delayFn(d);
+            attemptScope.dispose();
+            const refusal = await waitDelay(d);
+            if (refusal) return localUnavailable(refusal);
             continue;
           }
           _record(cfg.run, "provider-fetch:outcome:unavailable", 1);
@@ -362,8 +607,29 @@
         // ── 2xx: parse + validate + classify ──
         let body = null;
         try {
-          body = await resp.json();
+          const parsing = await waitWithinLifecycle(resp.json(), {
+            signal: attemptScope.signal,
+            reason: () => attemptScope.signal.aborted,
+          });
+          if (parsing.aborted) {
+            pendingIo = parsing.task;
+            if (lifecycle.reason()) return localUnavailable(lifecycle.reason());
+            _record(cfg.run, "provider-fetch:timeouts", 1);
+            return localUnavailable("timeout:body");
+          }
+          if (lifecycle.reason()) return localUnavailable(lifecycle.reason());
+          if (parsing.failed) throw parsing.error;
+          if (attemptScope.signal.aborted) throw new Error("body-timeout");
+          body = parsing.value;
         } catch (e) {
+          if (lifecycle.reason()) return localUnavailable(lifecycle.reason());
+          if (attemptScope.signal.aborted) {
+            errors.push("timeout:body");
+            _record(cfg.run, "provider-fetch:timeouts", 1);
+            _record(cfg.run, "provider-fetch:outcome:unavailable", 1);
+            return _outcome({ ok: false, kind: KINDS.UNAVAILABLE, url, attempts, lastStatus,
+              retryAfterMs, errors, delaysMs, durationMs: Date.now() - startedAt });
+          }
           errors.push("json:" + (e && e.message ? e.message : "unparseable"));
           _record(cfg.run, "provider-fetch:outcome:invalid", 1);
           return _outcome({
@@ -403,6 +669,7 @@
           }
         }
 
+        if (lifecycle.reason()) return localUnavailable(lifecycle.reason());
         if (guard) guard.success(guardKey);
         _record(cfg.run, "provider-fetch:attempt-duration-ms", undefined, Date.now() - attemptStarted);
 
@@ -437,6 +704,9 @@
           delaysMs,
           durationMs: Date.now() - startedAt,
         });
+        } finally {
+          attemptScope.dispose();
+        }
       }
 
       // Attempt budget exhausted without a classification (cannot
@@ -453,17 +723,13 @@
         durationMs: Date.now() - startedAt,
       });
     } finally {
-      releaseSlot(origin);
+      lifecycle.dispose();
+      if (pendingIo) {
+        pendingIo.then(() => releaseSlot(lease), () => releaseSlot(lease));
+      } else {
+        releaseSlot(lease);
+      }
     }
-  }
-
-  function _timeoutSignal(ms) {
-    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-      return AbortSignal.timeout(ms);
-    }
-    const controller = new AbortController();
-    setTimeout(() => controller.abort(), ms);
-    return controller.signal;
   }
 
   async function _defaultFetch(url, init) {
@@ -473,8 +739,19 @@
     return fetch(url, init);
   }
 
-  function _defaultDelay(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+  function _defaultDelay(ms, signal) {
+    return new Promise((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        if (signal) signal.removeEventListener("abort", finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, ms);
+      if (signal) {
+        signal.addEventListener("abort", finish, { once: true });
+        if (signal.aborted) finish();
+      }
+    });
   }
 
   function _failGuard(guard, key) {
@@ -531,6 +808,7 @@
     retryDelayMs,
     parseRetryAfterMs,
     inFlightSnapshot,
+    queueSnapshot,
     _resetTotalsForTests: () => totals.clear(),
     _totalsSnapshot: () => {
       const out = {};
