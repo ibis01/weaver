@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T00:14:20Z'
+verifiedAt: '2026-12-28T00:17:43Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,14 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E5bGuardedWorkflowRegistration:
+    at: '2026-12-28T00:17:43Z'
+    claimClass: built
+    source: .github/workflows/bd-07-e5b-envelope-capability-v1.yml
+    note: >-
+      Manual-only read-only registration candidate; reviewed guarded source 2ebc9107b70c3c507c8a19c18b1e858fc85a9942, offline plan source 3e265f547c5183a33dad71cefb1a5c7997db7103 and plan SHA 901cdb6499a66e4b321d586375adcec81bc5a0f84a8ef0936c106a99503ed059. Exact E4 GitHub run/artifact/ZIP/outer hashes and selected anchors required before provider secret step. Offline YAML/shell, mocked duplicate and partial archive checks passed. No registration merge, live execution, credentials access or acceptance.
+
 
   bd07E5bGuardedEnvelopeSource:
     at: '2026-12-28T00:14:20Z'
