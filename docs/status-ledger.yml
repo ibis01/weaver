@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T08:14:58Z'
+verifiedAt: '2026-12-28T10:46:37Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,69 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E7SixScopedHoldoutsAccepted:
+    at: '2026-12-28T10:46:37Z'
+    claimClass: verified
+    source: docs/bd-07-proof/e7-holdout-driver-review/owner-accepted-six-scoped-receipt.json
+    evidenceRef:
+      - docs/bd-07-proof/e7-holdout-driver-review/owner-accepted-six-scoped-receipt.json
+      - docs/bd-07-proof/e7-holdout-driver-review/preregistration-v1.json
+    note: >-
+      Owner accepted exactly six exploratory non-PEPE V3 labels (two direct,
+      four traced; four fixed holdouts unresolved), only after complete
+      100-request bounded local capture, uploaded 200-line journal audit,
+      all 50 independently recomputed private raw pairs and ten exact
+      historical diagnostics, archived receipt and single-source trace review.
+      Prior E5i remains separate: seven total scoped annotations, 7629
+      unresolved of 7636. No raw bytes, signature recovery, human ownership,
+      independent trace source, frozen gate, population, training, outcome
+      or predictive acceptance. No merge or additional live requests.
+
+
+  bd07E7PrivateLocalRunnerReview:
+    at: '2026-12-28T09:46:31Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-holdout-e7-local-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e7-holdout-driver-review/private-local-runner.md
+      - test/unit/bd-07-e7-local-policy-v1.test.js
+    note: >-
+      Separate local-owner consent and exclusive durable attempt lock, exact
+      private source verification, no public raw evidence or credentials,
+      same 100-call cap and guarded transport. Offline policy fixtures only;
+      no owner live consent, capture, workflow registration, merge or label.
+
+
+  bd07E7TenHoldoutGuardedTransportReview:
+    at: '2026-12-28T09:33:27Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-holdout-e7-guarded-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e7-holdout-driver-review/guarded-transport-review.md
+      - test/unit/bd-07-e7-guarded-transport-v1.test.js
+    note: >-
+      Offline injected mock transport only, exact manual SHA/plan/free gates
+      and 100 logical/HTTP cap, private raw byte fingerprint and matching
+      provider pairs. No workflow or live requests; secure original E6
+      input and private retention route remain blocked pending review.
+      No new attribution, prediction, activation or merge.
+
+
+  bd07E7TenHoldoutOfflineDriverReview:
+    at: '2026-12-28T09:18:21Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-holdout-e7-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e7-holdout-driver-review/preregistration-v1.json
+      - docs/bd-07-proof/e7-holdout-driver-review/README.md
+      - test/unit/bd-07-e7-holdout-driver-v1.test.js
+    note: >-
+      Separate fixture-only review of exact ten holdout and 100 request
+      maximum, $0 paid, two provider pairs and hash-bound parent state.
+      No network transport, registration, dispatch, merge, replacement,
+      acceptance or predictive claim. Existing scoped E5i unchanged.
+
 
   bd07E5iOneExploratoryTracedRecipient:
     at: '2026-12-28T08:14:58Z'
