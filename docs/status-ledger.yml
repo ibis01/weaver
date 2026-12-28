@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T10:46:37Z'
+verifiedAt: '2026-12-28T11:15:36Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,24 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E8StructuralPrivateBatchReview:
+    at: '2026-12-28T11:15:36Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-batch-e8-local-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e8-structural-batch-review/README.md
+      - docs/bd-07-proof/e8-structural-batch-review/exact-private-manifest-mock-review.json
+      - test/unit/bd-07-e8-local-batch-v1.test.js
+    note: >-
+      Owner approved offline preparation only. Exact structural selection
+      fixed 48 events with 16 empty V2 direct-root slots, no replacement.
+      Immutable archive and single-source traces rechecked offline;
+      dedup 19 keys, reuse nine exact E7 state keys after private raw
+      verification, 426 fresh logical/HTTP cap and zero paid budget.
+      Exact-manifest injected mock and synthetic no-network tests only,
+      private owner preflight still required, no live consent, dispatch,
+      execution, new labels, frozen gate, population, predictive claim or merge.
 
   bd07E7SixScopedHoldoutsAccepted:
     at: '2026-12-28T10:46:37Z'

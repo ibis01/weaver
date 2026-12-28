@@ -1,0 +1,97 @@
+{
+  "scope": "exact-private-manifest-injected-mock-only",
+  "mockResponses": 426,
+  "matchingPairs": 213,
+  "reusedPairs": 9,
+  "rows": 48,
+  "journalEntries": 852,
+  "rawFrames": 426,
+  "actualLiveCalls": 0,
+  "acceptedNewBuyerCount": 0,
+  "ledger": {
+    "logicalRequests": 426,
+    "httpEnvelopes": 426,
+    "primaryCalls": 213,
+    "independentCalls": 213,
+    "estimatedInfuraCredits": 16965,
+    "estimatedAlchemyBillingCu": 4936,
+    "estimatedAlchemyThroughputCu": 4941,
+    "responseBytes": 186062
+  },
+  "negative": [
+    {
+      "name": "rate-limit",
+      "failure": "E8_RATE_LIMITED",
+      "issued": 1
+    },
+    {
+      "name": "HTTP402",
+      "failure": "E8_PAYMENT_REQUIRED",
+      "issued": 1
+    },
+    {
+      "name": "auth",
+      "failure": "E8_AUTH_REFUSED",
+      "issued": 1
+    },
+    {
+      "name": "chain",
+      "failure": "E8_CHAIN_ID",
+      "issued": 1
+    },
+    {
+      "name": "duplicate-json",
+      "failure": "E8_STRICT_JSON",
+      "issued": 1
+    },
+    {
+      "name": "wrong-id",
+      "failure": "E8_RPC_RESPONSE",
+      "issued": 1
+    },
+    {
+      "name": "V2-mismatch",
+      "failure": "E8_INDEPENDENT_MISMATCH",
+      "issued": 6
+    },
+    {
+      "name": "V2-zero",
+      "failure": "E8_V2_RESERVE_ABI",
+      "issued": 6
+    },
+    {
+      "name": "V3-null",
+      "failure": "E8_STATE_HEX",
+      "issued": 166
+    },
+    {
+      "name": "oversize",
+      "failure": "E8_BODY_LIMIT",
+      "issued": 1
+    },
+    {
+      "name": "pacing",
+      "failure": "E8_PACING",
+      "issued": 1
+    },
+    {
+      "name": "journal-durable",
+      "failure": "E8_JOURNAL",
+      "issued": 0
+    },
+    {
+      "name": "capture-durable",
+      "failure": "E8_CAPTURE",
+      "issued": 1
+    }
+  ],
+  "additionalAdversarial": [
+    "missing reuse",
+    "wrong prerequisite",
+    "tampered raw frame",
+    "tampered journal",
+    "consent mismatch",
+    "duplicate consent",
+    "duplicate lock"
+  ]
+}
