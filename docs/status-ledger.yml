@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T07:28:35Z'
+verifiedAt: '2026-12-28T08:01:52Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,36 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E5hScopedOwnerAcceptance:
+    at: '2026-12-28T08:01:52Z'
+    claimClass: verified
+    source: docs/bd-07-proof/e5h-historical-state/run-52251727284/owner-accepted-receipt.json
+    evidenceRef:
+      - docs/bd-07-proof/e5h-historical-state/run-52251727284/owner-accepted-receipt.json
+      - https://github.com/ibis01/weaver/actions/runs/52251727284
+    note: >-
+      Owner accepted scoped historical state only. Six HTTP200 calls,
+      three matching parent hash-bound pairs (slot0, decimals, empty
+      historical originator code), exact E4 and E5g archive prerequisites.
+      240 Infura credits and 72 Alchemy billing/throughput CU estimated;
+      billing independently unverified. Price diagnostics within 10%
+      are not verified economic net outflow. UNRESOLVED; no trace,
+      ownership, buyer, outcome, predictive or original-proof acceptance.
+
+
+  bd07E5hStateManualRegistration:
+    at: '2026-12-28T07:27:47Z'
+    claimClass: built
+    source: .github/workflows/bd-07-e5h-historical-state-v1.yml
+    note: >-
+      Registration-only candidate for manual six-request historical state
+      on separate evidence branch. Refuses main or ordinary pushes, wrong
+      exact SHA, repeat attempt, absent free-only attestation or missing
+      exact dual archive evidence. No provider call, trace, buyer
+      classification or evidence branch merge.
+
+
 
   bd07E5hTraceValidatorSchemaCorrection:
     at: '2026-12-28T07:28:35Z'

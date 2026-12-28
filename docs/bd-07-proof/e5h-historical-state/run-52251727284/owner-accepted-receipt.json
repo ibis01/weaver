@@ -1,0 +1,130 @@
+{
+  "schema": "weaver-bd07-e5h-scoped-owner-acceptance/v1",
+  "ownerDecision": "Accept historical state evidence only",
+  "scopedHistoricalStateEvidenceAccepted": true,
+  "workflow": {
+    "runId": 52251727284,
+    "attempt": 1,
+    "sourceSha": "9556603e539f0c35d9df2463950cfe4d7052f884",
+    "registeredMainSha": "15454fa09af64f5808317e86361d230231e93154",
+    "artifactId": 18032686159,
+    "zipSha256": "06c3338a4206fc5fded4ae10c0aff81f879445fe133b80ca80869e37f252c4c8",
+    "zipBytes": 5921
+  },
+  "planSha256": "7dcaed4caa104b51a58cb0fdf239c7d0dc04ff1ed977d997f464f33f3c6b9f37",
+  "archivePrerequisite": {
+    "acceptedEnvelopeDigest": "3abf1090d28a079e4568dd9314f1a757d8d6c8214479edb7c0c9b863ed407bba",
+    "acceptedEnvelopeReceiptSha256": "d31874424ac489ad414134f504f08c31274456f2a32142fe176587aab984b869",
+    "allImmutableFramesVerified": 1756,
+    "e4ArtifactId": 18006627103,
+    "e4OuterManifestSha256": "ed3790cdbcee45b1f273c466e4a0aef41bdc5ab70e5a89cf2201abbbb1de483d",
+    "e4RunId": 52180011204,
+    "e4ZipSha256": "a2888f4f8ed01fcc3fe9a41024b288c0657a79ee52ad390c4ce0585f35ef7580",
+    "e5gArtifactId": 18029470596,
+    "e5gRunId": 52243382869,
+    "e5gZipSha256": "f779a12cb6fa6a0ba24821492dcdf4f0f6d69d33a9f12bc628ead651fba41fc7",
+    "lastParentSwapLogDigest": "d54e4f862981fa2dbd904c0f27df00ccece574f66bcad622fd0f37248b780120",
+    "originalRunsAndArtifactsVerified": true,
+    "parentBlockHash": "0xeb56b4abb8cca128eddfddee5730f2fdf4a95b7b1f1feaccbc46ba6290b5a5bf"
+  },
+  "exactArtifactMembers": {
+    "attempt-journal.jsonl": "98520e57f43c379509392bbf51d6a79189e568e19bec5337e406c77d321b9d03",
+    "capability-result.json": "10421f780b4ddcdef8fa7735d14bb9b523428e1e855342ff32ef2f00a65fdece",
+    "anchors.json": "53f3bebd100e755518565dd7677685764a2d1909376aa518b4dcdc571fa52347",
+    "e4-extraction.json": "c883dd64bcf4ce08efcdca30a1c56c51b7becd103b37fdf91ff9710dab6e2897",
+    "e4-retrieval.json": "399d13343a8aad99d60f2913f5576f3ec48ce33789dce68c7ed170c0de67ead4",
+    "e5g-retrieval.json": "2ee41615aac68248acdd9fc8c63cb49005a2391b973b613baa839668c8d92683",
+    "e5g-verification.json": "826e9b893b1fc1fdac9d6c5ae40314581b29d043d408d589f4dc04e998b74d72",
+    "process.json": "2a3907c7bde643a8141b398c2bb4dc0536439abaa9512c1f6da9fd1b7414a696",
+    "sha256-manifest.txt": "47d34e79c5becffabe31b71dac88f9c5d1fd2809e3c4de70445e66b309cfaf57"
+  },
+  "requests": {
+    "estimatedAlchemyBillingCu": 72,
+    "estimatedAlchemyThroughputCu": 72,
+    "estimatedInfuraCredits": 240,
+    "httpEnvelopes": 6,
+    "independentCalls": 3,
+    "logicalRequests": 6,
+    "primaryCalls": 3
+  },
+  "matchingStatePairs": [
+    {
+      "independentlyMatchingState": true,
+      "kind": "slot0",
+      "state": {
+        "feeProtocol": 0,
+        "observationCardinality": 1,
+        "observationCardinalityNext": 1,
+        "observationIndex": 0,
+        "sqrtPriceX96": "13424297254079117066061372",
+        "tick": -173670,
+        "unlocked": true
+      }
+    },
+    {
+      "independentlyMatchingState": true,
+      "kind": "decimals",
+      "state": {
+        "decimals": 18
+      }
+    },
+    {
+      "independentlyMatchingState": true,
+      "kind": "accountCode",
+      "state": {
+        "codeBytes": 0,
+        "codeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "emptyCode": true,
+        "historicalCodeOnly": true,
+        "ownershipNotProven": true
+      }
+    }
+  ],
+  "allHttp200": true,
+  "spacingAfterResponsesMs": [
+    2003,
+    1503,
+    2003,
+    1503,
+    2002
+  ],
+  "diagnostic": {
+    "expectedWethRaw": {
+      "denominator": "6277101735386680763835789423207666416102355444464034512896",
+      "numerator": "2987487082058121096297924326521395365108029196511979226603687627873238634752"
+    },
+    "notEconomicNetOutflow": true,
+    "notGateAcceptance": true,
+    "outerNativeDiagnostic": {
+      "denominator": "2987487082058121096297924326521395365108029196511979226603687627873238634752",
+      "numerator": "151063785635219285619970385082437842943148525720038029844312372126761365248",
+      "withinFrozenTenPercent": true
+    },
+    "poolInputDiagnostic": {
+      "denominator": "2987487082058121096297924326521395365108029196511979226603687627873238634752",
+      "numerator": "135449104701421568310966329830137891623763279602596974613232066420630105856",
+      "withinFrozenTenPercent": true
+    },
+    "priceWethPerTargetToken": {
+      "denominator": "6277101735386680763835789423207666416102355444464034512896000000000000000000",
+      "numerator": "180211756765876122541350684980287135501152870522384000000000000000000"
+    },
+    "targetDecimals": 18,
+    "wethDecimals": 18
+  },
+  "ownerFreeTierConfirmed": true,
+  "paidBudgetUsd": 0,
+  "billingIndependentlyVerified": false,
+  "historicalCodeOnly": true,
+  "signatureReconstructed": false,
+  "actualEconomicNetOutflowVerified": false,
+  "traceVerified": false,
+  "originalFullProofAccepted": false,
+  "originalStageAccepted": false,
+  "independentLiveMultiReplayVerified": false,
+  "economicBuyerAccepted": false,
+  "predictiveValidationAccepted": false,
+  "outcomeResolved": false,
+  "economicBuyerClass": "UNRESOLVED",
+  "economicBuyerAddress": null
+}
