@@ -101,3 +101,23 @@ Official references:
 https://docs.cloud.google.com/blockchain-analytics/docs/schema
 https://docs.cloud.google.com/bigquery/docs/sandbox
 https://docs.cloud.google.com/bigquery/docs/best-practices-costs
+
+## Guarded transport source (offline review)
+
+Separate guarded transport and dual-archive gate are now prepared, still
+not registered or run. The new version retrieves only exact archived E4
+run/artifact and accepted E5g run/artifact with GitHub read access; verifies
+both ZIP sizes and SHA-256, E4 1,767 outer hashes, E5g all seven member
+hashes and six inner manifest hashes, exact acceptance/envelope outcome;
+rederives E4 anchors before a dedicated provider-secret step. Provider
+endpoint URLs never enter logs/evidence. The run requires manual event,
+exact reviewed SHA/workflow identity, evidence branch, first attempt and
+free-only confirmation. It reserves limited requests before every issue
+and fsyncs the durable sanitized attempt journal; stops on the first
+unavailable or mismatched response, without fallback or retry. Three
+matching state observations would remain state evidence only, with every
+economic/predictive/original proof acceptance flag false. Mock tests
+exercise both immutable archive domains, wrong branch/workflow or SHA,
+tampering, unsupported or pruned historical state, malformed ABI, endpoint
+refusal, cap accounting, pacing, journal faults, and mismatch including
+late code result. No provider or BigQuery call performed.
