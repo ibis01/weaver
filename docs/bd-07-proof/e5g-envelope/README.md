@@ -47,3 +47,26 @@ malformed fields, provider mismatch, timeout/rate/auth/payment refusal,
 extra calls, masking and explicit fixture-only behavior. Original
 full/stage/repeated-live proof, E4/E5b acceptance boundaries, PEPE and
 predictive claims remain unchanged. No new buyer label.
+
+## Guarded transport source review (offline only)
+The separate E5g guarded module and archive gate are now prepared for
+offline review. They reuse the exact reviewed provider endpoint validator,
+receipt normalization and immutable E4 ZIP identity. A dedicated E5g
+workflow identity, exact SHA, manual event, evidence branch, first attempt,
+and free-only attestation are required; an ordinary push, prior E5b
+workflow, or main branch cannot authorize the transport. The new archive
+gate revalidated the original 38,479,287-byte ZIP locally, 1,768 entries,
+1,767 outer hashes, with original GitHub run/artifact/digest pinned.
+A future registration must retrieve the original GitHub metadata and ZIP
+with a read-only GitHub token, reject redirects except allowed artifact
+storage, strip that token on redirect, compare extraction and independent
+all-frame anchor receipts, then expose provider secrets only to the
+authorized two-call step. The only live entrypoint is guarded by these
+prerequisites; no workflow or actual provider call has been enabled.
+
+Mock transport tests cover timing, early wake, clock stall/backwards,
+first/second provider mismatch, rate/payment/auth refusals, timeout,
+unsupported or malformed body, oversized response, archive mismatch,
+workflow identity, and journal failure. The durable journal reserves cost
+before issuance; append-only sanitized results distinguish logical
+attempts from actual issued HTTP envelopes. Both labels remain unresolved.

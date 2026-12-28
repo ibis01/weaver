@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T02:13:21Z'
+verifiedAt: '2026-12-28T02:25:41Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,20 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E5gGuardedEnvelopeTransport:
+    at: '2026-12-28T02:25:41Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-envelope-e5g-guarded-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5g-envelope/exact-zip-extraction-receipt.json
+      - docs/bd-07-proof/e5g-envelope/README.md
+    note: >-
+      Guarded transport and exact ZIP gate tested offline. Two logical calls,
+      one/provider, $0 paid budget, no retry/fallback, fail-closed manual
+      workflow identity and archive prerequisite, no actual provider calls.
+      Registration and owner-approved live run not performed; buyer unresolved.
+
 
   bd07E5gStructuralEnvelopeOffline:
     at: '2026-12-28T02:13:21Z'
