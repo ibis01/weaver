@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T07:04:56Z'
+verifiedAt: '2026-12-28T07:10:38Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,22 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E5hHistoricalStateOffline:
+    at: '2026-12-28T07:10:38Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-historical-state-e5h-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5h-historical-state-plan-v1.json
+      - docs/bd-07-proof/e5h-historical-state/exact-archive-anchor.json
+      - docs/bd-07-proof/e5h-historical-state/README.md
+    note: >-
+      Separate offline prior-state fixtures for the one pinned E5g sample.
+      Prior-existing pool and complete independent parent/selected receipt
+      anchors verified; last-parent Swap diagnostics not actual slot0.
+      Six proposed hash-bound state requests, no live or trace calls.
+      Buyer label unresolved; no evidence-scope/threshold change.
+
 
   bd07E5gScopedOwnerAcceptance:
     at: '2026-12-28T07:04:56Z'
