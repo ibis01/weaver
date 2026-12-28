@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-27T23:53:48Z'
+verifiedAt: '2026-12-28T00:14:20Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,17 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E5bGuardedEnvelopeSource:
+    at: '2026-12-28T00:14:20Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-envelope-guarded-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5b-envelope-capability/guarded-registration-candidate.md
+      - docs/bd-07-proof/e5b-envelope-capability/local-exact-zip-extraction-receipt.json
+    note: >-
+      Future separately approved guarded four-request envelope capability source only; exact original GitHub run/artifact metadata verified read-only, archive redirect guard mocked, actual local ZIP and all hashes/anchors verified without provider secrets. 21 guarded fixtures and 445 combined BD07 fixtures pass. No live activation, dispatch, new provider calls, credentials access or buyer acceptance.
+
 
   bd07E5bOfflineEnvelopeCapability:
     at: '2026-12-27T23:53:48Z'
