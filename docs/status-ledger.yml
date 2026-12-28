@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T07:27:47Z'
+verifiedAt: '2026-12-28T18:21:21Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,23 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  scW02ProviderAdmission:
+    at: '2026-12-28T18:21:21Z'
+    claimClass: verified
+    source: js/api/provider-fetch.js
+    evidenceRef:
+      - docs/scalability/sc-w02-provider-queue.md
+      - test/unit/sc-w02-provider-queue.test.js
+    note: >-
+      Browser provider helper fixture-only admission/cancellation correction:
+      four active per origin, 128 pending per origin, 512 aggregate pending,
+      bounded queue/total deadlines, optional caller cancellation and
+      no early lease release on unsettled transport. Fictional 200-call
+      burst refused 68 overflow and 20 cancelled without attempts, all
+      unavailable rather than empty. No route-specific cancellation wiring,
+      Worker changes, live provider load, paid usage, production capacity,
+      frozen evidence or intelligence methodology changes. Review-only.
 
   bd07E5hStateManualRegistration:
     at: '2026-12-28T07:27:47Z'
