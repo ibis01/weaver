@@ -1,0 +1,888 @@
+{
+  "schema": "weaver-bd07-e8-23-scoped-exploratory-owner-acceptance/v1",
+  "status": "23-exploratory-annotations-owner-accepted",
+  "ownerDecision": "Accept 23 scoped E8 labels only",
+  "ownerApprovalAtUtc": "2026-12-28T19:27:26Z",
+  "ownerApprovalEventSha256": "9e344d37c3b83b7a0bca0dfc31082a24fd3cf740bfc0f2938e6f6a9e891b5717",
+  "ownerApprovalEventIdRetainedPrivately": true,
+  "sourceSha": "b452f7545b2606483975a65e7c2c0ff968bf42ec",
+  "planSha256": "6b6b33be70441c3b8e2616ae976bd7d0ca2df5296a3cf5042a250e736d376347",
+  "selectionDigest": "b0b661fde1004062db868ccfa3e669d42ef160d11a89bcb1d501951e219f4b9c",
+  "requestDigest": "e8b74b758cf92577747a7c5ea77a61c225249b0d00e3955254ce0f1b356467ff",
+  "sourceTraceSha256": "b7fd124871f54ab02bb8774b7e53c7bd007e257433d8123a592e6e902af4eb7c",
+  "sourceReceiptArchiveSha256": "a2888f4f8ed01fcc3fe9a41024b288c0657a79ee52ad390c4ce0585f35ef7580",
+  "sourcePriorE7Sha256": "e80308685f821cb18fbe500ea4f9ef51c4b227378b02eacbbbdf582b79c1c18b",
+  "privateManifestArchiveSha256": "c7d24cf53e878aab0886194eeca7eed0c95d109878060b68751f7de141cdacce",
+  "sanitizedResultSha256": "4812186262fc565cec19f9264e2d643a8a6fd58127be7c990b64200adb5cd108",
+  "sanitizedResultBytes": 445114,
+  "attemptJournalSha256": "f88e2e707c5c1a3d81548ca4083b1fb40fcd0698c6b30d196f8fcb2e5e57af82",
+  "attemptJournalBytes": 471065,
+  "independentReviewSha256": "b7588d1061439e4813467c9715425ce620ced1f864c8f53587413be566b44c7c",
+  "independentReviewBytes": 201596,
+  "privateOwnerPcRecheckReported": {
+    "consentAndLockHashesVerified": true,
+    "rawFramesRecomputed": 426,
+    "rawBytesRecomputed": 218922,
+    "frameChainDigest": "ab1a33b063079d720ab0745b577c2ace594919d6739faacffee7e468a5e0c107",
+    "providerPairsIndependentlyRecomputed": 213,
+    "journalEntriesVerified": 852,
+    "newLiveCalls": 0,
+    "rawPrivateOnOwnerPc": true,
+    "rawResponsesNotSharedOrPublished": true
+  },
+  "independentSanitizedAudit": {
+    "billingIndependentlyVerified": false,
+    "consentHashIndependentlyRecomputed": "3c2d721300db2aa04b58f93a87ea7390ccaf0b37dc3dbe2201d4d025583610fd",
+    "exactRequestDigestsVerified": 426,
+    "frameChainVerified": "ab1a33b063079d720ab0745b577c2ace594919d6739faacffee7e468a5e0c107",
+    "issuedAndResultJournalEntriesVerified": 852,
+    "lastCompletionWallMs": 1190092,
+    "ledger": {
+      "estimatedAlchemyBillingCu": 4936,
+      "estimatedAlchemyThroughputCu": 4941,
+      "estimatedInfuraCredits": 16965,
+      "httpEnvelopes": 426,
+      "independentCalls": 213,
+      "logicalRequests": 426,
+      "primaryCalls": 213,
+      "responseBytes": 218922
+    },
+    "lockHashOwnerAttested": "02ca3851d3e41e0ef972052b49288297170838e642e35bae2f47fc0266ee128d",
+    "maximumResponseDurationMs": 2111,
+    "minimumSpacingMs": {
+      "independent": 2001,
+      "primary": 1501
+    },
+    "normalizedProviderPairsCoverage": 213,
+    "priorE7ExactStateKeysVerified": 9,
+    "privateRawOwnerAuditAttested": true,
+    "rawFramesNotShared": true
+  },
+  "runBudget": {
+    "estimatedAlchemyBillingCu": 4936,
+    "estimatedAlchemyThroughputCu": 4941,
+    "estimatedInfuraCredits": 16965,
+    "httpEnvelopes": 426,
+    "independentCalls": 213,
+    "logicalRequests": 426,
+    "primaryCalls": 213,
+    "responseBytes": 218922,
+    "ownerFreeTierConfirmed": true,
+    "paidBudgetUsd": 0,
+    "billingIndependentlyVerified": false,
+    "wallMs": 1190092
+  },
+  "reviewedRows": 48,
+  "selectedArchiveFrameHashesReverified": 119,
+  "rows": [
+    {
+      "rank": 1,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "8062b88dda40348930ffc4f74f9dc69eb6af0593cb7ef31c67691ae7c9b6e669",
+      "receiptDigest": "35f5c96953024eaae4d7a87e9dd8fe1a159a81468d3b2d118f8b4f554f93e727",
+      "selectedSwapLogDigest": "3093f754934be57772a5888bd88beee07e8d1e053d5484047e917e8feafc4fe4",
+      "priceDeviationRational": {
+        "denominator": "540092563909742729058355437092961363",
+        "numerator": "156204666648931314621644562907038637"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 2,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "a1523ec6599f134bde5fa648386ec00def1b0f9f8d6450b99c872997777921a8",
+      "receiptDigest": "71e3f79a62ef76d95d04d172f5eb2d4e2aa301bc6285c6bcd47d572250d9166c",
+      "selectedSwapLogDigest": "182ce4d90d742462e63c6a5bd574d6cc865009e702addc5d8ea35056d6805446",
+      "priceDeviationRational": {
+        "denominator": "4864982466157502210716172955105129",
+        "numerator": "240001012848293389283827044894871"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "TRACED_ECONOMIC_RECIPIENT",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 3,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "dd13ab4da2d31cd7a32dda35c216941af42af100f7cb15ae7ffd02912472d039",
+      "receiptDigest": "4981725c343ad9fb943d65911693c432d348c408aa3bea75970d66c8f546b130",
+      "selectedSwapLogDigest": "1f6a2f63ca54306f7461ab20917c00db2333ce7da4f66c6941fd225249f767c4",
+      "priceDeviationRational": {
+        "denominator": "1242743554856771828709431137551619",
+        "numerator": "214958854347983333469431137551619"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 4,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "70f04e8fce9ec0fa0f56b0564ee611af60672c4832bac81c3ff2688f5632a3a2",
+      "receiptDigest": "e45544ab5e3ddcc10b1df697fcc585c1eda023c84a3ff2d55176bc422f13c110",
+      "selectedSwapLogDigest": "e37801f470e2dc86eab2784d4cc100b2d37bb9d43fb3c0338e48c1e09a1bcf50",
+      "priceDeviationRational": {
+        "denominator": "7076290238041575657601108966507460837",
+        "numerator": "1034761955890288645240141033492539163"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 5,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "4cb482b43303bb270ea23b62c8aac85bb6d5b3a645d9453ab1de90662abc8ddc",
+      "receiptDigest": "fac71430734301b0ad751469bf6a648c144de085366f610044b62a32a1f5ec5f",
+      "selectedSwapLogDigest": "652fedd087376642d59f55843c04fd32aeb39a65725ae0ace0d294a961ba5ddc",
+      "priceDeviationRational": {
+        "denominator": "5908784126598573958445132467667005203",
+        "numerator": "84304089431510482615867532332994797"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "TRACED_ECONOMIC_RECIPIENT",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 6,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "d3330d812604657b5658141dd7097aa44f215a375b1ed02fe63bccd4d519ea8c",
+      "receiptDigest": "dd6746167c0adf06a5ef2a9548e59b55b7e84d2b6530e073d3ed4a3bf91fe68c",
+      "selectedSwapLogDigest": "63f026751cfa022cd883b5c269ca6d70c187ab9a6d38079e046da171afb36613",
+      "priceDeviationRational": {
+        "denominator": "8592002804245307825895965113692213",
+        "numerator": "5946041960995122111311066136307787"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 7,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "99d9f96b669e9507023d8eeb899b28465eb2721628c303935add79d158207e41",
+      "receiptDigest": "ad81014115f976e0a19f00a5853c0330500a7f3cf7d26fe3f77f827c24984975",
+      "selectedSwapLogDigest": "6593cd2e8ffd2ec3e6c2f7a026a3f765613c125f022b87512c29ac9bcc8bd386",
+      "priceDeviationRational": {
+        "denominator": "2013030031629482229439071328269505051661",
+        "numerator": "54963614253679305934006171730494948339"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "TRACED_ECONOMIC_RECIPIENT",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 8,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "33373058a656fb8f2329d6aefe7673938ed094a7c6b2edff78fbbc77f58dd4f5",
+      "receiptDigest": "bb917e9f914c9cb8132850b7694c2a2cc8e20303151f5439c5f1b62e90760ba8",
+      "selectedSwapLogDigest": "4855f6aa30ac9f115a7dae5964d512366b1fb38dd319aeb9b6c89f6101e138d2",
+      "priceDeviationRational": {
+        "denominator": "3294131402309808549579067790559705509",
+        "numerator": "213383974078181571595877521940294491"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "TRACED_ECONOMIC_RECIPIENT",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 9,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "7fb1abd7948ce180cc7ea59610697c75388fc1a3c67fa3574de6f4dba864dbce",
+      "receiptDigest": "741c4b99500d662a675dae026ec8b40c33863f7017513345184ec35fe80ba302",
+      "selectedSwapLogDigest": "631fd6bda631acac953ae50c52c4ab2bb3ba70a3c4d52b5a7b382492eb6cf83f",
+      "priceDeviationRational": {
+        "denominator": "6725387874995411367407595940036491431",
+        "numerator": "372839731585957520742404059963508569"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "TRACED_ECONOMIC_RECIPIENT",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 10,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "d040cd064ab66049c968460a3da3eea98329c5271149b3539516aa22dfa2fe46",
+      "receiptDigest": "eeeecb989e4827769192b1364c879dac1f94a9880f46c6893669c6131fc91f9b",
+      "selectedSwapLogDigest": "306e4f9129196f0ab09f7115a308f6341c870f6e12dfeeb61a0eff548837982e",
+      "priceDeviationRational": {
+        "denominator": "537858936688456542991499690005248264847",
+        "numerator": "57702760041119751365900309994751735153"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 11,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "14406763982036396ce2993dd12400a6c8b45ec43861c151b8a1aa117900987c",
+      "receiptDigest": "5e04a19270599ef9222edf3dcba0bc1a10ac1537e3784d9423d67fe5d6414b03",
+      "selectedSwapLogDigest": "bf81393b669df198af46e1c680b0f23206a5fd6d0bc4ca76295d36d13e0e5a46",
+      "priceDeviationRational": {
+        "denominator": "5121013056352392136764716505846699",
+        "numerator": "179780850620602998235283494153301"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "TRACED_ECONOMIC_RECIPIENT",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 12,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "1c901f38a657e3479d4c99e6961822d9131bfcd44160626312766144384d4a3d",
+      "receiptDigest": "d8b2505a77437274fe2123ac45a4bb529953a3f738cd499c745efe52eedc9cb7",
+      "selectedSwapLogDigest": "06ff75b34e427cd6464c3470a95d5ded07a811de1a887d24933ca1ae523f1b0c",
+      "priceDeviationRational": {
+        "denominator": "4632918189540114201022365682420119",
+        "numerator": "42606854988886367727634317579881"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "TRACED_ECONOMIC_RECIPIENT",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 13,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "b4038322100cc9d482848846c0510f7e87856cc4b400112dd5e9cc69db87de46",
+      "receiptDigest": "df625b140c3898f874c96c62a934dd51ac24fd5e9f6c90199c49fc4ed16b6575",
+      "selectedSwapLogDigest": "4dc54bcb7ddeedf2ab5d1db66f98426f71c19d346be662b991de25aeab435e9c",
+      "priceDeviationRational": {
+        "denominator": "56646293186391107420318748397584233",
+        "numerator": "4814014554091391579681251602415767"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "TRACED_ECONOMIC_RECIPIENT",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 14,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "3333f9c0c7fd89ec9514b74a699cbf214e6432dd154c279fdd3e3404024ac30a",
+      "receiptDigest": "c0e87a830a0ac4853b873cd9bdecca61286b556292c3be08296c61ed3ad60cea",
+      "selectedSwapLogDigest": "f3c68767f376d0a5970e80e6ad74b1c97eb9f9e54f6ebb2262ce071cd321c72a",
+      "priceDeviationRational": {
+        "denominator": "1126703667041878772044043831121916302791",
+        "numerator": "134287326798561770591043831121916302791"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 15,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "a4e97cbe965a4209aa9c545bd5aa2ef73848e57d03b40926fe98a329a1d5fdac",
+      "receiptDigest": "6f7c59e5266a589f7273267b1154864b598095c3144ceea464e76249c88e2ce0",
+      "selectedSwapLogDigest": "a6838f2a6a7ddaa52982378a1dd8aba59a248e83bee07f3414e5f6dc61a266a4",
+      "priceDeviationRational": {
+        "denominator": "61586880838271271360995218510533",
+        "numerator": "1379490504060116139004781489467"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "TRACED_ECONOMIC_RECIPIENT",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 16,
+      "stratum": "v2-other-root",
+      "eventFingerprintSha256": "79629cf24e34df63ef9316630d72ec1de2b91e824d012a911a8f86cb0cca4b15",
+      "receiptDigest": "88ce7d53d1180a84ebe95e5f69cdcc7bc0705d3b2200adaf00fc6928abf80c16",
+      "selectedSwapLogDigest": "b0afdd24c6c525d77278af9d22cb83d0561292e706ce36cbacbc1030f8d8b52f",
+      "priceDeviationRational": {
+        "denominator": "1106100590690344197665178383190309",
+        "numerator": "24497409896129362334821616809691"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "TRACED_ECONOMIC_RECIPIENT",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 17,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "2554cbc57b3897df45269c647b445e1a6e54acb2ced56de9128f3fc595851570",
+      "receiptDigest": "41381a86c5818865006dc1224c5cbb249d837e14baa01d3e11177b6d0dc62704",
+      "selectedSwapLogDigest": "f2169016d66f50ccb44f380ea4f1c1ccaf8af0985c149cbf2036d09655d9578c",
+      "priceDeviationRational": {
+        "denominator": "9648645893661387076622516779540190168837378242348498280517294861876063179",
+        "numerator": "159325567880301616870904194221788606322552139626555645882705138123936821"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "DIRECT_ORIGINATOR",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 18,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "92620e06cd3a32bd9ade88d418ea52c917ef8d48b8ce8df4497a1145ca6a60c5",
+      "receiptDigest": "169f6cc02037cbd9be9fbded7e912383a986cdb199f9f99a42bff859f8ec4a0e",
+      "selectedSwapLogDigest": "e14b2456d4ecfc039c66a62a2d60884fc8434787e0188157c08afe4b2988fae7",
+      "priceDeviationRational": {
+        "denominator": "3091445125183340902420510887363463057475947452341843470540040221435274487",
+        "numerator": "47105742509999479497383824240370150575230269890173785907959778564725513"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "DIRECT_ORIGINATOR",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 19,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "a6a177157a587ab9b2e1c20d8abe1cbf2e2e0968e73c5e79ec7b98e6b258bad1",
+      "receiptDigest": "0ee614ab5391f5bd799843f6bb688ac979beec02c7bb5ff79a7a6260e9a9a0ce",
+      "selectedSwapLogDigest": "68994291fbdb6fc488b2e327520f1a92e7b953d725bc11bb60250a06efc53607",
+      "priceDeviationRational": {
+        "denominator": "11692439995782676195670434498294697022304286345093331234226952299460471",
+        "numerator": "567524331144434671196341718907776446645626632375486173773047700539529"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "DIRECT_ORIGINATOR",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 20,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "b573b5ad3564c2ce420dd73ef8dc5d320de28419ddfa1b1ddeb94a04be471fdb",
+      "receiptDigest": "a2d4e598c25cc17ce73844a6f06bbd1338cc6d7fb640498bf76041b4a510dcb0",
+      "selectedSwapLogDigest": "c46ed4f8df1528d2fc155920e781c4ab3db280091ab8fe30bc94093efc7b8502",
+      "priceDeviationRational": {
+        "denominator": "34126684647567234306474220928087145166949736502800186038760670989175705823",
+        "numerator": "5105201198599520467499462966960769933689985025100029666839329010824294177"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 21,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "9cf8e52a613d86a5e7a13d28bdd5da3f59f0ba0caa1d540b48c5631c08c9fae9",
+      "receiptDigest": "8531ab18ed9ee84f615bc731f9ebd5d273e685d18ff71b768b203d70b2b57bfb",
+      "selectedSwapLogDigest": "da77668d89dc69521587577e667e839bc74930648a04e0f64ff439e20b2395c7",
+      "priceDeviationRational": {
+        "denominator": "172020516397683235675466609668034296960160750421414799466803620431313011073",
+        "numerator": "24138912833150538194401809807205278543037857218086279061196379568686988927"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 22,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "f2108d5b7ed5f8cbdcfdcbcbd77ab780978d55449aa9d5082209ae57f8ad337b",
+      "receiptDigest": "83f20d225a5b364f342518c3d3f8e6a2607109a59744f5f994b05ca72a32741d",
+      "selectedSwapLogDigest": "b0c1887dafe36f55e73515c2804590de361f3c2421e7d2f810389e59f78c3ce5",
+      "priceDeviationRational": {
+        "denominator": "255774336456296003743632761437582583420956604650741174733447000864760952351",
+        "numerator": "58080750313038034448156709722800737384161167572460550911352999135239047649"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 23,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "59d0e78d160db2568ab5c5b1ec01bb8bd9315927ac46eff0538ef53234994ec2",
+      "receiptDigest": "ca2105b6fce6ec52b03d643ae2a600d98e24464703e390cb67bf14c144b11d43",
+      "selectedSwapLogDigest": "6c8145b1fa7830b13b800f9ab211b0f7b4faa43778fc6198bba5f7f47c614d54",
+      "priceDeviationRational": {
+        "denominator": "324756917464564596890361157318461403024540168570639198609389904794424250079",
+        "numerator": "10901830695230558698571686158078082219422396347437472964589904794424250079"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "DIRECT_ORIGINATOR",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 24,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "8d17d05131f909bd0328f14fb846cefe4aca48c71079622f4b5308f845241e29",
+      "receiptDigest": "a9a8a60133223621c9ef5b887b6fdd687a7c22f7b7b8f8460bc92a302153880c",
+      "selectedSwapLogDigest": "5f9ad0b9bab2e813aa0a4886e3489a399ef2924af636c015e2a83cadc24eb89c",
+      "priceDeviationRational": {
+        "denominator": "24622499752864359948211276516888233021063427643157815822593928941665705773",
+        "numerator": "485907188682363107131881175942432643345994134698322228990071058334294227"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "DIRECT_ORIGINATOR",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 25,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "7548c503829d96ca5dfc28e8a16c4dff12755e6285de75c614f3fd35e8058552",
+      "receiptDigest": "8d0aa23339b1bbd25e65e507938054aa9cf873065b320c9603e40435216c516f",
+      "selectedSwapLogDigest": "f7387abfacdb061110ce9898bd67e50c0cc87f8dd231c05a083a039d51b98819",
+      "priceDeviationRational": {
+        "denominator": "770377159481541409088701520527338162664604821081403449967494594066002403233",
+        "numerator": "14260557441793686390772157373620139348189609476600864144505405933997596767"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "DIRECT_ORIGINATOR",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 26,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "825a15268ae0a531b986db95754a6fce9f2293a4d449a44e5dd99eeec5946355",
+      "receiptDigest": "67cca60108a983f3aadf8d61ea7d2ce9cbfd311f356fda882809fd64904935d8",
+      "selectedSwapLogDigest": "8a7a2747467d6d11b9564fb587ebd25f7e6882bc1fcc083d5f8d37c3ba4dc3ed",
+      "priceDeviationRational": {
+        "denominator": "6778124625705423197757468105453442208183470449686022951007800794249850538077",
+        "numerator": "1068252543527927757037268673556140811944473855894020190112199205750149461923"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 27,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "154ee93caccb977b919ce804bc46c0ba8066921a602e39cabe113fd154be0429",
+      "receiptDigest": "038901b5b03a44401020007529d6f33ddb57c79f298969b022c117b12b72f3b4",
+      "selectedSwapLogDigest": "61423526b460c3671f3d2a947a4eff4ab8abb646617c8c3b4ecda4b24fb49d21",
+      "priceDeviationRational": {
+        "denominator": "71274071749118174810214328646968626390548047756778128034961733898684604973",
+        "numerator": "7189699943215334737733039143127203810731395299022303376238266101315395027"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 28,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "a6bbc771197493213fe5e40c654cf2d7b4afc5f69ef5e9a732c5a35d678e4dd9",
+      "receiptDigest": "0838155122720611d0a93a49186a71318e1d89fc119ae2e4039ee6c757bc61d1",
+      "selectedSwapLogDigest": "be54b458243527f147be7878b6dd5e6804ec382b085b6618887324af94fc4b66",
+      "priceDeviationRational": {
+        "denominator": "154314352850833333235265474783127822633104264844220116509108526467091184919",
+        "numerator": "2613190533833685860629260797063837769454621267380746313291473532908815081"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "DIRECT_ORIGINATOR",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 29,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "3a779eb6b4c6c014f8b62916021167d5e3eb8084ac9ed15aa834cdfdda8e96a5",
+      "receiptDigest": "b5c0d41072c0d4c40e539f646ff515af2f018e0d65a64e78f92a974921c0a982",
+      "selectedSwapLogDigest": "e0fc2386dde5db818522f9278bbcb58159b8e8265128a30afa2128540d91fcfc",
+      "priceDeviationRational": {
+        "denominator": "153632087010822499428485892298238801476860016549076595807046891821484992649",
+        "numerator": "3295456373844519667408843281952858925698869562524267015353108178515007351"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "DIRECT_ORIGINATOR",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 30,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "c84ecfa5e574530118f57d24ebafaf5ab171a3250197789811a477088f8d2d7e",
+      "receiptDigest": "f77c45bcddf233fe0d41b55b90547f6ee047d03aaa8d857b264ef54e9f85aedb",
+      "selectedSwapLogDigest": "56712159133adfa6a09bdfec32d77ada9bcab708081b8580a24e810d8f9514a8",
+      "priceDeviationRational": {
+        "denominator": "48076948648293292748501616861607086813244802459285147253371193401711489",
+        "numerator": "3414901524800572892338843250643301756344832046083885860228806598288511"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "DIRECT_ORIGINATOR",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 31,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "32e6f59dcd9fd9fdf28c25e5e7132524af6baa5e5be75549deaf80c0add4dd7c",
+      "receiptDigest": "bf0f701bbf312e17c9fca287315c22847feae194b3281f08da20201b750bc9ac",
+      "selectedSwapLogDigest": "b8c74edb1d70cf5b6863d10de72d0a882ac4cf6e96f95e3471a343a0dab424f6",
+      "priceDeviationRational": {
+        "denominator": "261521630011385734199379832732475108177901560860560759351224232178880546313",
+        "numerator": "130797228450281813540357006218004042828495654418441397704775767821119453687"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 32,
+      "stratum": "v3-direct-root",
+      "eventFingerprintSha256": "3b5b9cae1d2c8ad2e4d0fcce367e3447cf0f86a7b5cc8d08d6e0b7210d82654e",
+      "receiptDigest": "e8565e0763741bc0e488026af182aef97c6c87577e8be9c44092b29839d69305",
+      "selectedSwapLogDigest": "5e3910f1800a123403fc044d2a417fe53287fc39aa6565c64b08515150518012",
+      "priceDeviationRational": {
+        "denominator": "294901193823791769850658579882866226128626867663985097374707583104831769",
+        "numerator": "42247825166703778988177766090201794267495739216407381345292416895168231"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 33,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "3b57f7cb29ac7ccd748657abcf40aacc8846e9ddb98863ca4d562329b649cc8b",
+      "receiptDigest": "a11f3cd582759cc35d0269e081905f7e96217f091e293f5e609c9d536a7be9cb",
+      "selectedSwapLogDigest": "ccf415dc297b16faf7657984d7d44fba22b958fad49fbef7f999720d85372fb3",
+      "priceDeviationRational": {
+        "denominator": "2653670196084630043464910841045684825699549684932466747430452220412514205",
+        "numerator": "1759916961609129770527413981730318688188209249336519767850243959836946531"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 34,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "83fc193a9e0377ee4fef87a2bab2ae62fa3f905c562bbc30d34eeb8d4f74fa62",
+      "receiptDigest": "80d091358dcf16b35a08c0939c02d47a76d19a79ef71a540205ab9bf366edc19",
+      "selectedSwapLogDigest": "616b009ef7f61a4feedea56b0eda6bd5732c89fe74ee00d08a76119b1b50c283",
+      "priceDeviationRational": {
+        "denominator": "1656330911304867556911375518689389090341423954567702267722159724343975403989",
+        "numerator": "87055477458197365952428162887472486315835093451693639498159724343975403989"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "TRACED_ECONOMIC_RECIPIENT",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 35,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "98b9a8c8402aefa4aa2c4196c459cb83fbe4e6db5d7570844157f484d91b3ca0",
+      "receiptDigest": "0db2b6bfceb7b9b34e8301f61c28ef237e5e188270e2e6889a2e9af291717546",
+      "selectedSwapLogDigest": "13f22074c9a1dbb5d70dabceef05b0c5f2b7c2521f2622d550cacec06d16d104",
+      "priceDeviationRational": {
+        "denominator": "1810005568611269100831060448240006154976674015763762352305403500313479018623",
+        "numerator": "198666986712468743596392167186447098176079726464728691821316499686520981377"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 36,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "c31dff6396669dd50d8db7454e6ec634be22daac96969aed8a4a27c08b669d60",
+      "receiptDigest": "e451a5dbbc224c198f1c3aa45a5f4a5bab3b0c1a06eb2f2af7b3cdbce54cc662",
+      "selectedSwapLogDigest": "fa07e40ce2f3dafe99b32db4eeea7ef6d5780718635166284c3e866e6b93909c",
+      "priceDeviationRational": {
+        "denominator": "28270701135896227368144876363649789893439987848266612432971538531550969657",
+        "numerator": "3114807541037176451034070752388542187071789374053560131508461468449030343"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 37,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "fe05daae34549e636f6829d21ca0f94c7785968a8d5eb0ac40095d7206ee7a02",
+      "receiptDigest": "084e976926cf8d1e9bb5fac488f23cb4a8cbe63e405eb9be5805fa1333ee7b44",
+      "selectedSwapLogDigest": "6cd8724530ff19a612e28446c35019380e7e1f23725a902fa4b7184c6ca8dec6",
+      "priceDeviationRational": {
+        "denominator": "165463829932559692126519856408008400910904419099704907878534534068729792001",
+        "numerator": "148391256836774346065269614752374919894213353123496817766265465931270207999"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 38,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "b53238d97b74f7d818b8a69b2c00b4cfee368b459d597ede954468e19e42b052",
+      "receiptDigest": "e3692fa2fae51294a5c44abcff29f3ee9de6debeae0175da424540da813bbc7d",
+      "selectedSwapLogDigest": "749df4569633125b147198b09d5296924cba27d696202651125e5bfbcdb09d20",
+      "priceDeviationRational": {
+        "denominator": "490167208695780878704523648470888542432398440127655400632849814766676221583",
+        "numerator": "137542964842887197679055293849878099177837104318748050656750185233323778417"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 39,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "428f12e99218f8d4cc05ba2f6f368873bbcfaee4107fc06b975b11b9f4cd95a1",
+      "receiptDigest": "1a81d1171b2ce34bfeb6969d164eed74fb090b76a8ae951a74528287a501125f",
+      "selectedSwapLogDigest": "620ef4c271017c3a53e7bf6b8f769c0e142cab440341d22a7f6740303b5df55f",
+      "priceDeviationRational": {
+        "denominator": "8294880973318279409181583358804648926609066337565129293887791260268605831",
+        "numerator": "4259322497455082118489995487610683905595644551362939731904208739731394169"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 40,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "6afadbd734ec22b02a5605b83a8c275f34928a1eead58a5aac0bbab7cf3ec0d7",
+      "receiptDigest": "c6548c3aed50b585a0d8555c23f1284b11b440049103fc284254e269f364b066",
+      "selectedSwapLogDigest": "79f88d83df4876407afbe4444ede85c5a53649c1b7d642206344a48bcafa4f1d",
+      "priceDeviationRational": {
+        "denominator": "1445729151550518565276932972056544726574036641640473000893695223017629051",
+        "numerator": "123546282296151625682014383745371877451552219475535627330304776982370949"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "TRACED_ECONOMIC_RECIPIENT",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 41,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "bbaa5f57b3b513dddcfef0c2fb78acad3c867f57bee5a9b5c09d030048557240",
+      "receiptDigest": "fde41df26f8ef9ebfd2237256c5d43fe9640bfadb7d1f6a937fc75b833b8a8ad",
+      "selectedSwapLogDigest": "0666ef1e3093d0043fb2377d9ef253b861c5ffda2da2660f78859f3d8e9d943c",
+      "priceDeviationRational": {
+        "denominator": "7184952635600717266893265146912480346244883030174184866041703585377146009",
+        "numerator": "907850900214036503057475723704813930142527585710150353145703585377146009"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 42,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "501a6dc036a83cb741d29ec9c72b63eafb36353bd355c97a678d4284fab25beb",
+      "receiptDigest": "88039add3438fc49d02764743bc248d4813ec2e30fe13838bec94dc78edf972b",
+      "selectedSwapLogDigest": "93dbb1e0be55be598e56ce9be3038e8caa045f902a206f7daa25d39f6e18de7f",
+      "priceDeviationRational": {
+        "denominator": "94008049941867147168049241071649868717316014606470531334598098378067639",
+        "numerator": "15544278249533637620101873281554038516036571550670099923398098378067639"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 43,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "f02b99898c09fee2142b62219da2b8fec60d62c363d56371e95fd9097a7c1c93",
+      "receiptDigest": "eb910e5158abea00ac91758913581747b42b5fd8e06fcf3be7102750334b36b8",
+      "selectedSwapLogDigest": "0ef4a516cfbc10184e020123cf660da7ccbf1e0f60c1c3d1a059f47c79eab0cb",
+      "priceDeviationRational": {
+        "denominator": "1533546869848239026122315391903490425102151378119762347105281814884799929",
+        "numerator": "35728563998431164836631963898426178923437482996246281118718185115200071"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "TRACED_ECONOMIC_RECIPIENT",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 44,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "30c5bb6e4fd7bd44834c91c41e1a6236eba555c78deb765181114593b4414185",
+      "receiptDigest": "5fd4f18cb2a7cf3c12e8cee1777f55332e4a8bf49799d021b8b55621250f9fdb",
+      "selectedSwapLogDigest": "8f85781aab819a87b8637080102fbb957385cce6bf662e4dbd51269c9866541f",
+      "priceDeviationRational": {
+        "denominator": "534030523791455137423121126176984568866428303552590404898487881199813012259",
+        "numerator": "93679649747212938960457816143782072743807240893813046391112118800186987741"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 45,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "a0c4f887803f296ccc9e25777b5af9820227d50ba57e46e758f20d05f80bf4e4",
+      "receiptDigest": "0746f54dd7c0434d9f1afd391afbf9a508cc457deb641cdba97439fbd4eb4ce2",
+      "selectedSwapLogDigest": "d2afccfae855db0b54f736ec729add2ff427256889853e62b81e849e357248d3",
+      "priceDeviationRational": {
+        "denominator": "2109309433925437584771240805654960290851550370624524002930636666157179621",
+        "numerator": "401531260229234720763074963628106275589391807161089802227763333842820379"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 46,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "7326162c9b765413e9a09323a6508d1b4a722beaacad76297793d9c9066c5479",
+      "receiptDigest": "1fd7cff9198fd4a2aae12745dc9d50f293e63a4e4ffe07e4f88f5a03a503fa66",
+      "selectedSwapLogDigest": "8e2bed304c62764a6a7f63ed1a67d930fb7d7dd13e06f6c5be6f5f79d464bf97",
+      "priceDeviationRational": {
+        "denominator": "245504818344061679770784764529267549818251380385091635270563975595456161437",
+        "numerator": "30687658012952273837989970091869772490252259171325883296860024404543838563"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    },
+    {
+      "rank": 47,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "5690e76c98c6f9e80f339d4889fe21563cce8594a0072f488136b751942e6ba7",
+      "receiptDigest": "3313205473a48c5b0348446c1dc6636488b2a511b7397f6807c24fed9c9520f0",
+      "selectedSwapLogDigest": "80d5e7d2f0291c5efde9697030294588c8d84d9aca7e34cea918dade83ba5273",
+      "priceDeviationRational": {
+        "denominator": "243438348913305352288622800219993219348956752326896207381888772355900431787",
+        "numerator": "7645720502161878264808776708313437295137465451665173133951227644099568213"
+      },
+      "withinFrozenTenPercent": true,
+      "scopedExploratoryClass": "TRACED_ECONOMIC_RECIPIENT",
+      "ownerAccepted": true,
+      "blockers": []
+    },
+    {
+      "rank": 48,
+      "stratum": "v3-other-root",
+      "eventFingerprintSha256": "3f0a054994f72a5b3b377bef8b9822c721ed73396cf6e74495cb6ba6f3f286a2",
+      "receiptDigest": "cae053ec98b968103589f369f86c16886d6e2dd1122803217f29ad4759ee2772",
+      "selectedSwapLogDigest": "5f78bc318cc71dfdfc281d290a799bb49adf7838a17776968ed1c62a6b7682e3",
+      "priceDeviationRational": {
+        "denominator": "345415631921860085206663388876525883604173768461841751011633021238578841019",
+        "numerator": "65734531745967504824580818343576266650530513150552509583054978761421158981"
+      },
+      "withinFrozenTenPercent": false,
+      "scopedExploratoryClass": "UNRESOLVED",
+      "ownerAccepted": false,
+      "blockers": [
+        "parent-price-deviation-over-ten-percent"
+      ]
+    }
+  ],
+  "acceptedScopedCountsE8": {
+    "DIRECT_ORIGINATOR": 9,
+    "TRACED_ECONOMIC_RECIPIENT": 14,
+    "UNRESOLVED": 25
+  },
+  "newScopedExploratoryAnnotationsAccepted": 23,
+  "priorScopedExploratoryAcceptedEvents": 7,
+  "totalScopedExploratoryAcceptedEvents": 30,
+  "sourceE4SwapCount": 7636,
+  "acceptedScopedCountsTotal": {
+    "DIRECT_ORIGINATOR": 11,
+    "TRACED_ECONOMIC_RECIPIENT": 19,
+    "UNRESOLVED": 7606
+  },
+  "priceDeviationAboveTenPercentUnresolved": 25,
+  "priorE5iReceiptSha256": "9412dbef93b3de226be27605a3fbeecb8ba4731d6cd62acd23658d6a4f699412",
+  "priorE7ReceiptSha256": "a237f03d7b7e30c5b0a6e4ea61f03a097a03feff532ad670331c09e3c8dd7d28",
+  "sourceE5aImmutable": true,
+  "scopeIsExploratoryNonPepe": true,
+  "frozenPEPEExperimentModified": false,
+  "populationAcceptance": false,
+  "economicBuyerPopulationAccepted": false,
+  "trainingAccepted": false,
+  "outcomeResolved": false,
+  "predictiveValidationAccepted": false,
+  "originalFullProofAccepted": false,
+  "originalStageAccepted": false,
+  "humanOrBeneficialOwnershipProven": false,
+  "signatureReconstruction": false,
+  "independentTraceSource": false,
+  "newLiveCalls": 0,
+  "noMerge": true,
+  "limitations": [
+    "Independent raw-response recheck reported by owner; this sanitized audit does not read raw RPC responses or credential values",
+    "E6 single-source trace, omitted null error fields; status1 and exact receipt/call crosslinks but no independent internal traces",
+    "Historical parent state only, no intra-block state reconstruction or cryptographic signature/beneficial ownership proof",
+    "Exploratory fixed-strata labels only, no population yield or economic ownership inference",
+    "Only separately approved 23 scoped annotations; remaining 25 fixed cases refused for parent price deviation over 10%. Full case data retained privately; event fingerprint binds the exact private manifest identity, not a newly inferred wallet label. No population yield, generalization or frozen gate acceptance."
+  ]
+}
