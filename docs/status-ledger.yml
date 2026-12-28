@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T00:57:22Z'
+verifiedAt: '2026-12-28T01:13:24Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,17 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E5dVerifiedEventFlow:
+    at: '2026-12-28T01:13:24Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-verified-event-flow-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5d-verified-event-flow/exact-event-audit-receipt.json
+      - docs/bd-07-proof/e5d-verified-event-flow/README.md
+    note: >-
+      Exact two immutable E4/E5b/E5c anchors offline, 28 receipt logs, 13 Transfer-shaped, four emitter/schema-anchored non-Transfer events decoded and 11 unresolved. V3 WETH deposit/transfer equal raw amounts, observed originator output recipient but no causal funding, refund or economic ownership proof. Both buyer labels UNRESOLVED. No new calls, output byte-identical, original full/stage/multi-replay and predictive acceptance false.
+
 
   bd07E5cTwoTransactionLogFlow:
     at: '2026-12-28T00:57:22Z'
