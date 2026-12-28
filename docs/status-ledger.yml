@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T01:13:24Z'
+verifiedAt: '2026-12-28T02:13:21Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,22 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E5gStructuralEnvelopeOffline:
+    at: '2026-12-28T02:13:21Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-envelope-e5g-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5g-envelope-plan-v1.json
+      - docs/bd-07-proof/e5g-envelope/exact-archive-reverification.json
+      - docs/bd-07-proof/e5g-envelope/README.md
+    note: >-
+      Offline structural preregistration and fixture source only. E5f same-block
+      creation blocks prior-state price; 259 qualifying E5g events in 259
+      transactions, four pools, 100 independently bulk-verified blocks.
+      Two-request proposed envelope check not executed or registered.
+      Buyer/outcome unresolved; no new provider calls or acceptance flags.
+
 
   bd07E5dVerifiedEventFlow:
     at: '2026-12-28T01:13:24Z'
