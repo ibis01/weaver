@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T08:14:58Z'
+verifiedAt: '2026-12-28T09:18:21Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,21 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E7TenHoldoutOfflineDriverReview:
+    at: '2026-12-28T09:18:21Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-holdout-e7-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e7-holdout-driver-review/preregistration-v1.json
+      - docs/bd-07-proof/e7-holdout-driver-review/README.md
+      - test/unit/bd-07-e7-holdout-driver-v1.test.js
+    note: >-
+      Separate fixture-only review of exact ten holdout and 100 request
+      maximum, $0 paid, two provider pairs and hash-bound parent state.
+      No network transport, registration, dispatch, merge, replacement,
+      acceptance or predictive claim. Existing scoped E5i unchanged.
+
 
   bd07E5iOneExploratoryTracedRecipient:
     at: '2026-12-28T08:14:58Z'
