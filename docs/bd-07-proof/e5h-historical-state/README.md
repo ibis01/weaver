@@ -121,3 +121,18 @@ exercise both immutable archive domains, wrong branch/workflow or SHA,
 tampering, unsupported or pruned historical state, malformed ABI, endpoint
 refusal, cap accounting, pacing, journal faults, and mismatch including
 late code result. No provider or BigQuery call performed.
+
+### Correction: verified nested BigQuery schema
+Use [trace-validator-only.sql](trace-validator-only.sql), not the
+nonexecuted flat-column trace query embedded in the immutable E5h state
+plan. The prior successful owner-mediated export used the nested
+action/result fields with explicit lossless wei aliases and the
+create/refund/self-destruct fields. This correction preserves those
+exact aliases and replaces only the selected hash and block/time
+predicates. The earlier two-transaction validator estimate was 6.23 GB;
+the estimate for this new one-transaction predicate is **not verified**.
+Use the query validator in the existing billing-disabled US sandbox;
+set maximum bytes billed to 10 GiB, do not execute before separate
+approval, and stop if the validator estimate exceeds the cap or fails.
+No state plan, source, selected sample, acceptance, or runtime request
+hash changed; no trace query was executed.

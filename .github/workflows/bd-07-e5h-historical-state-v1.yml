@@ -61,9 +61,11 @@ jobs:
           git merge-base --is-ancestor "$REVIEWED_OFFLINE_SHA" "$REVIEWED_SOURCE_SHA"
           git merge-base --is-ancestor "$REVIEWED_SOURCE_SHA" "$GITHUB_SHA"
           git diff --name-only "$REVIEWED_SOURCE_SHA" "$GITHUB_SHA" | sort > "$RUNNER_TEMP/e5h-actual-change"
-          printf '%s\n' .github/workflows/bd-07-e5h-historical-state-v1.yml docs/security/evidence/gitleaks-changeset-scan.json docs/status-ledger.yml | sort > "$RUNNER_TEMP/e5h-allowed-change"
+          printf '%s\n' .github/workflows/bd-07-e5h-historical-state-v1.yml docs/bd-07-proof/e5h-historical-state/trace-validator-only.sql docs/bd-07-proof/e5h-historical-state/README.md docs/security/evidence/gitleaks-changeset-scan.json docs/status-ledger.yml | sort > "$RUNNER_TEMP/e5h-allowed-change"
           cmp "$RUNNER_TEMP/e5h-actual-change" "$RUNNER_TEMP/e5h-allowed-change"
           printf '%s  %s\n' "$REVIEWED_PLAN_SHA256" docs/bd-07-proof/e5h-historical-state-plan-v1.json | sha256sum -c -
+          printf '%s  %s\n' ef8dc13f2278602fee2abb0bbeef4f9bc9b19dd60afb91825dd321a122bda941 docs/bd-07-proof/e5h-historical-state/trace-validator-only.sql | sha256sum -c -
+          printf '%s  %s\n' 805ce8e43dc23ba44652f6b86b6328d80e033f655923b93234a737e8f611356c docs/bd-07-proof/e5h-historical-state/README.md | sha256sum -c -
           test ! -e "$RUNNER_TEMP/e5h-verified-source"
           test ! -e "$RESULT_DIR"
           printf '%s\n' "globalThis.fetch=()=>{throw new Error('Network forbidden in offline E5h verification')};" > "$RUNNER_TEMP/e5h-no-fetch.cjs"
