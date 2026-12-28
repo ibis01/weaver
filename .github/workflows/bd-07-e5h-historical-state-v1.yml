@@ -1,0 +1,204 @@
+name: BD-07 E5h one-sample historical state v1
+
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: 'Exact owner-approved E5h evidence branch SHA; six requests only'
+        required: true
+        type: string
+      confirm_free_tier:
+        description: 'Both providers free-only, sufficient unused quota and no paid overages'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: bd07-provider-capability-v1
+  cancel-in-progress: false
+
+env:
+  REVIEWED_SOURCE_SHA: 5115fe73cbf826e0cc2661e27ae83100fb716fdb
+  REVIEWED_OFFLINE_SHA: ae08237caeab7304f43fb62823cb5cbdf27f73e1
+  REVIEWED_PLAN_SHA256: 7dcaed4caa104b51a58cb0fdf239c7d0dc04ff1ed977d997f464f33f3c6b9f37
+  RESULT_DIR: docs/bd-07-proof/e5h-historical-state-results
+
+jobs:
+  capability-once:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/docs/bd-00-reference-architecture' && github.run_attempt == '1' && inputs.approved_sha == github.sha && inputs.confirm_free_tier == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Validate one exact manual capability authorization
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+        run: |
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/docs/bd-00-reference-architecture
+          test "$GITHUB_REPOSITORY" = ibis01/weaver
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
+          test "$GITHUB_WORKFLOW_REF" = "ibis01/weaver/.github/workflows/bd-07-e5h-historical-state-v1.yml@$GITHUB_REF"
+          test "$FREE_TIER_CONFIRMED" = true
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
+          [[ "$APPROVED_SHA" =~ ^[a-f0-9]{40}$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+      - name: Bind exact reviewed transport source and offline plan
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$REVIEWED_OFFLINE_SHA" "$REVIEWED_SOURCE_SHA"
+          git merge-base --is-ancestor "$REVIEWED_SOURCE_SHA" "$GITHUB_SHA"
+          git diff --name-only "$REVIEWED_SOURCE_SHA" "$GITHUB_SHA" | sort > "$RUNNER_TEMP/e5h-actual-change"
+          printf '%s\n' .github/workflows/bd-07-e5h-historical-state-v1.yml docs/security/evidence/gitleaks-changeset-scan.json docs/status-ledger.yml | sort > "$RUNNER_TEMP/e5h-allowed-change"
+          cmp "$RUNNER_TEMP/e5h-actual-change" "$RUNNER_TEMP/e5h-allowed-change"
+          printf '%s  %s\n' "$REVIEWED_PLAN_SHA256" docs/bd-07-proof/e5h-historical-state-plan-v1.json | sha256sum -c -
+          test ! -e "$RUNNER_TEMP/e5h-verified-source"
+          test ! -e "$RESULT_DIR"
+          printf '%s\n' "globalThis.fetch=()=>{throw new Error('Network forbidden in offline E5h verification')};" > "$RUNNER_TEMP/e5h-no-fetch.cjs"
+      - name: Offline historical-state and guarded archive fixtures (no provider secrets)
+        run: |
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e5h-no-fetch.cjs" node --test \
+            test/unit/bd-07-e5h-historical-state-v1.test.js \
+            test/unit/bd-07-e5h-guarded-registration.test.js
+      - name: Refuse any prior E5h version dispatch on evidence branch
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+        run: |
+          node - <<'NODE'
+          const a=require('node:assert/strict');
+          (async()=>{
+            a.equal(process.env.GITHUB_API_URL,'https://api.github.com');
+            a.equal(process.env.GITHUB_REPOSITORY,'ibis01/weaver');
+            a.equal(process.env.GITHUB_REF,'refs/heads/docs/bd-00-reference-architecture');
+            a.match(process.env.GITHUB_SHA,/^[a-f0-9]{40}$/);
+            a.match(process.env.GITHUB_RUN_ID,/^[0-9]+$/);
+            a.match(process.env.GITHUB_RUN_NUMBER,/^[0-9]+$/);
+            a(process.env.GH_READ_TOKEN);
+            const branch='docs/bd-00-reference-architecture';
+            const u=new URL('/repos/ibis01/weaver/actions/workflows/bd-07-e5h-historical-state-v1.yml/runs','https://api.github.com');
+            u.search=new URLSearchParams({event:'workflow_dispatch',branch,per_page:'100'});
+            const r=await fetch(u,{headers:{authorization:'Bearer '+process.env.GH_READ_TOKEN,accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(15000)});
+            if(!r.ok)throw Error('RUN_GUARD_UNAVAILABLE');
+            const j=await r.json(),id=Number(process.env.GITHUB_RUN_ID),n=Number(process.env.GITHUB_RUN_NUMBER);
+            a(Number.isSafeInteger(id)&&Number.isSafeInteger(n)&&Number.isSafeInteger(j.total_count)&&j.total_count>=1&&j.total_count<=100&&Array.isArray(j.workflow_runs)&&j.workflow_runs.length===j.total_count);
+            a(j.workflow_runs.every(x=>Number.isSafeInteger(x.id)&&Number.isSafeInteger(x.run_number)&&x.head_branch===branch&&x.event==='workflow_dispatch'));
+            a.equal(new Set(j.workflow_runs.map(x=>x.id)).size,j.total_count);
+            a.equal(j.workflow_runs.filter(x=>x.id===id&&x.run_number===n&&x.head_sha===process.env.GITHUB_SHA&&x.run_attempt===1).length,1);
+            if(j.workflow_runs.some(x=>x.run_number<n||x.id<id))throw Error('E5H_VERSION_ALREADY_DISPATCHED');
+            console.log('First manual E5h version dispatch verified.');
+          })().catch(()=>{console.error('E5H_SINGLE_DISPATCH_GUARD_REFUSED');process.exitCode=1;});
+          NODE
+      - name: Retrieve exact original E4 and accepted E5g GitHub artifacts (read token only)
+        timeout-minutes: 5
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+          BD07_E5H_APPROVED_SHA: ${{ inputs.approved_sha }}
+          BD07_E5H_FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+          BD07_E5H_VERSION: v1
+        run: |
+          base="$RUNNER_TEMP/e5h-verified-source"
+          mkdir -m 700 "$base"
+          python3 scripts/bd-07-proof/e5h-archive-gate-v1.py download e4 "$base/e4.zip" > "$base/e4-retrieval.json"
+          python3 scripts/bd-07-proof/e5h-archive-gate-v1.py download e5g "$base/e5g.zip" > "$base/e5g-retrieval.json"
+      - name: Verify exact dual ZIP hashes, accepted envelope and re-derive all-frame anchors (no secrets)
+        timeout-minutes: 5
+        run: |
+          base="$RUNNER_TEMP/e5h-verified-source"
+          python3 scripts/bd-07-proof/e5h-archive-gate-v1.py extract "$base/e4.zip" "$base/extracted" > "$base/e4-extraction.json"
+          python3 scripts/bd-07-proof/e5h-archive-gate-v1.py verify-envelope "$base/e5g.zip" > "$base/e5g-verification.json"
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e5h-no-fetch.cjs" node scripts/bd-07-proof/buyer-historical-state-e5h-v1.js verify-anchors "$base/extracted" > "$base/anchors.json"
+          cmp "$base/e4-extraction.json" docs/bd-07-proof/e5h-historical-state/exact-e4-zip-extraction.json
+          cmp "$base/e5g-verification.json" docs/bd-07-proof/e5h-historical-state/exact-envelope-zip-verification.json
+          cmp "$base/anchors.json" docs/bd-07-proof/e5h-historical-state/exact-archive-anchor.json
+          test -s "$base/e4-retrieval.json"
+          test -s "$base/e5g-retrieval.json"
+      - name: Single six-request historical state capability (only provider-secret step)
+        timeout-minutes: 6
+        env:
+          BD07_E5H_APPROVED_SHA: ${{ inputs.approved_sha }}
+          BD07_E5H_FREE_TIER_CONFIRMED: ${{ inputs.confirm_free_tier }}
+          BD07_E5H_VERSION: v1
+          BD07_PRIMARY_RPC_URL: ${{ secrets.BD07_PRIMARY_RPC_URL }}
+          BD07_ALCHEMY_RPC_URL: ${{ secrets.BD07_ALCHEMY_RPC_URL }}
+        run: |
+          set +e
+          node scripts/bd-07-proof/buyer-historical-state-e5h-guarded-v1.js capture
+          result=$?
+          set -e
+          mkdir -p "$RESULT_DIR"
+          E5H_EXIT="$result" NODE_OPTIONS="--require=$RUNNER_TEMP/e5h-no-fetch.cjs" node - <<'NODE'
+          const fs=require('node:fs'),d=process.env.RESULT_DIR;
+          fs.writeFileSync(d+'/process.json',JSON.stringify({schema:'weaver-bd07-e5h-process/v1',sourceSha:process.env.GITHUB_SHA,reviewedSourceSha:process.env.REVIEWED_SOURCE_SHA,
+            planSha256:process.env.REVIEWED_PLAN_SHA256,workflowRunId:process.env.GITHUB_RUN_ID,runAttempt:1,capabilityExit:Number(process.env.E5H_EXIT),resultPresent:fs.existsSync(d+'/capability-result.json')},null,2)+'\n');
+          NODE
+          test "$result" -eq 0
+      - name: Require exact six-request agreement and unresolved buyer boundary (offline)
+        run: |
+          NODE_OPTIONS="--require=$RUNNER_TEMP/e5h-no-fetch.cjs" node - <<'NODE'
+          const fs=require('node:fs'),a=require('node:assert/strict'),C=require('./scripts/bd-07-proof/buyer-historical-state-e5h-v1'),G=require('./scripts/bd-07-proof/buyer-historical-state-e5h-guarded-v1'),d=process.env.RESULT_DIR,b=process.env.RUNNER_TEMP+'/e5h-verified-source';
+          const read=f=>JSON.parse(fs.readFileSync(f,'utf8'));
+          const proof=G.verifyPrerequisites({e4Retrieval:read(b+'/e4-retrieval.json'),e4Extraction:read(b+'/e4-extraction.json'),e5gRetrieval:read(b+'/e5g-retrieval.json'),e5gVerification:read(b+'/e5g-verification.json'),anchors:read(b+'/anchors.json')});
+          const r=read(d+'/capability-result.json'),proc=read(d+'/process.json');
+          a.equal(proc.capabilityExit,0);a.equal(r.sourceSha,process.env.GITHUB_SHA);a.equal(r.planSha256,process.env.REVIEWED_PLAN_SHA256);
+          a.deepEqual(r.archivePrerequisite,proof);a.equal(r.evidenceMode,'guarded-network');a.equal(r.fixtureOnly,false);
+          a.equal(r.status,'network-state-complete-await-review');a.equal(r.threeStatePairsMatched,true);a.equal(r.reviewRequired,true);
+          a.equal(r.actualLiveCalls,6);a.equal(r.issuedHttpEnvelopes,6);a.equal(r.logicalAttemptsReserved,6);
+          a.deepEqual(r.ledger,{logicalRequests:6,httpEnvelopes:6,primaryCalls:3,independentCalls:3,estimatedInfuraCredits:240,estimatedAlchemyBillingCu:72,estimatedAlchemyThroughputCu:72});
+          a.equal(r.paidBudgetUsd,0);a.equal(r.billingIndependentlyVerified,false);a.equal(r.ownerFreeTierConfirmed,true);
+          a.equal(r.economicBuyerClass,'UNRESOLVED');a.equal(r.economicBuyerAddress,null);a.equal(r.outcomeResolved,false);
+          for(const k of ['originalFullProofAccepted','originalStageAccepted','independentLiveMultiReplayVerified','liveStateAccepted','economicBuyerAccepted'])a.equal(r[k],false);
+          const requests=C.requests();a.equal(r.attempts.length,6);a.equal(r.pairs.length,3);
+          const journal=fs.readFileSync(d+'/attempt-journal.jsonl','utf8').trim().split('\n').map(JSON.parse);a.equal(journal.length,12);
+          let cost=C.zeroBudget();
+          for(let i=0;i<6;i++){const q=requests[i],x=r.attempts[i];cost=C.debit(cost,q);
+            a.equal(x.id,q.request.id);a.equal(x.role,q.role);a.equal(x.kind,q.kind);a.equal(x.httpStatus,200);a.equal(x.result,'state-shape-verified');
+            a(!Object.hasOwn(x.sanitizedState,'canonical'));a(!Object.hasOwn(x.sanitizedState,'code'));
+            a(Number.isSafeInteger(x.issuedAtMs)&&Number.isSafeInteger(x.completedAtMs)&&x.completedAtMs>=x.issuedAtMs&&x.completedAtMs-x.issuedAtMs<=C.P.caps.perRequestMs&&x.completedAtMs<=C.P.caps.wallMs);
+            if(i)a(x.issuedAtMs-r.attempts[i-1].completedAtMs>=C.P.roles[q.role].minimumSpacingAfterResponseMs);
+            a.deepEqual(journal[2*i],{phase:'issued',id:x.id,role:x.role,kind:x.kind,issuedAtMs:x.issuedAtMs,estimatedLedgerAfterIssue:cost});
+            a.deepEqual(journal[2*i+1],{phase:'result',...x});
+          }
+          a.deepEqual(cost,r.ledger);
+          for(let i=0;i<3;i++){const p=r.pairs[i];a.equal(p.kind,C.P.methods[i].kind);a.equal(p.independentlyMatchingState,true);a.deepEqual(p.state,r.attempts[i*2].sanitizedState);a.deepEqual(p.state,r.attempts[i*2+1].sanitizedState);}
+          a.equal(r.pairs[0].state.sqrtPriceX96,C.P.candidate.evidence.parentLastPoolSwap.sqrtPriceX96);a.equal(r.pairs[0].state.tick,C.P.candidate.evidence.parentLastPoolSwap.tick);
+          a(Number.isInteger(r.pairs[1].state.decimals)&&r.pairs[1].state.decimals>=0&&r.pairs[1].state.decimals<=255);
+          a.equal(r.pairs[2].state.historicalCodeOnly,true);a.equal(r.pairs[2].state.ownershipNotProven,true);
+          a.deepEqual(r.diagnostic,C.quoteDiagnostic(r.pairs[0].state.sqrtPriceX96,r.pairs[1].state.decimals));
+          NODE
+      - name: Seal available sanitized proof and attempt evidence
+        if: always()
+        run: |
+          stage="$RUNNER_TEMP/e5h-capability-evidence"
+          mkdir -m 700 "$stage"
+          base="$RUNNER_TEMP/e5h-verified-source"
+          for f in e4-retrieval.json e4-extraction.json e5g-retrieval.json e5g-verification.json anchors.json; do
+            if test -s "$base/$f" && test ! -L "$base/$f"; then cp -- "$base/$f" "$stage/$f"; fi
+          done
+          for f in process.json capability-result.json attempt-journal.jsonl; do
+            if test -s "$RESULT_DIR/$f" && test ! -L "$RESULT_DIR/$f"; then cp -- "$RESULT_DIR/$f" "$stage/$f"; fi
+          done
+          cd "$stage"
+          if ! test -f process.json; then printf '%s\n' '{"schema":"weaver-bd07-e5h-process/v1","status":"capability-process-receipt-unavailable"}' > process.json; fi
+          find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/e5h-sha256-manifest.txt"
+          mv "$RUNNER_TEMP/e5h-sha256-manifest.txt" sha256-manifest.txt
+          sha256sum -c sha256-manifest.txt
+      - name: Upload versioned E5h sanitized capability receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bd-07-e5h-historical-state-v1-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/e5h-capability-evidence
+          if-no-files-found: error
+          retention-days: 30

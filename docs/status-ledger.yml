@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T07:23:25Z'
+verifiedAt: '2026-12-28T07:26:01Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,16 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E5hManualWorkflowCandidate:
+    at: '2026-12-28T07:26:01Z'
+    claimClass: built
+    source: .github/workflows/bd-07-e5h-historical-state-v1.yml
+    note: >-
+      Manual-only historical-state candidate, exact reviewed source and
+      plan, two immutable archives then fixed six requests maximum.
+      No main registration, dispatch, trace execution or buyer acceptance.
+
 
   bd07E5hGuardedStateTransport:
     at: '2026-12-28T07:23:25Z'
