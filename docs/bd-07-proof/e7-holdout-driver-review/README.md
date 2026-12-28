@@ -1,7 +1,8 @@
 # E7 fixed ten-holdout source review (offline only)
 
-This branch is based on the scoped E5i evidence branch, not main. It adds
-no workflow, provider endpoint, network transport, credential path or activation.
+This branch is based on the scoped E5i evidence branch, not main. The first source review adds no workflow or network transport. The later
+guarded transport review is described separately in
+[guarded-transport-review.md](guarded-transport-review.md); no workflow or activation.
 Nothing here authorizes a live dispatch, registration, merge, or new buyer label.
 The existing scoped one-recipient acceptance and 7,635 unresolved swap events
 remain unchanged. The raw E6 trace is user-owned evidence, not a repository file.
@@ -46,8 +47,9 @@ file; its SHA and lineage are not interchangeable with a reserialized copy.
 order and canonical JSON body bytes, reserves each attempt against all limits
 and produces per-attempt response byte hashes and a chained frame manifest.
 The exact original fixture file must be preserved by the caller; the output
-manifest contains fingerprints, not raw calldata or credentials. There is
-**no live adapter**; future live registration must independently verify
+manifest contains fingerprints, not raw calldata or credentials. This fixture-only module has
+**no live adapter**; the separate guarded transport review does not register
+any workflow. Future live registration must independently verify
 prerequisites before any secret is made available, capture real bytes durably,
 reject malformed/duplicate keys without requiring canonical provider formatting,
 and preserve failed attempts and exact byte manifests. This review is not that
