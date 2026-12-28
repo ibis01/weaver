@@ -1,0 +1,59 @@
+{
+  "result": {
+    "schema": "weaver-bd07-semantic-adapter/v1",
+    "offlineOnly": true,
+    "liveCaptureAccepted": false,
+    "originalFullProofAccepted": false,
+    "originalStageAccepted": false,
+    "independentLiveMultiReplayVerified": false,
+    "status": "blocked",
+    "failure": "RETAINED_BLOCKED_ATTEMPT",
+    "scope": {
+      "chainId": 1,
+      "fromBlock": 20000000,
+      "toBlock": 20000999
+    },
+    "positions": 1078,
+    "rootsCompleted": 10,
+    "partitions": 0,
+    "estimatedAttemptLedger": {
+      "logicalRequests": 1078,
+      "httpEnvelopes": 1078,
+      "primaryCredits": 72235,
+      "independentBillingCu": 3900,
+      "independentThroughputCu": 97025
+    },
+    "lastAdmission": {
+      "logicalRequests": 1756,
+      "httpEnvelopes": 1756,
+      "primaryCredits": 72395,
+      "independentBillingCu": 17420,
+      "independentThroughputCu": 434065
+    },
+    "counts": {
+      "pools": 48,
+      "factory": 48,
+      "v2": 7212,
+      "v3": 424,
+      "swapBlocks": 868,
+      "primaryHeaders": 870,
+      "bulkBlocks": 193,
+      "bulkReceipts": 28545,
+      "bulkLogs": 158686,
+      "matchedSwaps": 1183,
+      "matchedFactory": 19,
+      "selectedVerified": 0
+    },
+    "canonicalEventDigest": "46b782de2ed1d17ab450e5517b16d0a6311d7d5c4c4419477b60273c01248d6e",
+    "canonicalPoolDigest": "e434760ab3f669b0173da86aa12d8985c9c879eb9861d185dadfc696e3399098",
+    "observedHeaderDigest": "4eb48712e4f15264a18dd95fc6f2567c41a088644158a20e48e812570bb2860b",
+    "canonicalCoverageDigest": null,
+    "coverageComplete": false,
+    "storeManifestDigest": "3ac3e9f0316621efbc890fee59b0f7bdb3f273ba332843a5c73e1b14404d28f4",
+    "legacyFailureAudit": true,
+    "sourceFailure": "CAPTURE_BYTES_EXHAUSTED",
+    "peakIndexScratchBytes": 53371424
+  },
+  "peakRssKiB": 249624,
+  "elapsedMs": 23342
+}

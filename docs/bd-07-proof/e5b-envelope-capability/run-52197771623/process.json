@@ -1,0 +1,10 @@
+{
+  "schema": "weaver-bd07-e5b-process/v1",
+  "sourceSha": "59dea5dcb6cb12d5baa069b81114bc54172dc15c",
+  "reviewedSourceSha": "2ebc9107b70c3c507c8a19c18b1e858fc85a9942",
+  "planSha256": "901cdb6499a66e4b321d586375adcec81bc5a0f84a8ef0936c106a99503ed059",
+  "workflowRunId": "52197771623",
+  "runAttempt": 1,
+  "capabilityExit": 0,
+  "resultPresent": true
+}

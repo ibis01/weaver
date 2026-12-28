@@ -1,0 +1,65 @@
+{
+  "mode": "clean-1",
+  "completed": false,
+  "code": "BUDGET_ADMISSION_BLOCKED",
+  "stageProof": {
+    "schema": "weaver-bd07-staged-proof-leading-prefix/v1",
+    "status": "proposed-stage-only",
+    "selectionRule": "first-1000-contiguous-blocks-from-original-start",
+    "originalProofConfigSha256": "7940d782a2a80e125a94bd01cd10196afccfa268643fca28c4cf99762ad63f61",
+    "fullProofProviderAmendmentSha256": "4a4b7754ddaa4edc70e72f8e0fc5de5d3634a11d0e158050ba3d7f2cf7e31867",
+    "blockedFullProofSourceSha": "85770ea68a4813b7e2acf1d5da50eec876ab1c55",
+    "blockedFullProofRunId": 52144713072,
+    "blockedFullProofArtifactSha256": "69f00a79ccb12c5b43318af129dea3a32c07546b6ffc7ecb1a3dd833abdd32c9",
+    "blockedFullProofAdmissionSha256": "181c21f1e5e52320191ee6c361d4f36f6d57ad3bca802971bae66f48e3622f71",
+    "blockedFullProofFailureSha256": "e4ec52954e9f68f38b4cffc0d54460cdecd67cf0ddcfbdef0c0784add819b8ff",
+    "chainId": 1,
+    "fromBlock": 20000000,
+    "toBlock": 20000999,
+    "requestCeiling": 2000,
+    "paidBudgetUsd": 0,
+    "crosscheckScope": "one-v2-and-one-v3-receipt-per-completed-replay",
+    "originalFullProofAccepted": false,
+    "stageSha256": "04fbe547390b679165ea47e27aa43bf29cb68ff1232f95b0bd93d8e6cbe20924",
+    "stageAssertionsPassed": false
+  },
+  "unknownCoverage": [
+    {
+      "scopeType": "budget",
+      "scopeId": "stage-leading-prefix-v1",
+      "topic": null,
+      "from": 20000000,
+      "to": 20000999,
+      "status": "UNKNOWN",
+      "reason": "BUDGET_ADMISSION_BLOCKED"
+    }
+  ],
+  "requestCounts": {
+    "requests": 371,
+    "failures": 0
+  },
+  "cumulativeRequestCounts": {
+    "version": 1,
+    "configDigest": "3244ddf0360e154fa738c67b12a5f985d65a4de2c78c865aa08617f5ce839570",
+    "requests": 371,
+    "failures": 0,
+    "primary": {
+      "requests": 371,
+      "methods": {
+        "eth_chainId": 1,
+        "eth_getBlockByNumber": 1,
+        "eth_getLogs": 9,
+        "eth_getTransactionReceipt": 360
+      }
+    },
+    "crosscheck": {
+      "requests": 0,
+      "methods": {
+        "eth_getTransactionReceipt": 0
+      }
+    },
+    "estimatedInfuraCredits": 31180,
+    "estimatedAlchemyBillingCu": 0,
+    "estimatedAlchemyThroughputCu": 0
+  }
+}

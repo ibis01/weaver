@@ -1,0 +1,9 @@
+{
+  "discoveredPools": 48,
+  "knownDistinctSwapTransactions": 441,
+  "knownDistinctObservedBlocks": 186,
+  "minimumCumulativeRequests": 2045,
+  "requestCeiling": 2000,
+  "actualVolumeKnown": false,
+  "feasibleLowerBound": false
+}

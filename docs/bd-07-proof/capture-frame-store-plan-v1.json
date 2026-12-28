@@ -1,0 +1,30 @@
+{
+  "schema": "weaver-bd07-frame-store-prototype-plan/v1",
+  "status": "offline-prototype-only",
+  "scope": {"chainId": 1, "fromBlock": 20000000, "toBlock": 20000999},
+  "e3PlanSha256": "bbdf40e87ebdb20cb59f015f1a2dda8c1d5941c2f812c8bc81d11985b40b4154",
+  "blockedE3ArtifactZipSha256": "80277465dd67cac4b39d11c04a99cef4e50ccb8198959f4646785b9719017c32",
+  "blockedE3CaptureManifestSha256": "74279dabf352d0fd0076716d5fd639dee6249848b33de889d2d19a375055e659",
+  "logicalRequestCeiling": 2000,
+  "estimatedInfuraCreditCeiling": 510000,
+  "estimatedAlchemyBillingCuCeiling": 40000,
+  "estimatedAlchemyThroughputCuCeiling": 1000000,
+  "paidBudgetUsd": 0,
+  "codec": "independent-gzip-level6",
+  "caps": {
+    "maxFrames": 2000,
+    "maxResultRawBytes": 16777216,
+    "maxFrameRawBytes": 16842752,
+    "maxFrameCompressedBytes": 17825792,
+    "maxRawTotalBytes": 1073741824,
+    "maxCompressedDiskBytes": 268435456,
+    "maxManifestBytes": 2097152,
+    "maxJournalBytes": 2097152,
+    "maxMetadataBytes": 524288,
+    "maxLegacyFixtureReplayRawBytes": 16777216,
+    "maxLegacyFixtureReplayFrames": 128
+  },
+  "originalFullProofAccepted": false,
+  "originalStageAccepted": false,
+  "liveCaptureAccepted": false
+}

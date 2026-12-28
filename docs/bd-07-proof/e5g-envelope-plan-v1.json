@@ -1,0 +1,122 @@
+{
+  "chainId": 1,
+  "sourceScope": {
+    "fromBlock": 20000000,
+    "toBlock": 20000999
+  },
+  "acceptedE4ReceiptSha256": "512682fd0a33c844a1701b71fdc85078516ff54bedbaa80559d9291aaa0af9c9",
+  "sourceCaptureManifestDigest": "c132b1f7b83752751d97ce345495be357d8a9528c4e72d906afece7b43b417d0",
+  "sourceFrameStoreManifestDigest": "fc98096c528901af2a934163f3d5cc23cbb6c0e30e45aa1608377c6ede3918a2",
+  "sourceFrameChainDigest": "aa83e9128245ecd84364cb014561a8d2d075f927437fa84051cb51499fb224e7",
+  "sourceCanonicalEventDigest": "46b782de2ed1d17ab450e5517b16d0a6311d7d5c4c4419477b60273c01248d6e",
+  "sourceE5aOutputSha256": "2d0f25b425446c0d3899b8e5b52758cea334268f8315e98b9222d7ae38a3d31a",
+  "method": "eth_getTransactionByHash",
+  "roles": {
+    "primary": {
+      "provider": "Infura",
+      "estimatedCreditsPerRequest": 80,
+      "requestCeiling": 1,
+      "minimumSpacingAfterResponseMs": 1500
+    },
+    "independent": {
+      "provider": "Alchemy",
+      "estimatedBillingCuPerRequest": 20,
+      "estimatedThroughputCuPerRequest": 20,
+      "requestCeiling": 1,
+      "minimumSpacingAfterResponseMs": 2000
+    }
+  },
+  "caps": {
+    "logicalRequests": 2,
+    "httpEnvelopes": 2,
+    "estimatedInfuraCredits": 80,
+    "estimatedAlchemyBillingCu": 20,
+    "estimatedAlchemyThroughputCu": 20,
+    "responseBytes": 524288,
+    "inputRawBytes": 131072,
+    "perRequestMs": 30000,
+    "wallMs": 90000,
+    "paidBudgetUsd": 0
+  },
+  "retry": false,
+  "fallback": false,
+  "batch": false,
+  "liveWorkflowRegistered": false,
+  "liveCapabilityAccepted": false,
+  "economicBuyerAccepted": false,
+  "originalFullProofAccepted": false,
+  "originalStageAccepted": false,
+  "independentLiveMultiReplayVerified": false,
+  "schema": "weaver-bd07-e5g-envelope-plan/v1",
+  "status": "offline-source-review-only",
+  "preregistrationReportSha256": "50ace119475e425d9d2d0b9a3d542eea3a77bb81846093c727bef9322f15dead",
+  "preregistrationDigest": "bc5bec6fdaf8a7fdce4168e5a0485cff6580b3f3bd19c6d6515bf152c5763e3a",
+  "selectionRule": [
+    "V3 pool in accepted E4 factory registry",
+    "factory creation block strictly less than event block",
+    "simple directional WETH-in swap using fixed canonical mainnet WETH",
+    "accepted E4 primary root/primary header/independent bulk receipt coverage and exact immutable E5a row",
+    "sort by blockNumber, transactionIndex, logIndex, transactionHash ascending and select first; no outcome, price, attribution/quality, recipient, or return filter"
+  ],
+  "sampleUniverseEvents": 259,
+  "sampleUniverseTransactions": 259,
+  "sampleUniversePools": 4,
+  "orderedEligibleIdentityDigest": "8b67bf63f4b9086b7b95af6dacdf473d21fc75ce039dd37e78f582555403ef90",
+  "candidate": {
+    "eventId": "1:0xf29757a348b7be658717a899f5a3abf77fbcd4907d3d9f5ef79c94695703941c:23",
+    "blockNumber": 20000138,
+    "blockHash": "0x602bf13aec77c0f73901eb3027db677c6a6283356ebbc7f90af9b26a96be2c9f",
+    "blockTimestampUnixSec": 1717283075,
+    "transactionHash": "0xf29757a348b7be658717a899f5a3abf77fbcd4907d3d9f5ef79c94695703941c",
+    "transactionIndex": 3,
+    "logIndex": 23,
+    "poolAddress": "0xf1d442933968ac7429ab4ab5966182dfdf2ce3e3",
+    "timestampUtc": "2024-06-01T23:04:35+00:00",
+    "factoryCreationBlock": 20000137,
+    "factoryFrame": {
+      "seq": 6,
+      "rawSha256": "354a115cbf9668b29b6d6ec14944caf23d8a38a20978ac35f7865d9c7f861122",
+      "compressedSha256": "a8bd2a394179ae3ae61efcf826863ab8779fb529109f0ad0aa45936bc5da0725"
+    },
+    "parentBlockNumber": 20000137,
+    "parentBlockHash": "0xeb56b4abb8cca128eddfddee5730f2fdf4a95b7b1f1feaccbc46ba6290b5a5bf",
+    "parentPrimaryAndIndependentHeaderFrames": [
+      {
+        "seq": 75,
+        "rawSha256": "825bbf0c39aa64258a5c836d34a3bafef0acb069921a1a31ac4c34c3fd618b6b",
+        "compressedSha256": "8801a54b6b1ecdf4d28346a8370afd748d2740c20edb48577ccd780cc6ec1e16"
+      },
+      {
+        "seq": 1756,
+        "rawSha256": "50974680301f6ebab96225a0427c47c4db4406b833bc92c515bb52d569c95605",
+        "compressedSha256": "70695dc9287cfa037fb51da4f52b6e31ab35987f49a5a01f220b8266c5b0a145"
+      }
+    ],
+    "selectedEvidence": {
+      "captureManifestDigest": "c132b1f7b83752751d97ce345495be357d8a9528c4e72d906afece7b43b417d0",
+      "independentBulkFrame": {
+        "compressedSha256": "596eb05ee6d60b0ec60c27b5d68960191674a24f3f4033deae4d42286c87b7ae",
+        "rawSha256": "17219ef7f8fbc3b67bce7d18c5124bd40f6240205e04b476ab7a7f42d522558f",
+        "seq": 945
+      },
+      "normalizedReceiptDigest": "d200cf47c303c71bceb220c1d6e30b2375a04734aad1812c52856d27455efdfc",
+      "primaryHeaderFrame": {
+        "compressedSha256": "444c21da8d927cb9140c78a600a873246d3e82810de0a7178fe9865d2a1504fe",
+        "rawSha256": "5b5b5b598ed42ad4c0e306b47e2db4733f4f0adb0ce5d682f68f0addd6f5663c",
+        "seq": 76
+      },
+      "receiptLogCount": 6,
+      "receiptTransactionHash": "0xf29757a348b7be658717a899f5a3abf77fbcd4907d3d9f5ef79c94695703941c",
+      "rootFrame": {
+        "compressedSha256": "d33144cc5781c9079d8682fbeb9f9f58f16e885101f5ccd900cb3faf06ad9472",
+        "rawSha256": "1ff843a558ae3da36f692eaab86beba31d0d2dee27599c1209fb46276eb4d9a8",
+        "seq": 11
+      },
+      "rootLogDigest": "76d30b5d2ee933bca2c0b10159edc7abaaa024a96d3281050e27dd8b4927f6ce",
+      "transferLogObservationOnly": true
+    },
+    "structuralSourceRowDigest": "58d83f76b7fd212db7f1b6d304ce5633d25a4454fb62609e9ec65a30a7e6e85e",
+    "selectedReceiptLogCount": 6
+  },
+  "noReplacementIfCandidateFails": true
+}

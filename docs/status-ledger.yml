@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T07:27:47Z'
+verifiedAt: '2026-12-28T08:14:58Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -60,6 +60,40 @@ deployment:
 # --- Evidence streams ---------------------------------------------------
 evidence:
 
+  bd07E5iOneExploratoryTracedRecipient:
+    at: '2026-12-28T08:14:58Z'
+    claimClass: verified
+    source: docs/bd-07-proof/e5i-exploratory-trace/owner-accepted-receipt.json
+    evidenceRef:
+      - docs/bd-07-proof/e5i-exploratory-trace/owner-accepted-receipt.json
+      - docs/bd-07-proof/e5h-historical-state/run-52251727284/owner-accepted-receipt.json
+    note: >-
+      Owner accepted one exploratory traced recipient only, from archived
+      primary/independent receipt, envelope, state and single-source owner
+      BigQuery trace. Exactly 15 rows and same-subtree quote/output match;
+      5.05655025397296% gross-native reconciliation within frozen tolerance.
+      No signature recovery, human ownership, independent trace, PEPE,
+      population, training, outcome or predictive acceptance. 7635 other
+      captured swaps remain unresolved and immutable E5a is unchanged.
+
+
+  bd07E5hScopedOwnerAcceptance:
+    at: '2026-12-28T08:01:52Z'
+    claimClass: verified
+    source: docs/bd-07-proof/e5h-historical-state/run-52251727284/owner-accepted-receipt.json
+    evidenceRef:
+      - docs/bd-07-proof/e5h-historical-state/run-52251727284/owner-accepted-receipt.json
+      - https://github.com/ibis01/weaver/actions/runs/52251727284
+    note: >-
+      Owner accepted scoped historical state only. Six HTTP200 calls,
+      three matching parent hash-bound pairs (slot0, decimals, empty
+      historical originator code), exact E4 and E5g archive prerequisites.
+      240 Infura credits and 72 Alchemy billing/throughput CU estimated;
+      billing independently unverified. Price diagnostics within 10%
+      are not verified economic net outflow. UNRESOLVED; no trace,
+      ownership, buyer, outcome, predictive or original-proof acceptance.
+
+
   bd07E5hStateManualRegistration:
     at: '2026-12-28T07:27:47Z'
     claimClass: built
@@ -71,6 +105,73 @@ evidence:
       exact dual archive evidence. No provider call, trace, buyer
       classification or evidence branch merge.
 
+
+
+  bd07E5hTraceValidatorSchemaCorrection:
+    at: '2026-12-28T07:28:35Z'
+    claimClass: built
+    source: docs/bd-07-proof/e5h-historical-state/trace-validator-only.sql
+    note: >-
+      Separate corrected nested action/result aliases from prior owner
+      BigQuery export. Validator-only in no-billing US sandbox with 10GiB
+      max; new estimate unknown, no query execution, no state plan change.
+
+
+  bd07E5hManualWorkflowCandidate:
+    at: '2026-12-28T07:26:01Z'
+    claimClass: built
+    source: .github/workflows/bd-07-e5h-historical-state-v1.yml
+    note: >-
+      Manual-only historical-state candidate, exact reviewed source and
+      plan, two immutable archives then fixed six requests maximum.
+      No main registration, dispatch, trace execution or buyer acceptance.
+
+
+  bd07E5hGuardedStateTransport:
+    at: '2026-12-28T07:23:25Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-historical-state-e5h-guarded-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5h-historical-state/exact-e4-zip-extraction.json
+      - docs/bd-07-proof/e5h-historical-state/exact-envelope-zip-verification.json
+      - docs/bd-07-proof/e5h-historical-state/README.md
+    note: >-
+      Guarded source and separate exact dual-archive receipts tested offline.
+      Six fixed parent-hash state requests only, zero paid budget and no
+      fallback/retry; no actual provider call, registered workflow,
+      trace query or economic attribution.
+
+
+  bd07E5hHistoricalStateOffline:
+    at: '2026-12-28T07:10:38Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-historical-state-e5h-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5h-historical-state-plan-v1.json
+      - docs/bd-07-proof/e5h-historical-state/exact-archive-anchor.json
+      - docs/bd-07-proof/e5h-historical-state/README.md
+    note: >-
+      Separate offline prior-state fixtures for the one pinned E5g sample.
+      Prior-existing pool and complete independent parent/selected receipt
+      anchors verified; last-parent Swap diagnostics not actual slot0.
+      Six proposed hash-bound state requests, no live or trace calls.
+      Buyer label unresolved; no evidence-scope/threshold change.
+
+
+  bd07E5gScopedOwnerAcceptance:
+    at: '2026-12-28T07:04:56Z'
+    claimClass: verified
+    source: docs/bd-07-proof/e5g-envelope/run-52243382869/owner-accepted-receipt.json
+    evidenceRef:
+      - docs/bd-07-proof/e5g-envelope/run-52243382869/owner-accepted-receipt.json
+      - https://github.com/ibis01/weaver/actions/runs/52243382869
+    note: >-
+      Owner accepted one-envelope evidence only; exact two HTTP200 provider
+      calls matching all ten normalized fields; original ZIP and six
+      artifact member hashes independently verified. Originator is an
+      envelope field, not an ownership claim. Buyer/outcome unresolved.
+      No state/trace permission, no original full/stage/multi-replay or
+      predictive acceptance.
 
   bd07E5gEnvelopeManualRegistration:
     at: '2026-12-28T02:29:23Z'
@@ -84,6 +185,81 @@ evidence:
       acceptance, original full/stage proof acceptance or evidence branch merge.
 
 
+
+
+  bd07E5gManualWorkflowCandidate:
+    at: '2026-12-28T02:27:37Z'
+    claimClass: built
+    source: .github/workflows/bd-07-e5g-envelope-capability-v1.yml
+    note: >-
+      Manual-only, exact reviewed E5g source and plan, one dispatch attempt,
+      two fixed envelope calls with no fallback/retry. Main registration not
+      performed; no live evidence or buyer claim. Independent source review
+      remains the gate before any owner authorization.
+
+
+  bd07E5gGuardedEnvelopeTransport:
+    at: '2026-12-28T02:25:41Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-envelope-e5g-guarded-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5g-envelope/exact-zip-extraction-receipt.json
+      - docs/bd-07-proof/e5g-envelope/README.md
+    note: >-
+      Guarded transport and exact ZIP gate tested offline. Two logical calls,
+      one/provider, $0 paid budget, no retry/fallback, fail-closed manual
+      workflow identity and archive prerequisite, no actual provider calls.
+      Registration and owner-approved live run not performed; buyer unresolved.
+
+
+  bd07E5gStructuralEnvelopeOffline:
+    at: '2026-12-28T02:13:21Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-envelope-e5g-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5g-envelope-plan-v1.json
+      - docs/bd-07-proof/e5g-envelope/exact-archive-reverification.json
+      - docs/bd-07-proof/e5g-envelope/README.md
+    note: >-
+      Offline structural preregistration and fixture source only. E5f same-block
+      creation blocks prior-state price; 259 qualifying E5g events in 259
+      transactions, four pools, 100 independently bulk-verified blocks.
+      Two-request proposed envelope check not executed or registered.
+      Buyer/outcome unresolved; no new provider calls or acceptance flags.
+
+
+  bd07E5dVerifiedEventFlow:
+    at: '2026-12-28T01:13:24Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-verified-event-flow-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5d-verified-event-flow/exact-event-audit-receipt.json
+      - docs/bd-07-proof/e5d-verified-event-flow/README.md
+    note: >-
+      Exact two immutable E4/E5b/E5c anchors offline, 28 receipt logs, 13 Transfer-shaped, four emitter/schema-anchored non-Transfer events decoded and 11 unresolved. V3 WETH deposit/transfer equal raw amounts, observed originator output recipient but no causal funding, refund or economic ownership proof. Both buyer labels UNRESOLVED. No new calls, output byte-identical, original full/stage/multi-replay and predictive acceptance false.
+
+
+  bd07E5cTwoTransactionLogFlow:
+    at: '2026-12-28T00:57:22Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-two-transaction-flow-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5c-two-transaction-flow/exact-two-transaction-audit-receipt.json
+      - docs/bd-07-proof/e5c-two-transaction-flow/README.md
+    note: >-
+      Offline exact two predetermined transaction log-flow reconciliation against accepted E4 and E5b, repeated byte-identically. V2 destination is pool-side payer and recipient; V3 destination pays pool and originator receives output. Net raw Transfer-shaped log amounts are not balance deltas or ownership; both economic buyer labels and all outcomes remain unresolved. No new provider calls, scope, prediction or original proof acceptance. Audit SHA 29edd1e6cb298a05c2fd8c91e2efb2f7561b2c4f0ea4ace08e3beb627d27f0db.
+
+
+  bd07E5bTwoEnvelopeScopedAcceptance:
+    at: '2026-12-28T00:53:52Z'
+    claimClass: passed
+    source: docs/bd-07-proof/e5b-envelope-capability/run-52197771623/owner-accepted-receipt.json
+    evidenceRef:
+      - docs/bd-07-proof/e5b-envelope-capability/run-52197771623/owner-accepted-receipt.json
+    note: >-
+      Owner accepted two-envelope evidence only. Four HTTP200 requests, 2 per provider, both normalized ten-field pairs match. 160 estimated Infura credits, 40 Alchemy billing and throughput units; owner free-only attestation, billing independently unverified. No economic buyer, signature reconstruction, outcome, original full/stage/multi-replay or predictive acceptance.
+
+
   bd07E5bGuardedWorkflowRegistration:
     at: '2026-12-28T00:23:03Z'
     claimClass: built
@@ -91,6 +267,50 @@ evidence:
     note: >-
       Registration-only proposal; workflow Git blob 85502a1d2a3ef6acab88a14e21d0e34a761bdbe1 matches PR83 evidence candidate 59dea5dcb6cb12d5baa069b81114bc54172dc15c.
       Guarded source 2ebc9107b70c3c507c8a19c18b1e858fc85a9942 and reviewed offline source 3e265f547c5183a33dad71cefb1a5c7997db7103, plan SHA 901cdb6499a66e4b321d586375adcec81bc5a0f84a8ef0936c106a99503ed059. Manual-only main/push/PR/rerun refusal; exact original E4 artifact and all anchored frames verified before provider secrets. No live execution or registration merge claimed.
+
+
+  bd07E5bGuardedEnvelopeSource:
+    at: '2026-12-28T00:14:20Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-envelope-guarded-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5b-envelope-capability/guarded-registration-candidate.md
+      - docs/bd-07-proof/e5b-envelope-capability/local-exact-zip-extraction-receipt.json
+    note: >-
+      Future separately approved guarded four-request envelope capability source only; exact original GitHub run/artifact metadata verified read-only, archive redirect guard mocked, actual local ZIP and all hashes/anchors verified without provider secrets. 21 guarded fixtures and 445 combined BD07 fixtures pass. No live activation, dispatch, new provider calls, credentials access or buyer acceptance.
+
+
+  bd07E5bOfflineEnvelopeCapability:
+    at: '2026-12-27T23:53:48Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-envelope-capability-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5b-envelope-capability/exact-archive-anchor-reverification.json
+      - docs/bd-07-proof/e5b-envelope-capability/README.md
+    note: >-
+      Offline-only exact two-transaction envelope capability plan/fixtures. Re-derived E4 V2/V3 selected anchors from all 1,756 immutable frames and 7,636 swap rows; 57 mock assertions, 424 combined BD07 fixtures passed. Four fixed proposed RPC requests, 160/40/40 estimated credits/CU, zero paid; no registered workflow, live method test, transaction originator inference, buyer or predictive acceptance.
+
+
+  bd07E5aOfflineTransferObservations:
+    at: '2026-12-27T23:37:15Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-transfer-observation-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5a-buyer-observations/actual-archive-observation-audit.json
+      - docs/bd-07-proof/e5a-buyer-observations/README.md
+    note: >-
+      Exact owner-accepted E4 archive offline transfer-observation audit, 7,636 rows, 7,035 transactions, 6,278 unique exact pool-side log pairs, not economic buyers. All 7,636 economic-buyer rows and outcomes remain UNRESOLVED; no wallet attribution or predictive claim. No live requests or new scope. Separate E5b evidence proposal only.
+
+
+  bd07E4ScopedCaptureReplayAcceptance:
+    at: '2026-12-27T23:27:48Z'
+    claimClass: passed
+    source: docs/bd-07-proof/e4-scoped-evidence/run-52180011204/owner-accepted-receipt.json
+    evidenceRef:
+      - docs/bd-07-proof/e4-scoped-evidence/run-52180011204/owner-accepted-receipt.json
+    note: >-
+      Owner accepted E4 bounded single historical capture and offline replay only. Run 52180011204, 1,756 successful logical requests, 48 pools, 7,636 distinct swap events, all 868 observed swap blocks independently reconciled, offline clean/resume and immutable hashes verified.
+      Two factory-only blocks lack independent bulk receipts, provider billing unverified. Original full/staged/repeated-live proofs, economic-buyer attribution and predictive validation remain unaccepted; PR83 not merged.
 
 
   bd07E4GuardedFramedWorkflowRegistration:
@@ -102,6 +322,24 @@ evidence:
       Reviewed source 88c0c77def84c4530acc61ce3674df4be9f65125 and plan a075acd8fa558a8ef92b83f5ba242847ba114172eb3b1772d8f0ba3fd86bd9cc; manual branch/SHA/free and one-dispatch guards; main and pushes cannot activate.
       Offline mock guard/archive checks passed; no live execution or proof acceptance.
 
+  bd07E4GuardedFramedTransport:
+    at: '2026-12-27T21:44:00Z'
+    claimClass: built
+    source: docs/bd-07-proof/capture-framed-live-v1.md
+    note: Distinct guarded framed transport source and full semantic mock HTTP/offline replay; fixed scope and caps, no workflow registration, live run or proof acceptance.
+
+  bd07E4SemanticIndexAdapter:
+    at: '2026-12-27T21:24:31Z'
+    claimClass: built
+    source: docs/bd-07-proof/capture-semantic-index-v1.md
+    note: Offline disk-indexed fixture acquisition/replay and exact legacy partial audit; near-1GiB synthetic receipt validation; real guarded adapter not integrated or executed.
+
+  bd07E4FrameStorePrototype:
+    at: '2026-12-27T20:51:41Z'
+    claimClass: built
+    source: docs/bd-07-proof/capture-frame-store-v1.md
+    note: E3 blocked at 1078 HTTP200 attempts by 128MiB capture storage; bounded lossless frame-store prototype, no live-ready replay integration or new network run.
+
   bd07E3CaptureWorkflowRegistration:
     at: '2026-12-27T20:03:30Z'
     claimClass: built
@@ -111,17 +349,54 @@ evidence:
       Exact branch/SHA/first-dispatch/free-tier guards block main and pushes.
       No capture executed or accepted; original full and staged proofs remain blocked.
 
+
+  bd07E3CaptureWorkflowCandidate:
+    at: '2026-12-27T20:00:27Z'
+    claimClass: built
+    source: docs/bd-07-proof/capture-live-workflow-v1.md
+    note: Manual-only exact-SHA one-run capture/replay registration candidate; no live capture executed, no original proof accepted.
+
+  bd07GuardedCaptureTransportE3:
+    at: '2026-12-27T19:40:26Z'
+    claimClass: built
+    source: docs/bd-07-proof/capture-live-contract-v1.md
+    note: Fixed representative group method passed; guarded historical capture transport candidate tested only with mocks. No capture executed or accepted.
+
   bd07GroupWidthCapabilityV1:
     at: '2026-12-27T19:18:14Z'
     claimClass: built
     source: docs/research/buyer-data/references/bd07-group-width-capability-v1.md
     note: Fixture-tested manual-only fixed representative group-width probe proposed; no live group or collection evidence.
 
+
+  bd07CaptureAcquisitionE2:
+    at: '2026-12-27T19:06:16Z'
+    claimClass: built
+    source: docs/bd-07-proof/capture-acquisition-contract-v1.md
+    note: One-block method capability verified; separate bounded fixture-only acquisition adapter in review; no 1000-block capture or live execution.
+
   bd07MethodCapabilityV1:
     at: '2026-12-27T18:41:41Z'
     claimClass: built
     source: docs/research/buyer-data/references/bd07-method-capability-v1.md
     note: Offline fixture-only method probe and manual exact-SHA registration proposed; no live method or collection evidence.
+
+
+  bd07StageBlockedEfficiencyStudy:
+    at: '2026-12-27T18:15:58Z'
+    claimClass: built
+    source: 'Exact stage failure archive and offline provider efficiency proposal'
+    evidenceRef:
+      - docs/bd-07-proof/run-52148439486-stage-diagnostic.md
+      - docs/bd-07-proof/efficiency-study-after-stage-v1.md
+      - docs/bd-07-proof/capture-replay-contract-v1.md
+    note: >-
+      Stage blocked at 371 successful requests and lower bound 2045;
+      445 partial V2 rows, no completed replay or independent receipts.
+      Both original and stage remain BLOCKED. Separate capture-once
+      offline replay fixture contract is implemented in isolation,
+      no live capture driver, production collector, provider/acceptance
+      change, new live run or scope shrink.
 
   bd07LeadingPrefixStageWorkflowRegistration:
     at: '2026-12-27T17:45:21Z'
@@ -133,6 +408,21 @@ evidence:
       exact stage branch, approved SHA and free-plan confirmation
       required. Original 10000-block proof remains blocked; no stage
       or full proof executed or accepted by this registration.
+
+
+  bd07LeadingPrefixStageCandidate:
+    at: '2026-12-27T17:32:08Z'
+    claimClass: built
+    source: 'Separate fixed leading 1000-block staged proof candidate'
+    evidenceRef:
+      - docs/bd-07-proof/run-52144713072-full-proof-diagnostic.md
+      - docs/bd-07-proof/staged-proof-leading-prefix-v1.md
+    note: >-
+      Original 10000-block proof stopped after four successful requests:
+      605 pools and 593 creation blocks yield lower bound 3614.
+      Original proof remains BLOCKED. Proposed fixed leading prefix
+      uses unchanged evidence gates and 2000 cap, isolated scope,
+      authorization, checkpoints and artifacts. No live stage executed.
 
   bd07FullProofAmendmentWorkflowRegistration:
     at: '2026-12-27T17:06:49Z'
@@ -146,6 +436,21 @@ evidence:
       Original workflow, all frozen evidence and proof parameters remain
       unchanged. No proof executed or accepted.
 
+
+  bd07FullProofProviderAmendment:
+    at: '2026-12-27T17:01:19Z'
+    claimClass: built
+    source: 'Proposed separate Infura/Alchemy full-proof amendment'
+    evidenceRef:
+      - docs/bd-07-proof/full-proof-provider-amendment-v1.md
+      - docs/bd-07-proof/capability-evidence/run-52140439811-provider-capability-v2.json
+    note: >-
+      V2 capability run 52140439811 passed ten requests and both receipts.
+      The distinct full-proof amendment preserves original scope and
+      independent V2/V3 receipt acceptance, adds a hard cumulative cap
+      and optimistic admission check, and remains unexecuted. Actual
+      data volume and billing are unverified. No full proof pass claimed.
+
   bd07CapabilityV2WorkflowRegistration:
     at: '2026-12-27T16:39:48Z'
     claimClass: built
@@ -157,6 +462,165 @@ evidence:
       ordinary pushes cannot execute the probe. V1 registration, frozen
       evidence and proof parameters remain unchanged. No probe executed
       and no capability or full-proof pass claimed.
+
+
+  bd07ProviderAmendmentV2:
+    at: '2026-12-27T16:36:33Z'
+    claimClass: built
+    source: 'Separate proposed Infura/Alchemy capability-only alternative'
+    evidenceRef:
+      - docs/bd-07-proof/provider-amendment-v2.md
+      - docs/bd-07-proof/run-52137229503-capability-diagnostic.md
+    note: >-
+      PublicNode receipt result was not an object despite matching
+      header and logs; v1 remains blocked. V2 uses a separately guarded
+      manual workflow, fixed ten-call scope, and zero paid budget.
+      Original proof and v1 amendment are immutable. No v2 live probe
+      or full proof executed.
+
+  bd07IntegrationFixtureIsolation:
+    at: '2026-12-27T16:07:59Z'
+    claimClass: built
+    source: 'PR #83 Test and Build run 52133971947, two attempts'
+    evidenceRef:
+      - docs/bd-07-proof/run-52133244354-capability-diagnostic.md
+    note: >-
+      The existing Shield integration fixture intentionally exercises
+      the Gem external-enrichment fallback, which previously called
+      providers live. The fixture now returns the existing unavailable
+      adapter result, asserts the actual fallback identity/arguments
+      and no unexpected transport, and retains all verdict assertions.
+      No application logic or live proof parameters changed.
+
+  bd07ReceiptIdentityDiagnostic:
+    at: '2026-12-27T15:56:33Z'
+    claimClass: built
+    source: 'BD-07 capability retry run 52133244354 blocked by receipt identity'
+    evidenceRef:
+      - docs/bd-07-proof/run-52133244354-capability-diagnostic.md
+    note: >-
+      Capability retry completed ten HTTP 200 calls, with matching chain,
+      historical header and 36-log digest. Crosscheck receipt identity
+      failed. Add only fixed boolean predicate diagnostics; acceptance
+      criteria, provider configuration and frozen evidence unchanged.
+      No subsequent live probe executed.
+
+  bd07CapabilityTestIsolation:
+    at: '2026-12-27T15:40:35Z'
+    claimClass: built
+    source: 'Capability fixture runner isolation after duplicate CI legacy Gem Agent timeout'
+    evidenceRef:
+      - docs/bd-07-proof/run-52130019671-capability-diagnostic.md
+    note: >-
+      All BD07 Node fixtures passed; root Mocha integration timed out and
+      cascaded to a count mismatch. Capability fixtures now register with
+      the active runner, preserving all tests and avoiding a parallel
+      Node suite in Mocha. No production, credential or capability parameter
+      changes; no live probe executed.
+
+  bd07ProofIntegrityHardening:
+    at: '2026-12-26T06:52:30Z'
+    claimClass: built
+    source: 'PR #83 BD-07 canonical-chain, checkpoint-binding, canonical-digest and recovery hardening'
+    evidenceRef:
+      - 'https://github.com/ibis01/weaver/pull/83'
+    branch: docs/bd-00-reference-architecture
+    liveHistoricalProof: not-executed
+    economicBuyerClassification: not-performed
+    paidProviderUse: false
+    note: >-
+      Final-tree proof harness hardening adds finalized-chain checks, observed
+      header continuity, configuration-bound checkpoints and separate canonical
+      pool/swap digests. The live historical proof remains manually gated.
+  bd07OfflineHarnessRepair:
+    at: '2026-12-26T06:36:30Z'
+    claimClass: verified
+    source: 'PR #83, BD-07 offline-only proof harness repair and fixture CI'
+    evidenceRef:
+      - 'https://github.com/ibis01/weaver/actions/runs/51910094970'
+    branch: docs/bd-00-reference-architecture
+    fixtureTests: '12 passed, 0 failed (Node.js 22)'
+    syntaxCheck: passed
+    realEntryPointRecovery: verified-offline-with-mocked-rpc
+    liveHistoricalProof: not-executed
+    independentLiveRpcCrossCheck: not-executed
+    mergeStatus: not-merged
+    frozenPepeGate0cGate0d: unchanged-by-this-changeset
+    note: >-
+      Source edits corrected V3 decoding, receipt cross-check logic,
+      cumulative request accounting, explicit checkpoint path and durable
+      ordered-pool registry. GitHub branch pushes run only offline fixtures;
+      any live historical proof requires separate authorized manual dispatch.
+      Passing offline fixtures do not establish historical mainnet results.
+
+  bd07Reconciliation:
+    at: '2026-12-27T13:56:00Z'
+    claimClass: built
+    source: 'PR #83 reconciliation with main aecf0d076b111b7a7016b74bbd7ae45c0c41b92c'
+    evidenceRef:
+      - 'https://github.com/ibis01/weaver/pull/83'
+    liveHistoricalProof: not-executed
+    paidProviderUse: false
+    note: >-
+      Preserves main's frozen-lineage repair, current application, ledger and
+      Gitleaks workflow. Both scan lineages are preserved with a fresh exact-byte
+      receipt. BD-07 manual proof requires the reviewed branch and exact approved
+      SHA; read-only checkout and artifact-only outputs prevent automatic code
+      or result publication. No frozen configuration or proof program changed.
+
+  bd07LiveFailureRepair:
+    at: '2026-12-27T14:37:51Z'
+    claimClass: built
+    source: 'PR #83 offline repair after approved live run 52122131357 failed'
+    evidenceRef:
+      - docs/bd-07-proof/run-52122131357-diagnostic.md
+    failedRun: 52122131357
+    failedSource: ad108e292d7d3750e98ad6def2a7cdcebe185d39
+    liveHistoricalProof: failed-no-completed-replay
+    paidProviderUse: false
+    note: >-
+      Preserved failed run diagnostic: 2,000 requests and 1,994 errors,
+      six range classifications followed by 1,988 malformed responses.
+      Corrected HTTP-first classification, strict JSON-RPC binding,
+      specific range splitting, bounded retry and per-endpoint circuit;
+      unresolved coverage fails without checkpoint advance. No subsequent
+      live run is authorized; configuration and frozen PEPE evidence unchanged.
+
+  bd07ProviderCapabilityV1:
+    at: '2026-12-27T15:06:33Z'
+    claimClass: built
+    source: 'PR #83 proposed separate capability-only amendment after run 29 failed'
+    evidenceRef:
+      - docs/bd-07-proof/run-52125476451-diagnostic.md
+      - docs/bd-07-proof/provider-amendment-v1.md
+    failedRun: 52125476451
+    failedSource: 0fd63d7a313b44fd0504ad10173bdd16df38f569
+    liveHistoricalProof: failed-no-completed-replay
+    capabilityProbe: not-executed
+    note: >-
+      Second approved proof stopped after 13 requests and seven failures;
+      HTTP 429 opened the primary circuit without a completed replay.
+      Versioned capability-only proposal uses two independent free-tier
+      providers and at most 10 serial requests. Offline fixtures only.
+      No original proof configuration, methodology or frozen PEPE data changed;
+      no further live calls or paid services authorized.
+
+  bd07CapabilityPacingRepair:
+    at: '2026-12-27T15:33:18Z'
+    claimClass: built
+    source: 'PR #83 narrow offline pacing repair after first approved capability probe failed'
+    evidenceRef:
+      - docs/bd-07-proof/run-52130019671-capability-diagnostic.md
+    failedRun: 52130019671
+    failedSource: 32c7af787483a172ef238367e745c339f7b36467
+    liveHistoricalProof: failed-no-completed-replay
+    capabilityProbe: failed-pacing-before-log-query
+    note: >-
+      Five verified HTTP 200 provider calls; no completed historical log
+      or receipt corroboration. One-sleep pacing check replaced with a
+      bounded monotonic deadline loop retaining the 1.5-second minimum,
+      ten-call hard ceiling and fail-closed clock checks. Offline only.
+      No new live approval, configuration, secret or frozen evidence change.
 
   bd07CapabilityDispatchRegistration:
     at: '2026-12-27T15:10:23Z'

@@ -1,0 +1,144 @@
+{
+  "schema": "weaver-bd07-e5h-historical-state-plan/v1",
+  "status": "offline-source-review-only",
+  "chainId": 1,
+  "priorE5gPlanSha256": "220ea545ecd64e15eed9b266154514f4c405ee81c4c13cffa5c99841bf478594",
+  "acceptedE5gReceiptSha256": "d31874424ac489ad414134f504f08c31274456f2a32142fe176587aab984b869",
+  "acceptedE5gArtifactSha256": "f779a12cb6fa6a0ba24821492dcdf4f0f6d69d33a9f12bc628ead651fba41fc7",
+  "sourceCaptureManifestDigest": "c132b1f7b83752751d97ce345495be357d8a9528c4e72d906afece7b43b417d0",
+  "candidate": {
+    "transactionHash": "0xf29757a348b7be658717a899f5a3abf77fbcd4907d3d9f5ef79c94695703941c",
+    "blockNumber": 20000138,
+    "blockHash": "0x602bf13aec77c0f73901eb3027db677c6a6283356ebbc7f90af9b26a96be2c9f",
+    "transactionIndex": 3,
+    "swapLogIndex": 23,
+    "poolAddress": "0xf1d442933968ac7429ab4ab5966182dfdf2ce3e3",
+    "targetContract": "0x1593294a4bdfcc98c04d3f2a66796b10fa275d9d",
+    "originatorAddress": "0x2634aea340e71ba8ec76b239e52460dbf125c3b7",
+    "destinationAddress": "0x3328f7f4a1d1c57c35df56bbf0c9dcafca309c49",
+    "parentBlock": 20000137,
+    "parentBlockHash": "0xeb56b4abb8cca128eddfddee5730f2fdf4a95b7b1f1feaccbc46ba6290b5a5bf",
+    "targetInflowRaw": "16577648071758960443424528",
+    "poolWethInputRaw": "497512437810945273",
+    "outerNativeValueRaw": "500000000000000000",
+    "inputSelector": "0x6e20b107",
+    "evidence": {
+      "parentHeaderFrames": [
+        {
+          "seq": 75,
+          "rawSha256": "825bbf0c39aa64258a5c836d34a3bafef0acb069921a1a31ac4c34c3fd618b6b",
+          "compressedSha256": "8801a54b6b1ecdf4d28346a8370afd748d2740c20edb48577ccd780cc6ec1e16"
+        },
+        {
+          "seq": 1756,
+          "rawSha256": "50974680301f6ebab96225a0427c47c4db4406b833bc92c515bb52d569c95605",
+          "compressedSha256": "70695dc9287cfa037fb51da4f52b6e31ab35987f49a5a01f220b8266c5b0a145"
+        }
+      ],
+      "parentBulkReceiptFrame": {
+        "seq": 944,
+        "rawSha256": "6375a21bd4b26ccbf9378629463115f29c62c1401ce996db3c94e517e5a4e848",
+        "compressedSha256": "5cd7a472009584be099b30458594a32d1b47894c6ec9dde6a8f2984a61bda794"
+      },
+      "selectedBulkReceiptFrame": {
+        "seq": 945,
+        "rawSha256": "17219ef7f8fbc3b67bce7d18c5124bd40f6240205e04b476ab7a7f42d522558f",
+        "compressedSha256": "596eb05ee6d60b0ec60c27b5d68960191674a24f3f4033deae4d42286c87b7ae"
+      },
+      "parentLastPoolSwap": {
+        "transactionHash": "0x9fb55b8d3e92210d5a477c66cf8df2354770883f9445aada98a5055dab5912ba",
+        "transactionIndex": 3,
+        "logIndex": 24,
+        "normalizedLogDigest": "d54e4f862981fa2dbd904c0f27df00ccece574f66bcad622fd0f37248b780120",
+        "sqrtPriceX96": "13424297254079117066061372",
+        "tick": -173670,
+        "liquidity": "83326511372912026877878"
+      },
+      "earlierPoolEmitterLogsInSelectedBlock": 0,
+      "selectedOutputLogDigest": "657610b05f104a4c32afba9f3d90f8edfeabff05d6464649fe4706c86581802e",
+      "selectedWrapLogDigest": "d11260e2b791b4edb846d24d725b04cfdbc94d8cf4c65be0f33257b7d5ef984c",
+      "selectedPoolInputLogDigest": "f1789ea91bc7d2d7c4b6fc8287e0750b228bb536991793cae32d71c85c92bc23"
+    },
+    "noReplacementIfCandidateFails": true
+  },
+  "methods": [
+    {
+      "kind": "slot0",
+      "method": "eth_call",
+      "selector": "0x3850c7bd",
+      "contractField": "poolAddress"
+    },
+    {
+      "kind": "decimals",
+      "method": "eth_call",
+      "selector": "0x313ce567",
+      "contractField": "targetContract"
+    },
+    {
+      "kind": "accountCode",
+      "method": "eth_getCode",
+      "contractField": "originatorAddress"
+    }
+  ],
+  "canonicalBlockParameter": {
+    "blockHash": "0xeb56b4abb8cca128eddfddee5730f2fdf4a95b7b1f1feaccbc46ba6290b5a5bf",
+    "requireCanonical": true
+  },
+  "roles": {
+    "primary": {
+      "provider": "Infura",
+      "requestCeiling": 3,
+      "minimumSpacingAfterResponseMs": 1500,
+      "estimatedCreditsPerRequest": 80
+    },
+    "independent": {
+      "provider": "Alchemy",
+      "requestCeiling": 3,
+      "minimumSpacingAfterResponseMs": 2000,
+      "estimatedBillingCu": {
+        "slot0": 26,
+        "decimals": 26,
+        "accountCode": 20
+      },
+      "estimatedThroughputCu": {
+        "slot0": 26,
+        "decimals": 26,
+        "accountCode": 20
+      }
+    }
+  },
+  "caps": {
+    "logicalRequests": 6,
+    "httpEnvelopes": 6,
+    "estimatedInfuraCredits": 240,
+    "estimatedAlchemyBillingCu": 72,
+    "estimatedAlchemyThroughputCu": 72,
+    "responseBytes": 524288,
+    "codeRawBytes": 131072,
+    "perRequestMs": 30000,
+    "wallMs": 210000,
+    "paidBudgetUsd": 0
+  },
+  "providerHistoricalStateSupportedByDocs": true,
+  "specificEip1898HashObjectSupportLiveUnverified": true,
+  "retry": false,
+  "fallback": false,
+  "batch": false,
+  "liveWorkflowRegistered": false,
+  "liveStateAccepted": false,
+  "economicBuyerAccepted": false,
+  "originalFullProofAccepted": false,
+  "originalStageAccepted": false,
+  "independentLiveMultiReplayVerified": false,
+  "tracePlan": {
+    "queryValidatorOnly": true,
+    "actualDataQueryNotAuthorized": true,
+    "billingDisabledSandboxRequired": true,
+    "location": "US",
+    "maxBytesBilled": 10737418240,
+    "stopIfEstimateExceedsCap": true,
+    "noLimitTruncation": true,
+    "explicitStatusFieldIfDocumented": true,
+    "sqlValidationOnly": "SELECT\n  block_timestamp, block_number, block_hash,\n  transaction_hash, transaction_index, trace_address, subtrace_count,\n  trace_type, from_address, to_address, call_type, value_wei,\n  input, gas, gas_used, output, error\nFROM `bigquery-public-data.goog_blockchain_ethereum_mainnet_us.traces`\nWHERE block_timestamp >= TIMESTAMP '2024-06-01 00:00:00+00:00'\n  AND block_timestamp < TIMESTAMP '2024-06-02 00:00:00+00:00'\n  AND transaction_hash = '0xf29757a348b7be658717a899f5a3abf77fbcd4907d3d9f5ef79c94695703941c'\n  AND block_number = 20000138\n  AND block_timestamp = TIMESTAMP '2024-06-01 23:04:35+00:00'"
+  }
+}

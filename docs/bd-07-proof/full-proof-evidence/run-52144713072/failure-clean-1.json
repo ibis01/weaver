@@ -1,0 +1,44 @@
+{
+  "mode": "clean-1",
+  "completed": false,
+  "code": "BUDGET_ADMISSION_BLOCKED",
+  "unknownCoverage": [
+    {
+      "scopeType": "budget",
+      "scopeId": "original-proof",
+      "topic": null,
+      "from": 20000000,
+      "to": 20009999,
+      "status": "UNKNOWN",
+      "reason": "BUDGET_ADMISSION_BLOCKED"
+    }
+  ],
+  "requestCounts": {
+    "requests": 4,
+    "failures": 0
+  },
+  "cumulativeRequestCounts": {
+    "version": 1,
+    "configDigest": "ce5ede4d0e929b0fec69a1680b286a337ae1986d82c5d142e6ded19eee7dd8f3",
+    "requests": 4,
+    "failures": 0,
+    "primary": {
+      "requests": 4,
+      "methods": {
+        "eth_chainId": 1,
+        "eth_getBlockByNumber": 1,
+        "eth_getLogs": 2,
+        "eth_getTransactionReceipt": 0
+      }
+    },
+    "crosscheck": {
+      "requests": 0,
+      "methods": {
+        "eth_getTransactionReceipt": 0
+      }
+    },
+    "estimatedInfuraCredits": 595,
+    "estimatedAlchemyBillingCu": 0,
+    "estimatedAlchemyThroughputCu": 0
+  }
+}

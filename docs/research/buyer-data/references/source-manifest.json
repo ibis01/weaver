@@ -1,0 +1,97 @@
+
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-26T05:59:00+01:00",
+  "weaver_baseline": {
+    "repository": "ibis01/weaver",
+    "branch": "main",
+    "sha": "9b9e25f7bbad8d518358a2fe3ba21d040d5a2d3a"
+  },
+  "references": [
+    {
+      "repository": "ponder-sh/template-uniswap-v3",
+      "ref": "main",
+      "commit": "c6c9265a92132339fef549d677cc2cc32abc5966",
+      "license": "Template LICENSE not exposed by connector; underlying Ponder MIT",
+      "files": ["ponder.config.ts", "src/index.ts", "ponder.schema.ts", "package.json"],
+      "verification": "source inspected"
+    },
+    {
+      "repository": "blockchain-etl/ethereum-etl",
+      "ref": "develop",
+      "commit": "909650d64176fd26a0920fda8884ffc7e8307822",
+      "license": "MIT",
+      "files": ["ethereumetl/jobs/export_blocks_job.py", "ethereumetl/jobs/export_receipts_job.py", "ethereumetl/mappers/receipt_log_mapper.py", "ethereumetl/progress_logger.py"],
+      "verification": "source and LICENSE inspected"
+    },
+    {
+      "repository": "Uniswap/v2-subgraph",
+      "ref": "main",
+      "study_commit": "4c8bd62",
+      "license": "GPL-3.0",
+      "files": ["subgraph.yaml", "src/mappings/factory.ts", "src/mappings/core.ts", "schema.graphql"],
+      "verification": "public repository identity and license checked; current HEAD SHA unavailable through connector redirect"
+    },
+    {
+      "repository": "Uniswap/v3-subgraph",
+      "ref": "main",
+      "study_commit": "c6b7818",
+      "license": "GPL-3.0",
+      "files": ["v3-subgraph.template.yaml", "src/v3/mappings/factory.ts", "src/v3/mappings/core.ts", "src/v3/schema.graphql"],
+      "verification": "public repository identity and license checked; current HEAD SHA unavailable through connector redirect"
+    },
+    {
+      "repository": "duneanalytics/spellbook",
+      "ref": "main",
+      "commit": "429ae312462f8a62733ecf9c0a17aefefd5b4fce",
+      "license": "BUSL-1.1",
+      "files": ["dbt_subprojects/dex/models/trades/ethereum/platforms/uniswap_v2_ethereum_base_trades.sql", "dbt_subprojects/dex/models/trades/ethereum/platforms/uniswap_v3_ethereum_base_trades.sql", "dbt_subprojects/dex/models/aggregator_trades/dex_aggregator_base_trades.sql"],
+      "verification": "source and LICENSE inspected"
+    },
+    {
+      "repository": "wevm/viem",
+      "ref": "main",
+      "commit": "a4acd633f00fe1985c4a362469029bb7feac20a9",
+      "license": "MIT",
+      "files": ["src/actions/public/getLogs.ts", "src/actions/public/getBlockReceipts.ts"],
+      "verification": "source and LICENSE inspected"
+    },
+    {
+      "repository": "ethereum/execution-apis",
+      "ref": "main",
+      "commit": "074c220c6a19b89f5c75642c23a44e036c35a60c",
+      "license": "CC0-1.0",
+      "files": ["docs-api/api/methods/eth_getLogs.mdx", "docs-api/api/methods/eth_getBlockReceipts.mdx"],
+      "verification": "source and LICENSE inspected"
+    },
+    {
+      "repository": "Uniswap/v2-core",
+      "ref": "master",
+      "commit": "6a9e7c97860676e0992f22a49665760444c1cdf5",
+      "license": "GPL-3.0",
+      "files": ["contracts/interfaces/IUniswapV2Pair.sol", "contracts/UniswapV2Pair.sol", "contracts/UniswapV2Factory.sol"],
+      "verification": "source and LICENSE inspected"
+    },
+    {
+      "repository": "Uniswap/v3-core",
+      "ref": "main",
+      "commit": "5ea68a77cb541c6b3812df783be71ba8c081e25f",
+      "license": "BUSL-1.1 with file-level exceptions",
+      "files": ["contracts/interfaces/IUniswapV3Factory.sol", "contracts/interfaces/pool/IUniswapV3PoolEvents.sol", "contracts/interfaces/pool/IUniswapV3PoolState.sol", "contracts/UniswapV3Pool.sol"],
+      "verification": "source and LICENSE inspected"
+    },
+    {
+      "repository": "Uniswap/universal-router",
+      "ref": "main",
+      "commit": "9df87d08054fe3e73e4096efaeb42a848020c694",
+      "license": "GPL-3.0-or-later",
+      "files": ["contracts/base/Dispatcher.sol"],
+      "verification": "source and LICENSE inspected"
+    }
+  ],
+  "limitations": [
+    "The Uniswap v2-subgraph and v3-subgraph current HEAD SHA could not be resolved through the connected GitHub API because those repositories redirect; historical study commits are used explicitly rather than misrepresented as current HEADs.",
+    "The Ponder template's own license file was not exposed by the connector; the underlying framework is MIT, but template-specific reuse is not approved.",
+    "No paid or premium providers were called."
+  ]
+}
