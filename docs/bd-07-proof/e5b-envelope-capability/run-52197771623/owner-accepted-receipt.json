@@ -1,0 +1,98 @@
+{
+  "schema": "weaver-bd07-e5b-scoped-owner-acceptance/v1",
+  "ownerDecision": "Accept two-envelope evidence only",
+  "scopedTwoEnvelopeEvidenceAccepted": true,
+  "workflow": {
+    "runId": 52197771623,
+    "attempt": 1,
+    "sourceSha": "59dea5dcb6cb12d5baa069b81114bc54172dc15c",
+    "registeredMainSha": "cfc74a8443d60aa3a1cea3bbbb9d59013f67ae8d",
+    "artifactId": 18011301093,
+    "zipSha256": "b264d5ee2355e08c5e6fbd755dea4c78968e863f96007e43dd2b9de53deb536c",
+    "zipBytes": 6865
+  },
+  "planSha256": "901cdb6499a66e4b321d586375adcec81bc5a0f84a8ef0936c106a99503ed059",
+  "archivePrerequisite": {
+    "allImmutableFramesVerified": 1756,
+    "anchorDigest": "a4bd4d66600f8158d38ecf272ec29c294e740ae0d3a5d6f1351eb85c0f7a7a82",
+    "artifactId": 18006627103,
+    "originalRunAndArtifactVerified": true,
+    "outerManifestSha256": "ed3790cdbcee45b1f273c466e4a0aef41bdc5ab70e5a89cf2201abbbb1de483d",
+    "sourceCaptureSha": "9da0ff915ccfc8b57fb00abe57f783294f93e592",
+    "sourceRunId": 52180011204,
+    "zipBytes": 38479287,
+    "zipSha256": "a2888f4f8ed01fcc3fe9a41024b288c0657a79ee52ad390c4ce0585f35ef7580"
+  },
+  "exactArtifactMembers": {
+    "anchors.json": "e8427fbd76826c708245710949b2527d90f516ad5474b7c657d2dc44c77e05b3",
+    "attempt-journal.jsonl": "443c98951119473330ed44b457fff01a14a7d2d8c2e7001ea55ae0eb321ace9a",
+    "capability-result.json": "2ed624e0bdb0d3238aa7f3232eb9e942bc075200e53309e15cc42091d0947291",
+    "extraction.json": "878042b3d3b5be3d2aa6716bab429351c64c29bc838e81484693a2c6da90ee3c",
+    "github-retrieval.json": "7a6cb53e8632adcae81daa7965701d082252b531393a70893934c768938b9913",
+    "process.json": "33fbb8f08cc45e5c31711790521d1c52cd0c9184e2bb92bf16b05b622a6f1c21",
+    "sha256-manifest.txt": "db6c9f96351893cff651961e7ae74ed19a6a008a6ac9596aef7f6272c7644ed9"
+  },
+  "requests": {
+    "estimatedAlchemyBillingCu": 40,
+    "estimatedAlchemyThroughputCu": 40,
+    "estimatedInfuraCredits": 160,
+    "httpEnvelopes": 4,
+    "independentCalls": 2,
+    "logicalRequests": 4,
+    "primaryCalls": 2
+  },
+  "allFourHttp200": true,
+  "pairs": [
+    {
+      "economicBuyerAddress": null,
+      "economicBuyerClass": "UNRESOLVED",
+      "envelopeDigest": "8aaf73a9b9f7f7e8e9ffb2d57db1a49242a2515ca19f7b6638c0b833b5408634",
+      "matchingNormalizedFields": [
+        "hash",
+        "blockHash",
+        "blockNumber",
+        "transactionIndex",
+        "from",
+        "to",
+        "type",
+        "input",
+        "nonce",
+        "value"
+      ],
+      "protocolVersion": "v2",
+      "transactionHash": "0x96481f903ee41a73cef84b2cf9850962a5d1fbfd2697080f2de1555c5cc97de4"
+    },
+    {
+      "economicBuyerAddress": null,
+      "economicBuyerClass": "UNRESOLVED",
+      "envelopeDigest": "7b970eaf1e5db0b84dc5b406cc87ad8083c84d76518c9730e497ca2d99b9bd30",
+      "matchingNormalizedFields": [
+        "hash",
+        "blockHash",
+        "blockNumber",
+        "transactionIndex",
+        "from",
+        "to",
+        "type",
+        "input",
+        "nonce",
+        "value"
+      ],
+      "protocolVersion": "v3",
+      "transactionHash": "0x78375d1a7ccd732864754d11cc9c6c08556da0d934254a8c3285010b376c6b13"
+    }
+  ],
+  "ownerFreeTierConfirmed": true,
+  "paidBudgetUsd": 0,
+  "billingIndependentlyVerified": false,
+  "rawInputRetained": false,
+  "signatureReconstructed": false,
+  "originalFullProofAccepted": false,
+  "originalStageAccepted": false,
+  "independentLiveMultiReplayVerified": false,
+  "economicBuyerAccepted": false,
+  "predictiveValidationAccepted": false,
+  "outcomeResolved": false,
+  "economicBuyerClass": "UNRESOLVED",
+  "economicBuyerAddress": null
+}
