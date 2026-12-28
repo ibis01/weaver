@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T08:01:52Z'
+verifiedAt: '2026-12-28T08:14:58Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,23 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E5iOneExploratoryTracedRecipient:
+    at: '2026-12-28T08:14:58Z'
+    claimClass: verified
+    source: docs/bd-07-proof/e5i-exploratory-trace/owner-accepted-receipt.json
+    evidenceRef:
+      - docs/bd-07-proof/e5i-exploratory-trace/owner-accepted-receipt.json
+      - docs/bd-07-proof/e5h-historical-state/run-52251727284/owner-accepted-receipt.json
+    note: >-
+      Owner accepted one exploratory traced recipient only, from archived
+      primary/independent receipt, envelope, state and single-source owner
+      BigQuery trace. Exactly 15 rows and same-subtree quote/output match;
+      5.05655025397296% gross-native reconciliation within frozen tolerance.
+      No signature recovery, human ownership, independent trace, PEPE,
+      population, training, outcome or predictive acceptance. 7635 other
+      captured swaps remain unresolved and immutable E5a is unchanged.
+
 
   bd07E5hScopedOwnerAcceptance:
     at: '2026-12-28T08:01:52Z'

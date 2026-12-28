@@ -1,0 +1,168 @@
+{
+  "schema": "weaver-bd07-e5i-scoped-exploratory-owner-acceptance/v1",
+  "ownerDecision": "Accept one traced recipient only",
+  "scopedSingleExploratoryTracedRecipientAccepted": true,
+  "chainId": 1,
+  "transactionHash": "0xf29757a348b7be658717a899f5a3abf77fbcd4907d3d9f5ef79c94695703941c",
+  "blockNumber": 20000138,
+  "blockHash": "0x602bf13aec77c0f73901eb3027db677c6a6283356ebbc7f90af9b26a96be2c9f",
+  "transactionIndex": 3,
+  "logIndex": 23,
+  "pool": "0xf1d442933968ac7429ab4ab5966182dfdf2ce3e3",
+  "sourceE4SwapCount": 7636,
+  "acceptedExploratorySwapCount": 1,
+  "allOtherSwapsRemainUnresolved": 7635,
+  "auditReportSha256": "f7eeab46e8b4a8c9ef2cc26bf00fde34467dd6a0eae26bd10d3f6b59a4e69554",
+  "auditReportBytes": 14329,
+  "traceSource": {
+    "name": "job_aSW2EmnaNgCnBNfatV5zSu4rK8JE.json",
+    "derivedSerializationSha256": "6324c19de651f2759b542727b61fdd0f2da3bff770e7ba5e63f8509a2c7672e6",
+    "derivedBytes": 18133,
+    "originalByteHashCertified": false,
+    "all361LinesRetrievedWithoutWarnings": true,
+    "rows": 15,
+    "sourceCount": 1,
+    "queryOwnerRunNoBillingSandbox": true,
+    "validatorEstimateReported": "500.42 MB",
+    "noNewQueries": true
+  },
+  "provenance": {
+    "acceptedEnvelopeSha256": "d31874424ac489ad414134f504f08c31274456f2a32142fe176587aab984b869",
+    "acceptedStateSha256": "6b12e4d86f66a4ff05be6b2af9a3888ed091f3c4911dc5763e683c94e1d68c3a",
+    "envelopeDigest": "3abf1090d28a079e4568dd9314f1a757d8d6c8214479edb7c0c9b863ed407bba",
+    "receiptDigest": "d200cf47c303c71bceb220c1d6e30b2375a04734aad1812c52856d27455efdfc",
+    "primaryHeaderRawSha256": "5b5b5b598ed42ad4c0e306b47e2db4733f4f0adb0ce5d682f68f0addd6f5663c",
+    "primarySwapFrameRawSha256": "1ff843a558ae3da36f692eaab86beba31d0d2dee27599c1209fb46276eb4d9a8",
+    "independentReceiptFrameRawSha256": "17219ef7f8fbc3b67bce7d18c5124bd40f6240205e04b476ab7a7f42d522558f",
+    "transactionHash": "0xf29757a348b7be658717a899f5a3abf77fbcd4907d3d9f5ef79c94695703941c",
+    "blockHash": "0x602bf13aec77c0f73901eb3027db677c6a6283356ebbc7f90af9b26a96be2c9f",
+    "blockNumber": 20000138,
+    "transactionIndex": 3,
+    "parentHash": "0xeb56b4abb8cca128eddfddee5730f2fdf4a95b7b1f1feaccbc46ba6290b5a5bf",
+    "frozenRules": "docs/designs/pepe-buyer-attribution-v1.5.md \u00a7\u00a72.6,3.1,3.2"
+  },
+  "traceTree": {
+    "rows": 15,
+    "maxDepth": 5,
+    "callCounts": {
+      "call": 6,
+      "staticcall": 7,
+      "delegatecall": 2
+    },
+    "uniquePathsAndContiguousChildren": true,
+    "parentSenderAndDelegateContextsVerified": true,
+    "allExplicitNullError": true,
+    "independentTraceCorroboration": false,
+    "receiptStatus": "0x1"
+  },
+  "flow": {
+    "nativeValueCalls": [
+      {
+        "path": [],
+        "from": "0x2634aea340e71ba8ec76b239e52460dbf125c3b7",
+        "to": "0x3328f7f4a1d1c57c35df56bbf0c9dcafca309c49",
+        "wei": "500000000000000000"
+      },
+      {
+        "path": [
+          0,
+          1,
+          2,
+          0,
+          2
+        ],
+        "from": "0x3328f7f4a1d1c57c35df56bbf0c9dcafca309c49",
+        "to": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+        "wei": "497512437810945273"
+      }
+    ],
+    "delegateValueNotCountedTwice": true,
+    "noNativeRefundCallReported": true,
+    "originGrossNativeWei": "500000000000000000",
+    "wrapAndPoolInputWei": "497512437810945273",
+    "unallocatedDifferenceWei": "2487562189054727",
+    "differenceNotFeeOrOwnershipProof": true,
+    "targetReceivedRaw": "16577648071758960443424528",
+    "targetBalanceBeforeRaw": "0",
+    "targetBalanceAfterRaw": "16577648071758960443424528",
+    "noTargetForwardingReported": true,
+    "samePoolSubtree": [
+      0,
+      1
+    ],
+    "targetCallPath": [
+      0,
+      1,
+      0
+    ],
+    "wrapCallPath": [
+      0,
+      1,
+      2,
+      0,
+      2
+    ],
+    "quoteTransferCallPath": [
+      0,
+      1,
+      2,
+      0,
+      3
+    ],
+    "twoTransferLogsExactlyMatched": true,
+    "wrapLogExactlyMatched": true,
+    "swapAmountsExactlyMatched": true,
+    "unknownRouterLogIndices": [
+      24,
+      25
+    ]
+  },
+  "reconciliation": {
+    "expectedWeiNumerator": "11669871414289535532413766900474200644953239048874918853920654796379838417",
+    "expectedWeiDenominator": "24519928653854221733733552434404946937899825954937634816",
+    "actualGrossOutflowWei": "500000000000000000",
+    "differenceFractionNumerator": "590092912637575334453009316728272823996673928593898554079345203620161583",
+    "differenceFractionDenominator": "11669871414289535532413766900474200644953239048874918853920654796379838417",
+    "differencePercentApprox": 5.05655025397296,
+    "withinFrozenTenPercent": true,
+    "scopeNote": "Native outer value qualifies as quote under \u00a72.6; no refund reported in complete single-source trace."
+  },
+  "ruleAssessment": {
+    "directOriginator": false,
+    "selectorOutsideFrozenAllowlist": true,
+    "tracedEconomicRecipientEvidenceCriteriaSatisfied": true,
+    "exploratoryClassProposal": "TRACED_ECONOMIC_RECIPIENT",
+    "candidateAddress": "0x2634aea340e71ba8ec76b239e52460dbf125c3b7",
+    "positiveNativeQuoteByOuterValue": true,
+    "sameInternalCallSubtree": true,
+    "parentHistoricalCodeEmpty": true,
+    "terminalBeneficiaryNoForwardingInReportedTrace": true,
+    "signatureNotReconstructed": true,
+    "humanOrBeneficialOwnershipNotProven": true,
+    "singleSourceTraceLimitation": true,
+    "frozenPEPEExperimentScope": false,
+    "ownerReviewPending": false,
+    "outcomeResolved": false,
+    "predictiveValidationAccepted": false,
+    "originalFullProofAccepted": false,
+    "originalStageAccepted": false,
+    "independentLiveMultiReplayVerified": false,
+    "scopedAcceptedClass": "TRACED_ECONOMIC_RECIPIENT",
+    "persistedClassForThisExactSwapOnly": "TRACED_ECONOMIC_RECIPIENT",
+    "interpretation": "The scoped owner-reviewed exploratory classification is an annotation for this exact swap only, not general economic-buyer admission or rewrite of prior immutable E5a rows.",
+    "scopedEconomicBuyerAccepted": true,
+    "generalEconomicBuyerAccepted": false
+  },
+  "singleSourceTrace": true,
+  "signatureReconstructed": false,
+  "humanOrBeneficialOwnershipProven": false,
+  "frozenPEPEExperimentChanged": false,
+  "economicBuyerPopulationAccepted": false,
+  "originalFullProofAccepted": false,
+  "originalStageAccepted": false,
+  "independentLiveMultiReplayVerified": false,
+  "outcomeResolved": false,
+  "trainingAccepted": false,
+  "predictiveValidationAccepted": false,
+  "newLiveCalls": 0
+}
