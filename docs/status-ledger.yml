@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T02:27:37Z'
+verifiedAt: '2026-12-28T07:04:56Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,35 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E5gScopedOwnerAcceptance:
+    at: '2026-12-28T07:04:56Z'
+    claimClass: verified
+    source: docs/bd-07-proof/e5g-envelope/run-52243382869/owner-accepted-receipt.json
+    evidenceRef:
+      - docs/bd-07-proof/e5g-envelope/run-52243382869/owner-accepted-receipt.json
+      - https://github.com/ibis01/weaver/actions/runs/52243382869
+    note: >-
+      Owner accepted one-envelope evidence only; exact two HTTP200 provider
+      calls matching all ten normalized fields; original ZIP and six
+      artifact member hashes independently verified. Originator is an
+      envelope field, not an ownership claim. Buyer/outcome unresolved.
+      No state/trace permission, no original full/stage/multi-replay or
+      predictive acceptance.
+
+  bd07E5gEnvelopeManualRegistration:
+    at: '2026-12-28T02:29:23Z'
+    claimClass: built
+    source: .github/workflows/bd-07-e5g-envelope-capability-v1.yml
+    note: >-
+      Registration-only candidate for manual two-envelope capability on the
+      separate evidence branch; workflow job refuses main, ordinary pushes,
+      wrong exact SHA, repeat attempt, absent free-only attestation or missing
+      exact archive evidence. No production changes, provider calls, buyer
+      acceptance, original full/stage proof acceptance or evidence branch merge.
+
+
+
 
   bd07E5gManualWorkflowCandidate:
     at: '2026-12-28T02:27:37Z'

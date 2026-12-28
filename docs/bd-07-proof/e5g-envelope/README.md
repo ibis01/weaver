@@ -70,3 +70,17 @@ unsupported or malformed body, oversized response, archive mismatch,
 workflow identity, and journal failure. The durable journal reserves cost
 before issuance; append-only sanitized results distinguish logical
 attempts from actual issued HTTP envelopes. Both labels remain unresolved.
+
+## Scoped owner acceptance of live envelope evidence
+Run [52243382869](https://github.com/ibis01/weaver/actions/runs/52243382869)
+completed exactly once at the pinned 1c608e7 candidate, and the owner
+accepted one-envelope evidence only. The archived sanitized ZIP was
+independently downloaded and verified (4,669 bytes, all six inner hashes).
+Both provider responses were HTTP 200 and all ten normalized fields matched,
+with 2,003 ms response-anchored spacing. No retry, fallback, state, trace or
+additional provider request. The immutable receipt preserves exact artifact
+membership hashes and originator field, not raw calldata or signature.
+80 estimated Infura credits and 20 estimated Alchemy billing/throughput CU;
+free-only attested, actual billing unverified. Buyer and all outcomes remain
+UNRESOLVED. No frozen rule, old proof scope, PEPE or predictive acceptance
+changed. Acceptance does not authorize any state/trace query.
