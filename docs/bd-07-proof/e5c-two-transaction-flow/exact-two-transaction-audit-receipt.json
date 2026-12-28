@@ -1,0 +1,52 @@
+{
+  "schema": "weaver-bd07-e5c-offline-two-transaction-audit/v1",
+  "sampleTransactions": 2,
+  "scope": "two deterministic E5b anchors only",
+  "sourceE5bAcceptanceSha256": "b85e953b57282b286e890f47e44d8908ce29d1519f0ffb70ea3c71bdcf052074",
+  "sourceE4CaptureManifestDigest": "c132b1f7b83752751d97ce345495be357d8a9528c4e72d906afece7b43b417d0",
+  "rowsDigest": "bf0fd23c7c48c35ee54b620e2d4887b04e4645a515c8da114d95716f85205922",
+  "newLiveCalls": 0,
+  "economicBuyerAccepted": false,
+  "originalFullProofAccepted": false,
+  "originalStageAccepted": false,
+  "independentLiveMultiReplayVerified": false,
+  "predictiveValidationAccepted": false,
+  "exactAuditSha256": "29edd1e6cb298a05c2fd8c91e2efb2f7561b2c4f0ea4ace08e3beb627d27f0db",
+  "exactAuditBytes": 34303,
+  "repeatByteIdentical": true,
+  "retention": "Original deterministic audit retained separately; reproduce with buyer-two-transaction-flow-v1.js and exact E4 archive. Generic-api-key detection flagged 46 public chain hex-field matches in pretty-printed row JSON. No scan policy alteration or allowlist; row bytes not committed to Git.",
+  "rows": [
+    {
+      "transactionHash": "0x96481f903ee41a73cef84b2cf9850962a5d1fbfd2697080f2de1555c5cc97de4",
+      "blockNumber": 20000040,
+      "transactionIndex": 0,
+      "receiptDigest": "e95cdf5e8c9a888cced3be2bd0d70122afbc7bbaad6c79cd55aad79ca11c62b7",
+      "envelopeDigest": "8aaf73a9b9f7f7e8e9ffb2d57db1a49242a2515ca19f7b6638c0b833b5408634",
+      "receiptLogCount": 22,
+      "economicBuyerClass": "UNRESOLVED",
+      "economicBuyerAddress": null,
+      "economicBuyerAccepted": false,
+      "outcomeResolved": false,
+      "transferLogCount": 11,
+      "otherLogCount": 11,
+      "malformedTransferLogCount": 0,
+      "targetLegCount": 1
+    },
+    {
+      "transactionHash": "0x78375d1a7ccd732864754d11cc9c6c08556da0d934254a8c3285010b376c6b13",
+      "blockNumber": 20000137,
+      "transactionIndex": 1,
+      "receiptDigest": "7dadb3d55340d42be6a5694127e38e02f016d6fdb34f4338c1ae7da441566801",
+      "envelopeDigest": "7b970eaf1e5db0b84dc5b406cc87ad8083c84d76518c9730e497ca2d99b9bd30",
+      "receiptLogCount": 6,
+      "economicBuyerClass": "UNRESOLVED",
+      "economicBuyerAddress": null,
+      "economicBuyerAccepted": false,
+      "outcomeResolved": false,
+      "transferLogCount": 2,
+      "otherLogCount": 4,
+      "malformedTransferLogCount": 0,
+      "targetLegCount": 1
+    }
+  ]
+}

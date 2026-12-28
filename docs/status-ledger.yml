@@ -23,7 +23,7 @@ schema: weaver-status-ledger/v1
 
 repositoryCommit: ad3d223d6a9066440c803dbcc322c9415ececcc6
 repositoryCommitRef: https://github.com/ibis01/weaver/commit/ad3d223d6a9066440c803dbcc322c9415ececcc6
-verifiedAt: '2026-12-28T00:53:52Z'
+verifiedAt: '2026-12-28T00:57:22Z'
 
 # UX-03 Watchlist presentation: reviewed source applied, generated artifacts and validation evidence refreshed.
 # SC-W01: offline fixture benchmark, diagnostic gaps disclosed; production source and Worker hold unchanged.
@@ -59,6 +59,17 @@ deployment:
 
 # --- Evidence streams ---------------------------------------------------
 evidence:
+
+  bd07E5cTwoTransactionLogFlow:
+    at: '2026-12-28T00:57:22Z'
+    claimClass: verified
+    source: scripts/bd-07-proof/buyer-two-transaction-flow-v1.js
+    evidenceRef:
+      - docs/bd-07-proof/e5c-two-transaction-flow/exact-two-transaction-audit-receipt.json
+      - docs/bd-07-proof/e5c-two-transaction-flow/README.md
+    note: >-
+      Offline exact two predetermined transaction log-flow reconciliation against accepted E4 and E5b, repeated byte-identically. V2 destination is pool-side payer and recipient; V3 destination pays pool and originator receives output. Net raw Transfer-shaped log amounts are not balance deltas or ownership; both economic buyer labels and all outcomes remain unresolved. No new provider calls, scope, prediction or original proof acceptance. Audit SHA 29edd1e6cb298a05c2fd8c91e2efb2f7561b2c4f0ea4ace08e3beb627d27f0db.
+
 
   bd07E5bTwoEnvelopeScopedAcceptance:
     at: '2026-12-28T00:53:52Z'
