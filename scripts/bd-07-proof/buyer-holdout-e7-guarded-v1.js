@@ -8,6 +8,7 @@ const {TextDecoder}=require('node:util');
 const D=require('./buyer-holdout-e7-v1'),F=require('./capture-frame-store-v1'),{endpoint}=require('../bd-07-method-probe/probe-v1');
 const P=D.P,C=P.recommended100RequestBudget;
 const BRANCH='refs/heads/research/e7-ten-holdout-driver-review',WORKFLOW='bd-07-e7-holdout-v1.yml';
+const LOCAL_AUTH=Symbol('verified-local-owner-authorization');
 const E4_ZIP_SHA='a2888f4f8ed01fcc3fe9a41024b288c0657a79ee52ad390c4ce0585f35ef7580',E4_ZIP_BYTES=38479287;
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),eq=(a,b)=>F.digest(a)===F.digest(b),obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),int=x=>Number.isSafeInteger(x)&&x>=0;
 const need=(x,code)=>{if(!x)throw Object.assign(Error(code),{code})};
@@ -56,8 +57,10 @@ async function boundedBody(response,remaining,checkTime){
 }
 const SAFE=new Set(['E7_MANUAL_APPROVAL_REQUIRED','E7_ARCHIVE_PREREQUISITE_REFUSED','E7_ENDPOINT_INVALID','E7_CLOCK_INVALID','E7_PACING_FAILED','E7_WALL_REFUSAL','E7_BUDGET_OR_ORDER','E7_BUDGET_EXHAUSTED','E7_TIMEOUT','E7_NETWORK_OR_REDIRECT','E7_HTTP_STATUS','E7_RATE_LIMITED','E7_PAYMENT_REQUIRED','E7_AUTH_REFUSED','E7_HTTP_FAILURE','E7_RESPONSE_INVALID','E7_RESPONSE_BUDGET','E7_INVALID_UTF8','E7_NON_JSON','E7_DUPLICATE_JSON_KEY','E7_JSON_DEPTH','E7_RPC_ENVELOPE','E7_RPC_REFUSAL','E7_INDEPENDENT_MISMATCH','E7_TRACE_ENVELOPE_MISMATCH','E7_STATE_HEX_INVALID','E7_SLOT0_ABI_LENGTH','E7_SLOT0_ABI_INVALID','E7_DECIMALS_ABI_INVALID','E7_CODE_LIMIT','E7_JOURNAL_FAILED','E7_CAPTURE_FAILED','E7_INCOMPLETE','E7_TRANSACTION_UNAVAILABLE','E7_TRANSACTION_RESULT_INVALID','E7_REQUIRED_FIELD_MISSING','E7_FIELD_INVALID','E7_UNSUPPORTED_TRANSACTION_TYPE','E7_INPUT_OVERSIZE','E7_CHAIN_MISMATCH','E7_ANCHOR_IDENTITY_MISMATCH']);
 const safe=e=>SAFE.has(e?.code)?e.code:'E7_NETWORK_OR_REDIRECT';
-async function run({env,proof,fetcher,clock,pause,onJournal,onCapture,fixtureOnly,rows}){
- authorize(env);verifyProof(proof);
+async function run({env,proof,fetcher,clock,pause,onJournal,onCapture,fixtureOnly,rows,localAuth,localApproval}){
+ if(localAuth!==LOCAL_AUTH)authorize(env);
+ else need(localApproval?.mode==='local-owner-single-attempt'&&/^[a-f0-9]{40}$/.test(localApproval.sourceSha)&&/^[a-f0-9]{64}$/.test(localApproval.lockSha256)&&localApproval.planSha256===D.PLAN_SHA,'E7_MANUAL_APPROVAL_REQUIRED');
+ verifyProof(proof);
  need(typeof fetcher==='function'&&typeof clock==='function'&&typeof pause==='function'&&typeof onJournal==='function'&&typeof onCapture==='function'&&typeof fixtureOnly==='boolean','E7_ARCHIVE_PREREQUISITE_REFUSED');
  need(rows===P.rows||fixtureOnly&&rows.length===10&&eq(rows.map(r=>r.transactionHash),P.rows.map(r=>r.transactionHash)),'E7_ARCHIVE_PREREQUISITE_REFUSED');
  const ledger=zero(),attempts=[],pairs=[],diagnostics=[],frames=[];let responseBytesObserved=0;
@@ -96,7 +99,7 @@ async function run({env,proof,fetcher,clock,pause,onJournal,onCapture,fixtureOnl
   }
   need(ledger.logicalRequests===100&&issued===100&&ledger.primaryCalls===50&&ledger.independentCalls===50&&ledger.estimatedInfuraCredits===4000&&ledger.estimatedAlchemyBillingCu===1180&&pairs.length===50&&diagnostics.length===10&&frames.length===100&&prior===null,'E7_INCOMPLETE');
  }catch(e){blocked=safe(e)}
- return {schema:'weaver-bd07-e7-guarded-holdout/v1',planSha256:D.PLAN_SHA,sourceSha:env.GITHUB_SHA,fixtureOnly,status:blocked?'blocked':fixtureOnly?'mock-complete':'network-complete-await-review',failure:blocked,actualLiveCalls:fixtureOnly?0:issued,issuedHttpEnvelopes:issued,logicalAttemptsReserved:ledger.logicalRequests,responseBytesObserved,ledger,attempts,pairs,diagnostics,frames,frameChainDigest:chain,ownerFreeTierConfirmed:true,paidBudgetUsd:0,billingIndependentlyVerified:false,prerequisites:proof,reviewRequired:true,liveEvidenceAccepted:false,acceptedNewBuyerCount:0,economicBuyerAccepted:false,originalFullProofAccepted:false,originalStageAccepted:false,populationAcceptance:false,outcomeResolved:false,predictiveValidationAccepted:false};
+ return {schema:'weaver-bd07-e7-guarded-holdout/v1',planSha256:D.PLAN_SHA,sourceSha:localAuth===LOCAL_AUTH?localApproval.sourceSha:env.GITHUB_SHA,authorizationMode:localAuth===LOCAL_AUTH?'local-owner-single-attempt':'github-manual',...(localAuth===LOCAL_AUTH?{localApproval}:{}),fixtureOnly,status:blocked?'blocked':fixtureOnly?'mock-complete':'network-complete-await-review',failure:blocked,actualLiveCalls:fixtureOnly?0:issued,issuedHttpEnvelopes:issued,logicalAttemptsReserved:ledger.logicalRequests,responseBytesObserved,ledger,attempts,pairs,diagnostics,frames,frameChainDigest:chain,ownerFreeTierConfirmed:true,paidBudgetUsd:0,billingIndependentlyVerified:false,prerequisites:proof,reviewRequired:true,liveEvidenceAccepted:false,acceptedNewBuyerCount:0,economicBuyerAccepted:false,originalFullProofAccepted:false,originalStageAccepted:false,populationAcceptance:false,outcomeResolved:false,predictiveValidationAccepted:false};
 }
 function mockGuarded(options){return run({...options,rows:options.rows||P.rows,fixtureOnly:true})}
 function privateFile(file,bytes){const fd=fs.openSync(file,'wx',0o600);try{fs.writeFileSync(fd,bytes);fs.fsyncSync(fd)}finally{fs.closeSync(fd)}}
@@ -127,10 +130,13 @@ async function actual(){
  const source=path.join(env.RUNNER_TEMP,'e7-verified-source'),out=path.join(env.RUNNER_TEMP,'e7-private-results');
  // Refuse missing prerequisites before reading provider endpoints.
  await verifyZip(path.join(source,'e4.zip'));const proof=await D.verifyPrerequisites(path.join(source,'e4-extracted'),path.join(source,'e6-original.jsonl'));verifyProof(proof);
+ return capturePrivate({env,proof,out});
+}
+async function capturePrivate({env,proof,out,localAuth,localApproval}){
  need(!fs.existsSync(out),'E7_OUTPUT_EXISTS');fs.mkdirSync(out,{mode:0o700});const raw=path.join(out,'raw-private');fs.mkdirSync(raw,{mode:0o700});
  const fd=fs.openSync(path.join(out,'attempt-journal.jsonl'),'wx',0o600);
  try{
-  const result=await run({env,proof,rows:P.rows,fetcher:globalThis.fetch,clock:()=>Math.floor(performance.now()),pause:ms=>new Promise(resolve=>setTimeout(resolve,Math.ceil(ms)+1)),fixtureOnly:false,
+  const result=await run({env,proof,rows:P.rows,fetcher:globalThis.fetch,clock:()=>Math.floor(performance.now()),pause:ms=>new Promise(resolve=>setTimeout(resolve,Math.ceil(ms)+1)),fixtureOnly:false,localAuth,localApproval,
    onJournal:r=>{const b=Buffer.from(F.canonical(r)+'\n');need(b.length<=32768,'E7_JOURNAL_FAILED');fs.writeFileSync(fd,b);fs.fsyncSync(fd)},
    onCapture:(f,b)=>{need(b.length===f.bodyBytes&&sha(b)===f.bodySha256,'E7_CAPTURE_FAILED');privateFile(path.join(raw,String(f.id).padStart(3,'0')+'.bin'),b)}});
   let seal;try{seal=verifyPrivateCapture(raw,result)}catch{seal={privateCaptureVerified:false};if(result.status!=='blocked'){result.status='blocked';result.failure='E7_PRIVATE_CAPTURE_REFUSED'}}
@@ -138,5 +144,23 @@ async function actual(){
   return sealed;
  }finally{fs.closeSync(fd)}
 }
+// Explicit local alternative. It is not a simulation of GitHub Actions.
+// Before owner consent, no provider environment is read and no lock exists.
+async function localPreflight(source,approvedSha){
+ const L=require('./e7-local-policy-v1');L.verifyCheckout(approvedSha);const paths=L.sourcePaths(source);
+ await verifyZip(paths.zip);const proof=await D.verifyPrerequisites(paths.extracted,paths.trace);verifyProof(proof);return proof;
+}
+async function localActual({source,approvedSha,consentSha}){
+ const L=require('./e7-local-policy-v1');
+ need(!process.env.NODE_OPTIONS,'E7_LOCAL_PRELOAD_REFUSED');
+ const dir=L.stateDir();L.assertUnused(dir);L.readConsent(dir,approvedSha,consentSha);
+ const proof=await localPreflight(source,approvedSha);
+ // Check availability and allowlisted syntax after exact consent/preflight;
+ // these are never copied to the lock, result, journal, arguments or logs.
+ const env={BD07_PRIMARY_RPC_URL:process.env.BD07_PRIMARY_RPC_URL,BD07_ALCHEMY_RPC_URL:process.env.BD07_ALCHEMY_RPC_URL};
+ try{endpoint(env.BD07_PRIMARY_RPC_URL,'primary');endpoint(env.BD07_ALCHEMY_RPC_URL,'crosscheck')}catch{need(false,'E7_ENDPOINT_INVALID')}
+ L.verifyCheckout(approvedSha);const localApproval=L.acquireLock(dir,approvedSha,consentSha);
+ return capturePrivate({env,proof,out:path.join(dir,'results'),localAuth:LOCAL_AUTH,localApproval});
+}
 if(require.main===module){console.error('E7_NO_CLI_ACTIVATION');process.exitCode=1}
-module.exports={BRANCH,WORKFLOW,authorize,verifyProof,strictJson,mockGuarded,verifyPrivateCapture,actual};
+module.exports={BRANCH,WORKFLOW,authorize,verifyProof,strictJson,mockGuarded,verifyPrivateCapture,actual,localPreflight,localActual};
