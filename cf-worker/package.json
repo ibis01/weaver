@@ -13,11 +13,11 @@
     "test:watch": "vitest"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.13.0",
+    "@cloudflare/vitest-plugin": "^1.13.2",
     "vitest": "^5.1.2",
-    "wrangler": "^4.176.0",
+    "wrangler": "^4.177.0",
     "msw": "^2.15.0",
-    "@msw/cloudflare": "^0.0.1"
+    "@msw/cloudflare": "^0.2.0"
   },
   "overrides": {
     "sharp": "0.35.5",
